@@ -68,7 +68,7 @@ bin/flow_debug                         conservative mark-sweep GC)
 | `compiler_fc/flow_debug.flow` | 3,184 | 232,743 | `.flowc` inspector, disassembler, VM, interactive debugger, and symbolication. |
 | `compiler_fc/flow_lsp.flow` | 1,419 | 60,438 | Zero-dependency JSON-RPC 2.0 Language Server over stdio. |
 | `compiler_fc/flow_pkg.flow` | 1,126 | 41,161 | Deterministic `FLPK` v2 packager with SHA-256, crypto-agile signature slot, legacy v1 compatibility, and path guards. |
-| `compiler_fc/flow_freestanding.flow` | 1,546 | 70,826 | Freestanding `@no_std` / `@kernel` compiler for Multiboot2, PVH, UEFI PE32+, raw `--flat`, and fixed-address globals. |
+| `compiler_fc/flow_freestanding.flow` | 1,696 | 77,555 | Freestanding `@no_std` / `@kernel` compiler for Multiboot2, PVH, UEFI PE32+, raw `--flat`, fixed-address globals, and isolated raw-memory primitives. |
 | `compiler_fc/flow_wasm.flow` | 1,915 | 123,094 | Self-hosted WebAssembly v1 compiler with objects, maps, and mark-sweep GC. |
 
 ### 2.2 Prebuilt Release Toolchain (`bin/`, total `1,925,802` B)
@@ -82,7 +82,7 @@ bin/flow_debug                         conservative mark-sweep GC)
 | `bin/flow_debug` | 146,241 | `651fd35c5d4455e439b63ab67f81179a046b517407b3b293010bab81f41e872a` |
 | `bin/flow_lsp` | 60,837 | `0e10ca801f13148055fe570514756a39d65b2b917205b5d0d1465d86190329b0` |
 | `bin/flow_pkg` | 56,753 | `ae9fc66ac8b73a8f834243b7f2a72a689a442326bbeb0cc7902f9872c879b17f` |
-| `bin/flow_freestanding` | 76,160 | `5a389258670293a3e8df382ea8b629badd6efd2af092062f6ebf322950c391d3` |
+| `bin/flow_freestanding` | 81,687 | `45213593eae65d95b4f84ccb8ba4f9725ec35e818b8b2c74046ca22fdcb746dc` |
 | `bin/flow_wasm` | 96,440 | `a35e73c961d3b706b1a8f22b78010df175020f056fb1a2d7053eadbdb41e56a9` |
 
 Checksums are verified continuously against `bin/SHA256SUMS`.

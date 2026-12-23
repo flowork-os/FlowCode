@@ -12,9 +12,9 @@ Spreadsheet-style canonical audit of all **221** FlowCode features, organized in
 
 | Status | Count | Share | Progress | Tracked In |
 |:---|---:|---:|:---|:---|
-| `SUPPORTED` | **190** | 86.0% | `█████████░` | [DONE.md](./DONE.md) |
+| `SUPPORTED` | **193** | 87.3% | `█████████░` | [DONE.md](./DONE.md) |
 | `PARTIAL` | **1** | 0.5% | `░░░░░░░░░░` | [ROADMAP.md](./ROADMAP.md) |
-| `DEFERRED` | **30** | 13.6% | `█░░░░░░░░░` | [ROADMAP.md](./ROADMAP.md) |
+| `DEFERRED` | **27** | 12.2% | `█░░░░░░░░░` | [ROADMAP.md](./ROADMAP.md) |
 | **TOTAL** | **221** | **100.0%** | `██████████` | 221 unique IDs (`001–221`) |
 
 ## Sheet 2 — Category Pivot Table
@@ -31,10 +31,10 @@ Spreadsheet-style canonical audit of all **221** FlowCode features, organized in
 | `Option/Result/errors` | 12 | 0 | 1 | **13** | `█████████░`  92.3% |
 | `conversion/ownership/memory` | 11 | 0 | 2 | **13** | `████████░░`  84.6% |
 | `concurrency/synchronization` | 3 | 0 | 9 | **12** | `███░░░░░░░`  25.0% |
-| `OS strings/FFI/raw memory/fatal diagnostics` | 5 | 0 | 6 | **11** | `█████░░░░░`  45.5% |
+| `OS strings/FFI/raw memory/fatal diagnostics` | 8 | 0 | 3 | **11** | `███████░░░`  72.7% |
 | `system/process/network` | 11 | 0 | 0 | **11** | `██████████` 100.0% |
 | `slice/collection/text` | 7 | 0 | 0 | **7** | `██████████` 100.0% |
-| **TOTAL** | **190** | **1** | **30** | **221** | `█████████░`  86.0% |
+| **TOTAL** | **193** | **1** | **27** | **221** | `█████████░`  87.3% |
 
 ---
 
@@ -255,9 +255,9 @@ Spreadsheet-style canonical audit of all **221** FlowCode features, organized in
 | `211` | `SUPPORTED` · Wave 33 | `OS strings/FFI/raw memory/fatal diagnostics` | Null-terminated C string type | `cstr.from_string(s) -> Result<list<int>, string>`, `cstr.validate(bytes) -> bool`, `cstr.len(bytes) -> Result<int, string>` rejecting empty buffers, missing trailing NUL, interior NUL bytes, and bytes outside `1..255` | `nasm`-verified `rt_cstr_blob` (IDs `156–158`) in `compiler_fc/native_x64.flow` + `cstr` stdlib module in `compiler_fc/main.flow` | `examples/phase2/68-wave33-cstr-fatal.flow` (`WAVE33_OK`); `scripts/conformance.py::run_w33_checks` (interior NUL via binary `fs.read`, empty/missing-NUL/out-of-range rejections) |
 | `212` | `SUPPORTED` · Wave 34 | `OS strings/FFI/raw memory/fatal diagnostics` | Native OS string type (non-UTF-8 paths) | `os_str.validate`, `os_str.from_string`, `os_str.from_bytes`, `os_str.is_abs`, `os_str.is_utf8` (strict RFC 3629 rejecting overlongs & surrogates), `os_str.exists` (`SYS_lstat` confined by `FLOW_CONFINE_ABS=1`, capability bit `1`); `rt_live` IDs `159–164` | `rt_alloc` + `rt_path_confined` + `SYS_lstat` + `@cap_bit 1` | `examples/phase2/69-wave34-osstr-atomic-box-clone.flow`; `scripts/conformance.py::run_w34_checks` (non-UTF-8 `0xFF 0xFE` filename + `FLOW_CONFINE_ABS=1` + cap bit `1`) |
 | `213` | `SUPPORTED` · Wave 32 | `OS strings/FFI/raw memory/fatal diagnostics` | C ABI primitive scalar types | 17 Linux `x86_64` LP64 scalar types (`c_char`, `c_schar`, `c_uchar`, `c_bool`, `c_short`, `c_ushort`, `c_int`, `c_uint`, `c_float`, `c_long`, `c_ulong`, `c_longlong`, `c_ulonglong`, `c_size_t`, `c_ssize_t`, `c_double`, `c_void_ptr`) + fixed arrays in `mem.size_of`, `mem.align_of`, and `#[repr(C)]` | `c_abi_type_width`/`c_abi_type_align` in `compiler_fc/main.flow` | `examples/phase2/67-wave32-c-abi-scalars.flow`; GCC LP64 `sizeof`/`_Alignof`/`offsetof` parity (`56,8,0,2,4,8,16,24,32,40,48,20`); `scripts/conformance.py::run_w32_checks` (`4/4` negative rejections) |
-| `214` | `DEFERRED` · / not in MVP | `OS strings/FFI/raw memory/fatal diagnostics` | Create null raw pointer | No v1 API; deferred from MVP | platform ABI + memory safety + error contract | Before enablement: positive and negative syntax/type tests, runtime edge cases, and a documented example. |
-| `215` | `DEFERRED` · / not in MVP | `OS strings/FFI/raw memory/fatal diagnostics` | Read/write raw memory addresses | No v1 API; deferred from MVP | platform ABI + memory safety + error contract | Before enablement: positive and negative syntax/type tests, runtime edge cases, and a documented example. |
-| `216` | `DEFERRED` · / not in MVP | `OS strings/FFI/raw memory/fatal diagnostics` | memmove and memcpy equivalents | No v1 API; deferred from MVP | platform ABI + memory safety + error contract | Before enablement: positive and negative syntax/type tests, runtime edge cases, and a documented example. |
+| `214` | `SUPPORTED` · Freestanding Wave 46 | `OS strings/FFI/raw memory/fatal diagnostics` | Create null raw pointer | `ptr.null` zeroes RAX as the freestanding raw-address register; available only under `@no_std` + `@kernel` | isolated kernel DSL; no hosted pointer type or Safe Core access | `examples/kernel/raw_memory_test.flow`; `scripts/conformance.py::run_freestanding_check`; QEMU `RAW_MEMORY_OK`; hosted build rejection |
+| `215` | `SUPPORTED` · Freestanding Wave 46 | `OS strings/FFI/raw memory/fatal diagnostics` | Read/write raw memory addresses | `ptr.load_u8/u16/u32/u64 <literal_address>` loads into RAX; `ptr.store_u8/u16/u32/u64 <literal_address>` stores RAX; freestanding `@kernel` only | x86-64 kernel memory map must make the literal address valid; no hosted pointer type | `examples/kernel/raw_memory_test.flow`; `scripts/conformance.py::run_freestanding_check`; QEMU read/write and assertion checks; hosted build rejection |
+| `216` | `SUPPORTED` · Freestanding Wave 46 | `OS strings/FFI/raw memory/fatal diagnostics` | memmove and memcpy equivalents | `mem.copy <src> <dst> <bytes>` requires disjoint ranges; `mem.move` handles overlap in either direction; literal ranges only, `REP MOVSB`, zero count is a no-op | x86-64 freestanding `@kernel`; caller maps both ranges; checked address arithmetic | `examples/kernel/raw_memory_test.flow`; `scripts/conformance.py::run_freestanding_check` (overlap rejection); QEMU copy/move including backward-overlap check |
 | `217` | `DEFERRED` · / not in MVP | `OS strings/FFI/raw memory/fatal diagnostics` | Raw bit reinterpretation (transmute) | No v1 API; deferred from MVP | platform ABI + memory safety + error contract | Before enablement: positive and negative syntax/type tests, runtime edge cases, and a documented example. |
 | `218` | `DEFERRED` · / not in MVP | `OS strings/FFI/raw memory/fatal diagnostics` | Pin value location in memory (async foundation) | No v1 API; deferred from MVP | platform ABI + memory safety + error contract | Before enablement: positive and negative syntax/type tests, runtime edge cases, and a documented example. |
 | `219` | `DEFERRED` · / not in MVP | `OS strings/FFI/raw memory/fatal diagnostics` | Catch fatal runtime errors without exiting | No v1 API; deferred from MVP | platform ABI + memory safety + error contract | Before enablement: positive and negative syntax/type tests, runtime edge cases, and a documented example. |

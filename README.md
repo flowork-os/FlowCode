@@ -119,7 +119,7 @@ All **8 static W^X ELF64 binaries** ship prebuilt in `bin/` (total **`1,634,331`
 | `bin/flow_debug` | 146,241 B | Bytecode inspector, disassembler, `FLWC` v1/v2 VM runner, and interactive debugger (`bt`, `locals`, breakpoints) |
 | `bin/flow_lsp` | 60,837 B | Zero-dependency JSON-RPC 2.0 Language Server over stdio (diagnostics, symbols, hover, definition, completion, formatting) |
 | `bin/flow_pkg` | 50,471 B | Deterministic `FLPK` v2 package tool with SHA-256, signature-slot diagnostics, legacy v1 compatibility, and tamper rejection |
-| `bin/flow_freestanding` | 76,160 B | Bare-metal `@no_std` / `@kernel` compiler emitting Multiboot2 ELF64, UEFI PE32+, raw `--flat` binaries, and fixed-address globals |
+| `bin/flow_freestanding` | 81,687 B | Bare-metal `@no_std` / `@kernel` compiler emitting Multiboot2 ELF64, UEFI PE32+, raw `--flat` binaries, fixed-address globals, and isolated raw-memory primitives |
 
 ---
 

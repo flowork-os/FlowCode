@@ -8,12 +8,16 @@ Archive of verified milestones and completed features separated from [ROADMAP.md
 
 | Status | Count | Tracked In |
 |---|---:|---|
-| `SUPPORTED` (`[x]`) | **190** | This document (`189` Supported + `1` runtime implementation detail `#161`) |
+| `SUPPORTED` (`[x]`) | **193** | This document (`192` Supported features + `1` runtime implementation detail `#161`) |
 | `PARTIAL` (`[ ]`) | **1** | [ROADMAP.md](./ROADMAP.md) (`#025` closure callback subset; first-class closure semantics remain open) |
-| `DEFERRED` (`[ ]`) | **30** | [ROADMAP.md](./ROADMAP.md) |
-| **Total** | **221** | **190 completed · 31 remaining** |
+| `DEFERRED` (`[ ]`) | **27** | [ROADMAP.md](./ROADMAP.md) |
+| **Total** | **221** | **193 completed · 28 remaining** |
 
-### Completed 190 Features by Category
+## Resolved Planning Items
+
+- **Phase 6 Step 6.5 — Conditional GPU/distributed evaluation:** reviewed the current roadmap and examples; no concrete device target or measurable benchmark fixture is committed. GPU/distributed implementation remains explicitly out of scope until both prerequisites exist. This closes the evaluation decision, not a backend feature.
+
+### Completed 193 Features by Category
 
 | Category | Supported |
 |---|---:|
@@ -29,14 +33,15 @@ Archive of verified milestones and completed features separated from [ROADMAP.md
 | `conversion/ownership/memory` | 11 |
 | `slice/collection/text` | 7 |
 | `concurrency/synchronization` | 3 |
-| `OS strings/FFI/raw memory/fatal diagnostics` | 5 |
-| **Total** | **190** |
+| `OS strings/FFI/raw memory/fatal diagnostics` | 8 |
+| **Total** | **193** |
 
 ## Completed Milestones
 
 - [x] **Repository License:** added a top-level MIT license for the FlowCode repository and linked it from the GitHub-facing README and documentation index. The copyright notice identifies Flowork OS contributors; third-party components remain subject to any separate notices that apply to them.
 - [x] **P0 — FlowCode-Only Native CLI Application Starter:** added `examples/apps/cli-starter/`, a FlowCode task-summary app with separated business logic, three unit-test functions, CLI validation, and no new dependencies. `scripts/check_cli_starter.sh` verifies formatting, checking, the test file (three assertions; runner reports `1/1` file passed), VM and native output, invalid integer/count rejection (exit `2`), deterministic two-build FLPK package equality (`3` files, `3,944` B), package verification, and exact source unpack. Full regression gates passed: `scripts/verify.sh` `12/12`, `conformance.py` `86/86` examples / `190/190` Supported, and `fuzz_smoke.py` `220` cases / `0` crashes. See [TEST_RESULTS.md](./TEST_RESULTS.md).
 - [x] **P2 — Trusted FLPK App Installation Policy:** the desktop controller requires a configured trust database and verifies a private package snapshot before inspection/unpack; unsigned downgrade, unknown signer, revoked signer, and invalid bridge capability declarations are rejected. The audited Ed25519 keygen writes private keys atomically with mode `0600` and refuses to overwrite an existing key. This authenticates publisher provenance only; it is not an OS sandbox, and the standalone hybrid-PQC harness is not part of this installer policy. Acceptance evidence: `scripts/check_slint_apps.sh` passed both app lifecycles and all trust-policy negative cases, including live GUI launch/close/relaunch. See [TEST_RESULTS.md](./TEST_RESULTS.md).
+- [x] **Wave 46 — Freestanding raw memory primitives (`#214–216`):** added `ptr.null`, width-specific literal-address `ptr.load_*` / `ptr.store_*` using RAX as the value register, and compile-time-address `mem.copy` / overlap-safe `mem.move` to the isolated `@no_std` + `@kernel` DSL. Overlapping `mem.copy` ranges fail compilation; zero-length copies emit no memory access. No raw pointer or memory API is available in hosted Safe Core. Kernel fixture checks null, read/write, disjoint copy, overlapping move, and zero-length behavior; conformance rejects overlapping copy and any hosted build. QEMU prints `RAW_MEMORY_OK`. `#217–219` remain deferred.
 - [x] **Wave 41 — Pipeline Expressions in Move-Capture Closure Bodies:** closure bodies now preserve and lower regular multi-stage `->` pipeline expressions instead of treating the first inner arrow as the outer callback result binding. Added a captured `Result.and_then` closure example that transforms a value and returns another `Result`; full first-class/escaping closures and complete ownership typing remain open under `#025`.
 - [x] **Wave 42 — `filter_map` Move-Capture Closures:** added callback-only inline `filter_map` closures and native return-type validation requiring `Option<T>`. The new example exercises both `Some` retention and `None` skipping, with a negative native-build check for a non-Option return. This advances, but does not complete, `#025`: first-class/escaping closures, arbitrary callback positions, and full ownership typing remain open.
 - [x] **Wave 43 — `for_each` Move-Capture Closures:** added callback-only inline `for_each` closures with explicitly typed move captures. The acceptance example verifies ordered side effects, capture use, no callback on an empty list, and rejects closures without an element parameter. This advances, but does not complete, `#025`: first-class/escaping closures and full ownership typing remain open.

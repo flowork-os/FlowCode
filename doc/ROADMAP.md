@@ -20,21 +20,23 @@ This document tracks open roadmap work only. Completed milestones and their acce
 
 The near-term goal is to enable useful native Linux x86-64 apps. The long-term OS direction is a Linux kernel with FlowCode for userspace services, system applications, and business logic. Slint is the GUI exception, with C++ limited to the UI host and direct GUI glue; do not introduce Rust. Treat publisher authentication and capability preflight as distinct from sandboxing.
 
-- [ ] **P3 — Evidence-driven application gaps:** add language, standard-library, GUI, or platform features only when a concrete starter or sample app demonstrates the missing capability and has positive, negative, and end-to-end acceptance tests. Keep native Linux CLI and the explicitly hosted desktop path as separate targets unless a real shared abstraction is demonstrated.
-- [ ] **After application milestones — Resume language and platform expansion:** address `#025` first among language inventory items, then other deferred entries and remaining security, portability, kernel, and optimization work according to demonstrated application needs and prerequisites. Do not implement speculative GUI, GPU, distributed, or broad language features solely to reduce the inventory count.
+These are standing policies rather than backlog tasks:
+
+- Add a language, standard-library, GUI, or platform capability only when a concrete starter or sample app demonstrates the gap and has positive, negative, and end-to-end acceptance tests. Keep native Linux CLI and the explicitly hosted desktop path separate unless a real shared abstraction is demonstrated.
+- After application milestones, resume language and platform work in dependency order, addressing `#025` first. Do not implement speculative GUI, GPU, distributed, or broad language features solely to reduce the inventory count.
 
 ## Phase 5 — Production Security, Hardening & Flowork OS Distribution (Execution Blueprint)
 
 **Locked v1 defaults:** Linux `x86_64` initial distribution target · strict **default-deny** capability mask (`caps = 0` grants no fs/proc/env/net/ui privileges) · **crypto-agile `FLPK` signature block** (`alg_id` + `version` + variable `sig_len` trailing block, keeping unsigned v1 archives backward-compatible) · security digests = **256-bit cryptographic hash** (`SHA-256` or `BLAKE3`; `FNV-1a64` stays non-security corruption check only) · symmetric data encryption = **256-bit** (`ChaCha20-Poly1305` / `AES-256-GCM`) · **never** hand-roll unverified PQC math in `compiler_fc`.
 
-- [ ] **Step 5.3 — Continuous coverage-guided fuzzing:** `.github/workflows/fuzz.yml` and the four bounded AFL++ QEMU-mode campaigns are implemented and locally verified. Keep this item open until the workflow is published by the repository owner, a hosted pull-request/push/scheduled run succeeds, and any saved crash or hang is investigated.
+- [ ] **Step 5.3 — Continuous coverage-guided fuzzing:** `.github/workflows/fuzz.yml` and the four bounded AFL++ QEMU-mode campaigns are implemented and locally verified. Fixed AFL++'s abort on hosted runners with piped `core_pattern`; keep this item open until that fix is published, a hosted run succeeds, and any saved crash or hang is investigated.
 - [ ] **Step 5.2 — Aggregate multi-task memory limits:** add aggregate cross-task memory limits after multi-task concurrency (Batch B7) lands. Keep per-task quotas opt-in until measured self-hosting memory requirements are covered.
 
 ## Phase 6 — WebAssembly, C FFI & Portability (Execution Blueprint)
 
 **Locked v1 defaults:** Primary web target = **browser WebAssembly** first (server backend remains native Linux `x86_64`) · unavailable OS/host APIs return structured error code `ERR_UNSUPPORTED_CAP` (`-101`).
 
-- [ ] **Step 6.5 — Conditional GPU/distributed evaluation:** do **not** implement GPU/distributed backends until a concrete device target and measurable benchmark fixture are committed to the repo.
+GPU/distributed backends remain out of scope until a concrete device target and measurable benchmark fixture are committed; the conditional evaluation was recorded in [DONE.md](./DONE.md).
 
 ## Phase 7D — Flowork OS Bare-Metal Kernel Foundation (Execution Blueprint)
 
@@ -73,15 +75,15 @@ Goal: preserve FlowCode's **tiny static binaries**, **fast cold startup**, and *
 
 ## Gate Checklist Before Closing Any Item
 
-- [ ] **Never assume or fabricate:** verify every symbol, line number, hash, and test output by actually running the command (`scripts/verify.sh`, `scripts/conformance.py`, `readelf`, `cmp`, `qemu-system-x86_64`).
-- [ ] For every `PARTIAL` or `DEFERRED` entry opened for implementation: lock syntax/API, types and errors, capabilities, runnable example under `examples/`, and positive/negative tests; update `doc/FEATURE_MATRIX.md` in the same commit/turn.
-- [ ] For every compiler change in `compiler_fc/main.flow` or `compiler_fc/native_x64.flow`: regenerate `compiler_fc/flowc.flow` via `python3 scripts/gen-flowc.py`, run double fixed-point rebuild (`cmp /tmp/flowc_new1 /tmp/flowc_new2`), and update `bin/SHA256SUMS` + `doc/RELEASE_MANIFEST.md`.
-- [ ] For every measurable feature or optimization: compare equivalent workloads (identical output verified before timing) and record median/mean and environment in [TEST_RESULTS.md](./TEST_RESULTS.md).
-- [ ] Before closing any milestone: confirm `env -i PATH=/usr/bin:/bin sh scripts/verify.sh` (`12/12` PASS), `python3 scripts/conformance.py` (`FLOWCODE_CONFORMANCE=PASS`), `./bin/flow fmt examples/phase1/01-hello.flow --check`, and `./bin/flow test examples/phase1/01-hello.flow --json`.
+- **Never assume or fabricate:** verify every symbol, line number, hash, and test output by actually running the command (`scripts/verify.sh`, `scripts/conformance.py`, `readelf`, `cmp`, `qemu-system-x86_64`).
+- For every `PARTIAL` or `DEFERRED` entry opened for implementation: lock syntax/API, types and errors, capabilities, runnable example under `examples/`, and positive/negative tests; update `doc/FEATURE_MATRIX.md` in the same commit/turn.
+- For every compiler change in `compiler_fc/main.flow` or `compiler_fc/native_x64.flow`: regenerate `compiler_fc/flowc.flow` via `python3 scripts/gen-flowc.py`, run double fixed-point rebuild (`cmp /tmp/flowc_new1 /tmp/flowc_new2`), and update `bin/SHA256SUMS` + `doc/RELEASE_MANIFEST.md`.
+- For every measurable feature or optimization: compare equivalent workloads (identical output verified before timing) and record median/mean and environment in [TEST_RESULTS.md](./TEST_RESULTS.md).
+- Before closing any milestone: confirm `env -i PATH=/usr/bin:/bin sh scripts/verify.sh` (`12/12` PASS), `python3 scripts/conformance.py` (`FLOWCODE_CONFORMANCE=PASS`), `./bin/flow fmt examples/phase1/01-hello.flow --check`, and `./bin/flow test examples/phase1/01-hello.flow --json`.
 
 ---
 
-## 31 Open Inventory Entries (`1 PARTIAL` · `30 DEFERRED`)
+## 28 Open Inventory Entries (`1 PARTIAL` · `27 DEFERRED`)
 
 These are the remaining open IDs in the canonical [FEATURE_MATRIX.md](./FEATURE_MATRIX.md).
 
@@ -94,7 +96,7 @@ Do **not** implement entries out of dependency order. Always follow these 4 rema
 | **B4 — Language Core v2+** | `025` | First-class/escaping closures and complete ownership typing | Keep v1 `.flowc` backward-compatible |
 | **B6 — Memory, Traits & Attrs** | `091`, `101`, `131`, `152`, `159`, `191–195` | References/borrows, `Drop`, `Arc`, operators | Keep Safe Core GC intact unless explicit ownership mode is locked |
 | **B7 — Concurrency & Networking** | `162–163`, `166–168`, `170–173` | OS threads, channels, and synchronization | Align scheduler & cancellation with **Phase 9** worker lanes and thread-safe GC |
-| **B8 — FFI, Raw & Fatal Recovery** | `026–030`, `214–219` | `async`, FFI syntax, raw pointers (`unsafe`/kernel), `catch_fatal` | Keep raw memory strictly outside Safe Core (confined to `@kernel`/`unsafe`) |
+| **B8 — FFI, Raw & Fatal Recovery** | `026–030`, `217–219` | `async`, FFI syntax, raw bit reinterpretation, `catch_fatal` | Keep raw memory strictly outside Safe Core (confined to `@kernel`/`unsafe`) |
 
 - [ ] `PARTIAL` 025 — Complete move-capture closure support with first-class/escaping closure values, arbitrary callback positions, and full ownership/type semantics.
 - [ ] `DEFERRED` 026 — Take references inside pattern matching (deferred: pattern ref-binding contract unavailable)
@@ -121,9 +123,6 @@ Do **not** implement entries out of dependency order. Always follow these 4 rema
 - [ ] `DEFERRED` 193 — Cross-thread sendability marker trait (deferred: no thread execution model)
 - [ ] `DEFERRED` 194 — Cross-thread shared-reference marker trait (deferred: no concurrency/shared-ref model)
 - [ ] `DEFERRED` 195 — Operator overloading for `+`, `-`, `*`, `/`, and `[]` (deferred: operator resolution/coherence contract absent)
-- [ ] `DEFERRED` 214 — Create null raw pointer (deferred: raw pointers disallowed in safe core)
-- [ ] `DEFERRED` 215 — Read/write raw memory addresses (deferred: raw memory disallowed in safe core)
-- [ ] `DEFERRED` 216 — `memmove` / `memcpy` equivalents (deferred: raw memory disallowed in safe core)
 - [ ] `DEFERRED` 217 — Raw bit reinterpretation (`transmute`) (deferred: excluded from safe core)
 - [ ] `DEFERRED` 218 — Memory pinning primitive (deferred: async foundation absent)
 - [ ] `DEFERRED` 219 — Catch fatal runtime errors without terminating process (deferred: no `catch_fatal` runner contract)

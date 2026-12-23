@@ -1,6 +1,6 @@
 # FlowCode Self-Hosting & Fixed-Point Verification Guide
 
-> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `1,915,388` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,418,764` B, SHA-256 `039707bc3db33628afe34945e39ed456ee25f29b36e6616be2190f39566118b2`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
+> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `1,931,329` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,429,178` B, SHA-256 `9cf3fb2a50d54dc974399779af4b71ca69d5fd3eb4dd13924d0f03a5354bc371`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
 
 ## 1. Self-Hosted Toolchain (`FLOW-CODE/bin/`)
 
@@ -13,7 +13,7 @@
 | `flow_debug` | `146,241` | `651fd35c5d4455e439b63ab67f81179a046b517407b3b293010bab81f41e872a` | Bytecode inspector, disassembler, VM, debugger, and symbolication |
 | `flow_lsp` | `60,837` | `0e10ca801f13148055fe570514756a39d65b2b917205b5d0d1465d86190329b0` | JSON-RPC 2.0 LSP server over stdio |
 | `flow_pkg` | `56,753` | `ae9fc66ac8b73a8f834243b7f2a72a689a442326bbeb0cc7902f9872c879b17f` | Deterministic `FLPK` v2 packager |
-| `flow_freestanding` | `76,160` | `5a389258670293a3e8df382ea8b629badd6efd2af092062f6ebf322950c391d3` | `@no_std` Multiboot2, PVH, UEFI, `--flat`, and fixed-address global kernel compiler |
+| `flow_freestanding` | `81,687` | `45213593eae65d95b4f84ccb8ba4f9725ec35e818b8b2c74046ca22fdcb746dc` | `@no_std` Multiboot2, PVH, UEFI, `--flat`, fixed-address globals, and isolated raw-memory primitives |
 | `flow_wasm` | `96,440` | `a35e73c961d3b706b1a8f22b78010df175020f056fb1a2d7053eadbdb41e56a9` | Self-hosted WebAssembly v1 compiler |
 
 ## 2. Tagged-Union `enum` + Exhaustive `match`

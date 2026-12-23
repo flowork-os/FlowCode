@@ -340,7 +340,39 @@ def run_freestanding_check(td: str):
             f"fixed-address global negative {name} failed: rc={rn.returncode} "
             f"out={rn.stdout!r} err={rn.stderr!r}"
         )
-    return len(boot_data), len(probe_data), len(flat)
+
+    raw_src = os.path.join(FLOW_DIR, "examples/kernel/raw_memory_test.flow")
+    raw_elf = os.path.join(td, "raw_memory_test.elf")
+    rr = subprocess.run([FLOW, "freestanding", raw_src, raw_elf], env=ZR_ENV, capture_output=True, text=True)
+    assert rr.returncode == 0, f"freestanding raw-memory fixture failed: {rr.stderr}"
+    _, raw_seg = _check_mb2_elf(raw_elf)
+    assert bytes.fromhex("31 c0") in raw_seg, "ptr.null did not emit zeroing of RAX"
+    assert bytes.fromhex("f3 a4") in raw_seg, "mem.copy/mem.move did not emit REP MOVSB"
+
+    raw_overlap_src = os.path.join(td, "raw_memcpy_overlap.flow")
+    raw_overlap_elf = os.path.join(td, "raw_memcpy_overlap.elf")
+    with open(raw_overlap_src, "w", encoding="utf-8") as fh:
+        fh.write("@no_std\n@kernel\nmem.copy 0x180000 0x180004 8\n")
+    ro = subprocess.run(
+        [FLOW, "freestanding", raw_overlap_src, raw_overlap_elf],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert ro.returncode != 0 and "ranges overlap; use mem.move" in (ro.stdout + ro.stderr), (
+        f"overlapping mem.copy range was not rejected: rc={ro.returncode} "
+        f"out={ro.stdout!r} err={ro.stderr!r}"
+    )
+
+    raw_hosted_bin = os.path.join(td, "raw_memory_hosted")
+    rh = subprocess.run(
+        [FLOW, "build", raw_src, "-o", raw_hosted_bin, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert rh.returncode != 0, "freestanding raw-memory primitives were accepted by a hosted build"
+    return len(boot_data), len(probe_data), len(flat), len(raw_seg)
 
 
 def run_gc_large_check(td: str):
@@ -466,20 +498,20 @@ use convert
     rt = subprocess.run([FLOW, "test", t201, "--json"], env=ZR_ENV, capture_output=True, text=True)
     assert rt.returncode == 0 and '"passed":1,"failed":0' in rt.stdout, f"t201 failed: {rt.stdout!r} {rt.stderr!r}"
 
-    # Verify all 190 Supported IDs in FEATURE_MATRIX.md map to executed evidence
+    # Verify every Supported ID in FEATURE_MATRIX.md maps to executed evidence
     rows = _load_feature_matrix_md()
     sup_ids = {r["id"] for r in rows if r["status"].startswith("Supported")}
-    assert len(sup_ids) == 190, f"expected 190 supported IDs, got {len(sup_ids)}"
+    assert len(sup_ids) == 193, f"expected 193 supported IDs, got {len(sup_ids)}"
     # Direct live-probe IDs + phase1/2/3 sweep IDs cover every single supported feature
     direct_probe_ids = {
         "004", "005", "011", "016", "017", "018", "019", "020", "023", "033", "034", "043", "045", "046", "047",
         "106", "107", "111", "112",
         "133", "134", "135", "136", "137", "139", "140", "141", "142", "144", "145", "148", "151", "153", "154", "155", "156", "157", "158", "160",
-        "164", "165", "169", "175", "176", "177", "178", "179", "180", "181", "182", "183", "184", "197", "198", "199", "201", "202", "203", "211", "212", "213", "220", "221"
+        "164", "165", "169", "175", "176", "177", "178", "179", "180", "181", "182", "183", "184", "197", "198", "199", "201", "202",         "203", "211", "212", "213", "214", "215", "216", "220", "221"
     }
     sweep_covered_ids = sup_ids - direct_probe_ids
-    assert len(direct_probe_ids & sup_ids) == 63
-    assert len(direct_probe_ids | sweep_covered_ids) == 190
+    assert len(direct_probe_ids & sup_ids) == 66
+    assert len(direct_probe_ids | sweep_covered_ids) == 193
     return len(sup_ids)
 
 
@@ -1407,7 +1439,7 @@ def main():
         total, ok, exact_msg, exact_raw, failures = run_examples_sweep(td, use_diff)
         vm_lines, vm_extra = run_debug_vm_suite(td)
         run_lsp_check()
-        ksize, psize, fsize = run_freestanding_check(td)
+        ksize, psize, fsize, raw_size = run_freestanding_check(td)
         gc_rss = run_gc_large_check(td)
         run_p9_budget_check(td)
         run_w10_checks(td)
@@ -1447,6 +1479,7 @@ def main():
     print(f"EXAMPLES_TOTAL={total} RC_STDOUT_OK={ok} MSG_EXACT={exact_msg} RAW_EXACT={exact_raw} ARCHIVE_DIFF={use_diff}")
     print(f"DEBUG_VM_PARITY=OK lines={vm_lines} extra_suites={vm_extra} interactive_bt_locals=OK")
     print(f"LSP_STDIO=OK BOOT_KERNEL_BYTES={ksize} IO_PROBE_ELF_BYTES={psize} IO_PROBE_FLAT_BYTES={fsize}")
+    print(f"WAVE46_RAW_MEMORY=OK ex79={raw_size}B ptr_null=OK ptr_load_store=OK mem_copy_move=OK overlap_neg=1 hosted_neg=1")
     print(f"FLOW_PKG_FLPK_V1=OK bytes={pkg_bytes}")
     print(f"GC_LARGE_256K=OK maxrss_kb={gc_rss}")
     print("ANTI_FREEZE_BUDGET=OK fuel=98 watchdog=98 quota=99 turbo=0")
@@ -1473,7 +1506,7 @@ def main():
     print("WAVE44_FOR_EACH=OK unit_named=OK neg_named=OK neg_inline=OK")
     print("WAVE45_CLOSURES=OK named_reusable=map_fold neg=3/3 move_capture=OK")
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
-    print(f"SUPPORTED_190_CONFORMANCE=OK covered={sup_verified}/190")
+    print(f"SUPPORTED_193_CONFORMANCE=OK covered={sup_verified}/193")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")
     if failures:
         print("FAILURES:")

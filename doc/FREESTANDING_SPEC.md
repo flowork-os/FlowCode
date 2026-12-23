@@ -38,7 +38,26 @@ global.assert status_word 0x12345678
 - The compiler does not allocate, reserve, initialize, or validate the hardware memory map for these addresses. The kernel author must ensure the address is mapped, accessible, and safe for the target; accesses may have MMIO side effects. These primitives are unavailable in hosted Safe Core code and do not alter the `.flowc` format.
 - `examples/kernel/global_test.flow` exercises all four widths, register-to-register copying through `RAX`, low-bit truncation, and runtime assertions. Duplicate names, overlapping or unaligned ranges, and unknown names are rejected at compile time.
 
-## 4. Isolated Hardware Primitives (`@no_std` + `@kernel`)
+## 4. Raw Memory Primitives (`@no_std` + `@kernel`)
+
+Raw address operations are available only in the freestanding kernel DSL:
+
+```flow
+ptr.null
+ptr.load_u64 0x180008
+ptr.store_u64 0x180010
+mem.copy 0x180008 0x180020 8
+mem.move 0x180028 0x18002a 8
+```
+
+- `ptr.null` zeroes `RAX`, the DSL's raw-address/value register. There is no hosted pointer type or nullable pointer value.
+- `ptr.load_u8/u16/u32/u64 <literal_address>` loads from a compile-time address into `RAX`; `ptr.store_u8/u16/u32/u64 <literal_address>` stores the low bits of `RAX` to that address. The kernel must ensure each access is mapped, correctly sized, and safe; these operations do not bounds-check.
+- `mem.copy <source_address> <destination_address> <byte_count>` copies a compile-time range with `REP MOVSB`; non-empty overlapping ranges are rejected and must use `mem.move`.
+- `mem.move` copies compile-time ranges with overlap-safe direction selection. A zero byte count emits no memory access. Address arithmetic overflow is rejected during compilation.
+- These are unsafe hardware-facing operations, isolated from hosted Safe Core. A bad address can fault or corrupt kernel memory. The operations do not imply OS allocation, page mapping, or ownership.
+- `examples/kernel/raw_memory_test.flow` exercises null, 64-bit load/store, disjoint copy, overlapping move, and zero-length copy. `scripts/conformance.py` checks emitted code, rejects overlapping `mem.copy`, and verifies that hosted compilation rejects the kernel fixture.
+
+## 5. Isolated Hardware Primitives (`@no_std` + `@kernel`)
 
 Implemented and `nasm 2.16.01`-verified in `compiler_fc/flow_freestanding.flow`:
 
@@ -50,7 +69,7 @@ Implemented and `nasm 2.16.01`-verified in `compiler_fc/flow_freestanding.flow`:
 
 Residual work (**Step 7D.2**): full ring-3 preemption and bare-metal hardware drivers.
 
-## 5. Bare-Metal Output Formats
+## 6. Bare-Metal Output Formats
 
 | Target | Flag | Entry / Notes |
 |---|---|---|
@@ -58,7 +77,7 @@ Residual work (**Step 7D.2**): full ring-3 preemption and bare-metal hardware dr
 | Flat binary | `--flat` | Raw Multiboot2 segment loaded at `0x100000` |
 | UEFI PE32+ | `--uefi` | `efi_main(image_handle, system_table)`, verified under QEMU + OVMF |
 
-## 6. Verification Commands
+## 7. Verification Commands
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"

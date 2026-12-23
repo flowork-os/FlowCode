@@ -1,0 +1,65 @@
+@no_std
+@kernel
+
+@global null_word u64 0x180000
+@global source_word u64 0x180008
+@global destination_word u64 0x180010
+@global observed_word u64 0x180018
+@global copy_word u64 0x180020
+@global overlap_word u64 0x180028
+@global byte_source u8 0x180030
+@global byte_destination u8 0x180031
+@global half_source u16 0x180034
+@global half_destination u16 0x180036
+@global dword_source u32 0x180040
+@global dword_destination u32 0x180044
+
+ptr.null
+global.store null_word
+global.assert null_word 0
+
+global.store byte_source 0x1ff
+global.load byte_source
+ptr.store_u8 0x180031
+global.assert byte_destination 0xff
+ptr.load_u8 0x180030
+global.store null_word
+global.assert null_word 0xff
+
+global.store half_source 0x12345
+global.load half_source
+ptr.store_u16 0x180036
+global.assert half_destination 0x2345
+ptr.load_u16 0x180034
+global.store null_word
+global.assert null_word 0x2345
+
+global.store dword_source 0x12345678
+global.load dword_source
+ptr.store_u32 0x180044
+global.assert dword_destination 0x12345678
+ptr.load_u32 0x180040
+global.store null_word
+global.assert null_word 0x12345678
+
+global.store source_word 0x1122334455667788
+ptr.load_u64 0x180008
+global.store observed_word
+global.assert observed_word 0x1122334455667788
+
+global.load source_word
+ptr.store_u64 0x180010
+global.assert destination_word 0x1122334455667788
+
+mem.copy 0x180008 0x180020 8
+global.assert copy_word 0x1122334455667788
+mem.copy 0 0 0
+
+global.store overlap_word 0x1122334455667788
+mem.move 0x180028 0x18002a 8
+ptr.load_u64 0x18002a
+global.store observed_word
+global.assert observed_word 0x1122334455667788
+
+port.out_u8 0x3f8 "RAW_MEMORY_OK\n"
+cpu.hlt

@@ -124,6 +124,59 @@ use debug
     code -> push_u8 117 -> push_u8 2 -> push_u8 235 -> push_u8 2 -> push_u8 15 -> push_u8 11 -> code
     code -> back
 
+@emit_ptr_load code0:list<int> addr:int width:int
+    code0 -> set code
+    code -> push_u8 72 -> push_u8 191 -> push_u64 addr -> code
+    width == 1
+        yes ->
+            code -> push_u8 15 -> push_u8 182 -> push_u8 7 -> code
+    width == 2
+        yes ->
+            code -> push_u8 15 -> push_u8 183 -> push_u8 7 -> code
+    width == 4
+        yes ->
+            code -> push_u8 139 -> push_u8 7 -> code
+    width == 8
+        yes ->
+            code -> push_u8 72 -> push_u8 139 -> push_u8 7 -> code
+    code -> back
+
+@emit_ptr_store code0:list<int> addr:int width:int
+    code0 -> set code
+    code -> push_u8 72 -> push_u8 191 -> push_u64 addr -> code
+    width == 1
+        yes ->
+            code -> push_u8 136 -> push_u8 7 -> code
+    width == 2
+        yes ->
+            code -> push_u8 102 -> push_u8 137 -> push_u8 7 -> code
+    width == 4
+        yes ->
+            code -> push_u8 137 -> push_u8 7 -> code
+    width == 8
+        yes ->
+            code -> push_u8 72 -> push_u8 137 -> push_u8 7 -> code
+    code -> back
+
+@emit_mem_copy code0:list<int> src:int dst:int count:int backward:bool
+    code0 -> set code
+    count > 0
+        yes ->
+            backward
+                yes ->
+                    src + count - 1 -> src_last
+                    dst + count - 1 -> dst_last
+                    code -> push_u8 72 -> push_u8 190 -> push_u64 src_last -> code
+                    code -> push_u8 72 -> push_u8 191 -> push_u64 dst_last -> code
+                    code -> push_u8 72 -> push_u8 185 -> push_u64 count -> code
+                    code -> push_u8 253 -> push_u8 243 -> push_u8 164 -> push_u8 252 -> code
+                no ->
+                    code -> push_u8 72 -> push_u8 190 -> push_u64 src -> code
+                    code -> push_u8 72 -> push_u8 191 -> push_u64 dst -> code
+                    code -> push_u8 72 -> push_u8 185 -> push_u64 count -> code
+                    code -> push_u8 252 -> push_u8 243 -> push_u8 164 -> code
+    code -> back
+
 @fs_type_size tname:string
     tname -> text.trim -> tt
     tt == "u8"
@@ -988,6 +1041,103 @@ use debug
                 i + 1 -> i
                 next
         false -> set handled
+        line == "ptr.null"
+            yes ->
+                kbody -> push_u8 49 -> push_u8 192 -> kbody
+                true -> handled
+        line -> text.starts_with "ptr.load_u8 " -> is_pl8
+        is_pl8
+            yes ->
+                line -> text.replace "ptr.load_u8 " "" -> text.trim -> parse_uint -> addr_v
+                kbody -> emit_ptr_load addr_v 1 -> kbody
+                true -> handled
+        line -> text.starts_with "ptr.load_u16 " -> is_pl16
+        is_pl16
+            yes ->
+                line -> text.replace "ptr.load_u16 " "" -> text.trim -> parse_uint -> addr_v
+                kbody -> emit_ptr_load addr_v 2 -> kbody
+                true -> handled
+        line -> text.starts_with "ptr.load_u32 " -> is_pl32
+        is_pl32
+            yes ->
+                line -> text.replace "ptr.load_u32 " "" -> text.trim -> parse_uint -> addr_v
+                kbody -> emit_ptr_load addr_v 4 -> kbody
+                true -> handled
+        line -> text.starts_with "ptr.load_u64 " -> is_pl64
+        is_pl64
+            yes ->
+                line -> text.replace "ptr.load_u64 " "" -> text.trim -> parse_uint -> addr_v
+                kbody -> emit_ptr_load addr_v 8 -> kbody
+                true -> handled
+        line -> text.starts_with "ptr.store_u8 " -> is_ps8
+        is_ps8
+            yes ->
+                line -> text.replace "ptr.store_u8 " "" -> text.trim -> parse_uint -> addr_v
+                kbody -> emit_ptr_store addr_v 1 -> kbody
+                true -> handled
+        line -> text.starts_with "ptr.store_u16 " -> is_ps16
+        is_ps16
+            yes ->
+                line -> text.replace "ptr.store_u16 " "" -> text.trim -> parse_uint -> addr_v
+                kbody -> emit_ptr_store addr_v 2 -> kbody
+                true -> handled
+        line -> text.starts_with "ptr.store_u32 " -> is_ps32
+        is_ps32
+            yes ->
+                line -> text.replace "ptr.store_u32 " "" -> text.trim -> parse_uint -> addr_v
+                kbody -> emit_ptr_store addr_v 4 -> kbody
+                true -> handled
+        line -> text.starts_with "ptr.store_u64 " -> is_ps64
+        is_ps64
+            yes ->
+                line -> text.replace "ptr.store_u64 " "" -> text.trim -> parse_uint -> addr_v
+                kbody -> emit_ptr_store addr_v 8 -> kbody
+                true -> handled
+        line -> text.starts_with "mem.copy " -> is_mc
+        is_mc
+            yes ->
+                line -> text.replace "mem.copy " "" -> text.trim -> rest_t
+                rest_t -> text.split " " -> parts
+                parts -> collections.count -> pcnt
+                pcnt != 3
+                    yes ->
+                        "mem.copy requires <source_address> <destination_address> <byte_count>" -> debug.fail
+                parts -> collections.at 0 | "" -> parse_uint -> src_addr
+                parts -> collections.at 1 | "" -> parse_uint -> dst_addr
+                parts -> collections.at 2 | "" -> parse_uint -> byte_count
+                byte_count > 0
+                    yes ->
+                        src_addr + byte_count -> src_end
+                        dst_addr + byte_count -> dst_end
+                        src_addr < dst_end -> mc_a
+                        dst_addr < src_end -> mc_b
+                        mc_a and mc_b -> mc_overlap
+                        mc_overlap
+                            yes ->
+                                "mem.copy source and destination ranges overlap; use mem.move" -> debug.fail
+                kbody -> emit_mem_copy src_addr dst_addr byte_count false -> kbody
+                true -> handled
+        line -> text.starts_with "mem.move " -> is_mm
+        is_mm
+            yes ->
+                line -> text.replace "mem.move " "" -> text.trim -> rest_t
+                rest_t -> text.split " " -> parts
+                parts -> collections.count -> pcnt
+                pcnt != 3
+                    yes ->
+                        "mem.move requires <source_address> <destination_address> <byte_count>" -> debug.fail
+                parts -> collections.at 0 | "" -> parse_uint -> src_addr
+                parts -> collections.at 1 | "" -> parse_uint -> dst_addr
+                parts -> collections.at 2 | "" -> parse_uint -> byte_count
+                false -> set move_backwards
+                byte_count > 0
+                    yes ->
+                        src_addr + byte_count -> src_end
+                        dst_addr > src_addr -> mm_after
+                        dst_addr < src_end -> mm_inside
+                        mm_after and mm_inside -> move_backwards
+                kbody -> emit_mem_copy src_addr dst_addr byte_count move_backwards -> kbody
+                true -> handled
         line -> text.starts_with "global.load " -> is_global_load
         is_global_load
             yes ->
