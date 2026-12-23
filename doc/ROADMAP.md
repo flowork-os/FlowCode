@@ -1,6 +1,6 @@
 # FlowCode Roadmap (Open Work Only)
 
-This document lists **only open `[ ]` items**. Completed milestones — including the self-hosted native toolchain (`flow`, `flowc`, `flow_fmt`, `flow_test`, `flow_debug`, `flow_lsp`, `flow_pkg`, `flow_freestanding`, `flow_wasm`), conservative mark-sweep GC, Phase 4 reusable C++/Slint host and two-app package lifecycle, Phase 5.1–5.8 security primitives and headless package checks, Phase 5.4 audited Ed25519/trust-root signature verification helper protocol in `bin/flow_pkg` (Wave 36) and locally verified Ed25519 + hybrid ML-DSA-65 / SLH-DSA signatures in the separate C harness, Phase 6 C embedding runtime (`tools/ffi_runtime/`) and self-hosted WASM v1 backend (`compiler_fc/flow_wasm.flow` → `bin/flow_wasm`, plus Wave 32–36 bitwise/heap, `f64`, dynamic lists, `wasm_obj.*`, `wasm_map.*`, and mark-sweep `wasm_gc.*`), Phase 7D.1 (`@packed` + compile-time & runtime little-endian serialization), Phase 8 Wave 38 (`r13` loop fuel cache, `r14`/`r15` scalar `int` loop promotion, `flat_i64` contiguous buffers, SSE2 `paddq` reductions), Phase 9, Phase 10, Batch B1/B3/B4a/B4b/B5, Wave 29–37 (`#158` `rc.*` & `#160` `refcell.*`), freestanding fixed-address globals (`#005`), and **190 `Supported` inventory entries** — live in **[DONE.md](./DONE.md)**. Hosted AFL++ CI verification, Phase 5.2 multi-task limits, Phase 6.5 conditional GPU/distributed, Phase 7D.2 ring-3 preemption, and Phase 8 general-case optimization residuals remain open below.
+This document tracks open roadmap work only. Completed milestones and their acceptance evidence are kept in [DONE.md](./DONE.md); verification results are in [TEST_RESULTS.md](./TEST_RESULTS.md).
 
 - Verification & memory log: **[TEST_RESULTS.md](./TEST_RESULTS.md)**
 - Canonical 221-entry matrix: **[FEATURE_MATRIX.md](./FEATURE_MATRIX.md)**
@@ -13,53 +13,34 @@ This document lists **only open `[ ]` items**. Completed milestones — includin
 
 ## Primary Priorities
 
-1. **Harden app distribution** before treating FlowCode packages as safe to install from untrusted publishers; keep the trust policy distinct from capability preflight checks.
-2. **Add evidence-driven application capabilities** only when a concrete app demonstrates a missing language, library, GUI, or platform need.
-3. **Resume language and platform expansion only when it unblocks a concrete application goal.** Keep the remaining inventory and performance work below the application milestones.
+1. **Add evidence-driven application capabilities** only when a concrete app demonstrates a missing language, library, GUI, or platform need.
+2. **Resume language and platform expansion only when it unblocks a concrete application goal.** Keep the remaining inventory and performance work below the application milestones.
 
-## Application-First Delivery Order
+## Application-First Delivery Policy
 
-The near-term goal is to let developers create, test, build, and package useful applications with the capabilities FlowCode already supports. The first target is native Linux x86-64. The long-term OS direction is a Linux kernel with FlowCode used for userspace services, system applications, and business logic. Slint is the GUI exception, with C++ limited to its UI host and direct GUI glue; do not introduce Rust. P1 provides a reusable bridge/controller path demonstrated by two apps, and P2 requires signed packages from configured trust roots for installation; neither is a general GUI framework or OS sandbox.
+The near-term goal is to enable useful native Linux x86-64 apps. The long-term OS direction is a Linux kernel with FlowCode for userspace services, system applications, and business logic. Slint is the GUI exception, with C++ limited to the UI host and direct GUI glue; do not introduce Rust. Treat publisher authentication and capability preflight as distinct from sandboxing.
 
-**Completed:** P0 — repeatable native CLI workflow, with the FlowCode-only starter and acceptance evidence archived in [DONE.md](./DONE.md) and [TEST_RESULTS.md](./TEST_RESULTS.md).
-
-**Completed:** P1 — the C++20/Slint interpreter host dynamically loads package UIs and runs FlowCode workers through a documented bridge v1; the metadata-driven controller installs, launches, relaunches, and uninstalls both task-counter and reading-sessions apps without Rust. The acceptance result is recorded in [TEST_RESULTS.md](./TEST_RESULTS.md).
-
-**Completed:** P2 — the desktop installer now requires an explicit trust database and verifies a private package snapshot before inspection and unpacking; unsigned downgrade, unknown signer, revoked signer, and invalid capability declarations are rejected. The install flow and the limits of publisher authentication/capability preflight are documented. Acceptance evidence is recorded in [TEST_RESULTS.md](./TEST_RESULTS.md).
-
-1. **P3 — Evidence-driven application gaps:** add language, standard-library, GUI, or platform features only when a concrete starter or sample app demonstrates the missing capability and has positive, negative, and end-to-end acceptance tests. Keep native Linux CLI and the explicitly hosted desktop path as separate targets unless a real shared abstraction is demonstrated.
-2. **After P1–P3:** return to `#025` first among language inventory items, then other deferred batches and remaining security, portability, kernel, and optimization work according to demonstrated application needs and their prerequisites. Do not implement speculative GUI, GPU, distributed, or broad language features solely to reduce the inventory count.
-
----
-
-## Phase 4 — Native GUI & Flowork OS Application Lifecycle
-
-The bridge protocol, C++20 Slint interpreter host, headless UI contract checks, and task-counter plus reading-sessions package install/launch/close/relaunch/uninstall workflows are complete. The generic controller validates package names, relative manifest paths, exact capability masks, and required `stdin`/`stdout` declarations before installation or launch; these preflight checks are not an OS sandbox or publisher authentication.
+- [ ] **P3 — Evidence-driven application gaps:** add language, standard-library, GUI, or platform features only when a concrete starter or sample app demonstrates the missing capability and has positive, negative, and end-to-end acceptance tests. Keep native Linux CLI and the explicitly hosted desktop path as separate targets unless a real shared abstraction is demonstrated.
+- [ ] **After application milestones — Resume language and platform expansion:** address `#025` first among language inventory items, then other deferred entries and remaining security, portability, kernel, and optimization work according to demonstrated application needs and prerequisites. Do not implement speculative GUI, GPU, distributed, or broad language features solely to reduce the inventory count.
 
 ## Phase 5 — Production Security, Hardening & Flowork OS Distribution (Execution Blueprint)
 
 **Locked v1 defaults:** Linux `x86_64` initial distribution target · strict **default-deny** capability mask (`caps = 0` grants no fs/proc/env/net/ui privileges) · **crypto-agile `FLPK` signature block** (`alg_id` + `version` + variable `sig_len` trailing block, keeping unsigned v1 archives backward-compatible) · security digests = **256-bit cryptographic hash** (`SHA-256` or `BLAKE3`; `FNV-1a64` stays non-security corruption check only) · symmetric data encryption = **256-bit** (`ChaCha20-Poly1305` / `AES-256-GCM`) · **never** hand-roll unverified PQC math in `compiler_fc`.
 
-**Target files:** `compiler_fc/main.flow` (`@cap_bit` L76, `@compile_source` L1349), `compiler_fc/native_x64.flow`, `compiler_fc/flow_pkg.flow` (`@cmd_pack` L281, `@load_and_verify` L429), `doc/FFI_ABI_V1.md`, `doc/THREAT_MODEL_V1.md`, `examples/phase4/task_counter/`.
-
-- [ ] **Step 5.3 residual — Continuous coverage-guided fuzzing:** publish and review the first successful AFL++ QEMU-mode CI campaign on pull request, push, and scheduled runners; investigate any saved crash or hang before accepting the gate. The workflow file exists in this local checkout but is not present on the configured GitHub remote. Four 60-second local campaigns passed with zero crashes/hangs; retain the deterministic 220-case smoke harness as the fast local gate.
-- [ ] **Step 5.2 (residual) — Aggregate multi-task memory limits (`native_x64.flow`, `doc/THREAT_MODEL_V1.md`):** add aggregate cross-task memory limits once multi-task concurrency (Batch B7) lands *(relative `openat2(RESOLVE_BENEATH)`, **full `FLOW_CONFINE_ABS=1` across all `fs.*` helpers** via shared `rt_path_confined` in Wave 21, opt-in per-task memory quotas, and synced `THREAT_MODEL_V1.md` live in [DONE.md](./DONE.md); keep `64 MiB` cap opt-in since `flowc` self-hosting peaks near `~481 MiB` RSS)*.
+- [ ] **Step 5.3 — Continuous coverage-guided fuzzing:** publish and review an AFL++ QEMU-mode CI campaign on pull request, push, and scheduled runners; investigate any saved crash or hang before accepting the gate. The workflow is not present on the configured GitHub remote.
+- [ ] **Step 5.2 — Aggregate multi-task memory limits:** add aggregate cross-task memory limits after multi-task concurrency (Batch B7) lands. Keep per-task quotas opt-in until measured self-hosting memory requirements are covered.
 
 ## Phase 6 — WebAssembly, C FFI & Portability (Execution Blueprint)
 
-**Locked v1 defaults:** Primary web target = **browser WebAssembly** first (server backend remains native Linux `x86_64`) · Unavailable OS/host APIs return structured error code `ERR_UNSUPPORTED_CAP` (`-101` in `doc/ffi-c/flowcode_ffi.h`, `Result.Err("unsupported_capability:<name>")` in FlowCode). Both the C embedding runtime (`tools/ffi_runtime/flowcode_ffi.c` over `bin/flowc emit`) and the self-hosted WASM v1 core backend (`compiler_fc/flow_wasm.flow` → `bin/flow_wasm`, zero dependency on `archive/bootstrap-rust-stage0/`) are complete and verified.
-
-**Target files:** `compiler_fc/flow_wasm.flow`, `doc/FFI_ABI_V1.md`, `doc/ffi-c/flowcode_ffi.h`, `tools/ffi_runtime/`, `examples/wasm_selfhosted/`, `examples/ffi-c/`, `examples/wasm/`, and the corresponding build/verification scripts.
+**Locked v1 defaults:** Primary web target = **browser WebAssembly** first (server backend remains native Linux `x86_64`) · unavailable OS/host APIs return structured error code `ERR_UNSUPPORTED_CAP` (`-101`).
 
 - [ ] **Step 6.5 — Conditional GPU/distributed evaluation:** do **not** implement GPU/distributed backends until a concrete device target and measurable benchmark fixture are committed to the repo.
 
 ## Phase 7D — Flowork OS Bare-Metal Kernel Foundation (Execution Blueprint)
 
-**Locked v1 defaults:** Primary first-boot format = **Multiboot2 ELF64** at `0x100000` (already emitted by `compiler_fc/flow_freestanding.flow`), followed by UEFI PE32+ as Step 7D.3 · Zero Linux syscalls (`0x0F 0x05` forbidden) · First boot asserts exact ASCII `"FloworkOS"` on `COM1 (0x3F8)` and VGA (`0xB8000`).
+**Locked v1 defaults:** Multiboot2 ELF64 at `0x100000` · UEFI PE32+ as Step 7D.3 · zero Linux syscalls (`0x0F 0x05` forbidden) · first boot asserts exact ASCII `"FloworkOS"` on `COM1 (0x3F8)` and VGA (`0xB8000`).
 
-**Target files:** `compiler_fc/flow_freestanding.flow` (`@build_multiboot2_segment` L201, `@build_multiboot2_elf64` L274, `@compile_kernel_body` L346, `@main` L509), `examples/kernel/boot.flow`, `examples/kernel/io_probe.flow`, `doc/FREESTANDING_SPEC.md`.
-
-- [ ] **Step 7D.2 (residual) — Kernel hardware intrinsics (`flow_freestanding.flow`):** full ring-3 preemption and bare-metal hardware drivers *(Waves 19–21 & 26 added 32 `nasm`/`objdump`-verified intrinsics including dynamic register-passed `cpu.lgdt_reg`/`lidt_reg`/`sgdt_reg`/`sidt_reg`/`invlpg_reg`, `cpu.rdmsr_reg`/`wrmsr_reg`, `cpu.iretq_frame`, and overflow/bounds-checked `ptr.add_checked` in [DONE.md](./DONE.md); Step 7D.1 `@packed` layout + runtime masking/sign-extension + little-endian buffer read/write helpers completed in Waves 27, 29 & 30)*.
+- [ ] **Step 7D.2 — Kernel hardware support:** implement ring-3 preemption and the hardware drivers required by a concrete Flowork OS milestone.
 
 ## Phase 8 — Native Backend Optimization & Performance Parity (Execution Blueprint)
 
@@ -67,10 +48,10 @@ Goal: preserve FlowCode's **tiny static binaries**, **fast cold startup**, and *
  
 **Target files:** `compiler_fc/main.flow` (`@compile_source` L1349), `compiler_fc/native_x64.flow` (`@emit_rt_gc_alloc` L10155, `@compile_flowc_to_elf64_with_source` L10263), `scripts/gen-flowc.py`, `doc/TEST_RESULTS.md`.
 
-- [ ] **Step 8.3 (residual) — Loop-invariant hoisting & full SSA IR (`native_x64.flow`):** loop-invariant code motion and full SSA IR *(Waves 13–15, 20, 22, 26, & **38** peephole, in-place RMW `add/sub qword [rbp+disp32]`, register-to-register/imm `r14`/`r15` 4-op fusions, `r13` fuel caching, constant folding, `ConstInt+Neg`, self-assign elimination, `StoreLocal+LoadLocal` fusion, compact `push imm8/imm32`, safe DCE, `Jump(ip+1)` skip, intra-block integer constant propagation, `r12` LoopCount register caching, and peephole-fused leaf inlining live in [DONE.md](./DONE.md))*.
-- [ ] **Step 8.4 (residual) — General linear-scan register allocator (`native_x64.flow`):** extend register allocation across general locals and multi-loop/cross-call functions while preserving GC conservative root scanning invariants *(Wave 22 added `r12` LoopCount counter caching; **Wave 38** added `r13` fuel-counter register caching and `r14`/`r15` promotion for top-2 hot scalar `int` locals in clean non-nested pure loops, cutting `int_sum` **`20.73 → 16.03 ms`** (`-22.7%`) and `mix_loop` **`23.42 → 21.67 ms`** (`-7.5%`); general cross-function linear-scan regalloc remains open)*.
-- [ ] **Step 8.6 (residual) — Automatic SoA layouts & compiler-managed flat collections (`main.flow` / `native_x64.flow`):** automatic SoA field layouts for hot struct batches and replacing pointer-chasing `collections` lists when element type is proven unboxed *(Wave 27 completed escape analysis for unboxed local structs; **Wave 38** shipped contiguous GC-managed `flat_i64` buffers (`new`, `zeros`, `len`, `get`, `set`, `push`, `fill`, `sum_scalar`, `sum`, `add_into`, `dot`), **`3.83×` faster** than `collections.sum` on `200k × 50`; see [DONE.md](./DONE.md) & [TEST_RESULTS.md](./TEST_RESULTS.md))*.
-- [ ] **Step 8.8 (residual) — General loop auto-vectorization & AVX2 evaluation (`native_x64.flow`):** compiler-emitted SIMD for arbitrary contiguous numeric loops and AVX2/runtime-dispatch evaluation *(**Wave 38** shipped nasm-verified **SSE2** 4× unrolled `paddq` `flat_i64.sum` — **`1.96×` faster** L2-resident `16k × 2000` (`31.37 → 16.01 ms`) and **`1.21×` faster** 8 MB DRAM-bound `1M × 50` (`52.07 → 43.15 ms`) — plus SSE2 `flat_i64.add_into` (`88.67 ms` for `20 × 1M` elements))*.
+- [ ] **Step 8.3 — Loop-invariant hoisting & full SSA IR (`native_x64.flow`):** implement loop-invariant code motion and a full SSA intermediate representation while preserving existing compiler behavior.
+- [ ] **Step 8.4 — General linear-scan register allocator (`native_x64.flow`):** extend allocation across general locals and multi-loop/cross-call functions while preserving GC conservative root-scanning invariants.
+- [ ] **Step 8.6 — Automatic SoA layouts & compiler-managed flat collections (`main.flow` / `native_x64.flow`):** implement automatic SoA layouts for hot struct batches and select unboxed contiguous storage when element types and escape behavior permit it.
+- [ ] **Step 8.8 — General loop auto-vectorization & AVX2 evaluation (`native_x64.flow`):** implement SIMD for arbitrary contiguous numeric loops and evaluate AVX2/runtime dispatch.
 
 ---
 
@@ -100,9 +81,9 @@ Goal: preserve FlowCode's **tiny static binaries**, **fast cold startup**, and *
 
 ---
 
-## 31 Remaining Inventory Entries (`1 PARTIAL` · `30 DEFERRED`)
+## 31 Open Inventory Entries (`1 PARTIAL` · `30 DEFERRED`)
 
-Paired 1:1 with the **190 completed entries** in [DONE.md](./DONE.md) (`190 + 31 = 221` unique sequential IDs, synchronized with [FEATURE_MATRIX.md](./FEATURE_MATRIX.md)).
+These are the remaining open IDs in the canonical [FEATURE_MATRIX.md](./FEATURE_MATRIX.md).
 
 ### Mandatory Execution Order & File Mapping (Prevent Wrong Assumptions)
 
@@ -110,12 +91,12 @@ Do **not** implement entries out of dependency order. Always follow these 4 rema
 
 | Batch | Entry IDs | Target Area | Implementation Prerequisite |
 |---|---|---|---|
-| **B4 — Language Core v2+** | `025` | Move closures *(callback-only slices shipped in Waves 39–43; first-class/escaping closure values and full ownership typing remain open. Fixed-address kernel globals `005`, B4a `004`/`018`/`034`/`045–047`, B4b `016`/`017`/`020`/`023`/`043`, Wave 29 `019`, and Wave 30 Batch B5 `106`/`107`/`111`/`112` completed)* | Keep v1 `.flowc` backward-compatible |
-| **B6 — Memory, Traits & Attrs** | `091`, `101`, `131`, `152`, `159`, `191–195` | Refs/borrows, `Drop`, `Arc`, operators *(Wave 29 completed `153`, `154`, `197`, `199`; Wave 31 completed `156`, `202`, `203`; Wave 34 completed `148` `mem.clone_*`, `157` `box.*`; Wave 37 completed `158` `rc.*`, `160` `refcell.*`)* | Keep Safe Core GC intact unless explicit ownership mode is locked |
-| **B7 — Concurrency & Networking** | `162–163`, `166–168`, `170–173` | OS threads/channels/sync *(Wave 29 completed `165`; Wave 30 completed `164`; Wave 34 completed `169` hardware `atomic.*`; Wave 35 completed `182–184` loopback TCP/UDP sockets)* | Align scheduler & cancellation with **Phase 9** worker lanes & thread-safe GC |
-| **B8 — FFI, Raw & Fatal Recovery** | `026–030`, `214–219` | `async`, FFI syntax, raw pointers (`unsafe`/kernel), `catch_fatal` *(Wave 32 completed `213`; Wave 33 completed `211`, `220`; Wave 34 completed `212` `os_str.*`)* | Keep raw memory strictly outside Safe Core (confined to `@kernel`/`unsafe`) |
+| **B4 — Language Core v2+** | `025` | First-class/escaping closures and complete ownership typing | Keep v1 `.flowc` backward-compatible |
+| **B6 — Memory, Traits & Attrs** | `091`, `101`, `131`, `152`, `159`, `191–195` | References/borrows, `Drop`, `Arc`, operators | Keep Safe Core GC intact unless explicit ownership mode is locked |
+| **B7 — Concurrency & Networking** | `162–163`, `166–168`, `170–173` | OS threads, channels, and synchronization | Align scheduler & cancellation with **Phase 9** worker lanes and thread-safe GC |
+| **B8 — FFI, Raw & Fatal Recovery** | `026–030`, `214–219` | `async`, FFI syntax, raw pointers (`unsafe`/kernel), `catch_fatal` | Keep raw memory strictly outside Safe Core (confined to `@kernel`/`unsafe`) |
 
-- [ ] `PARTIAL` 025 — Force anonymous functions (closures) to capture outer bindings by move. Waves 39–43 add callback-only inline closures for `map`, `filter`, `filter_map`, `for_each`, `fold`, `map_err`, and `and_then`, explicit typed move captures, pipeline expressions in closure bodies, use-after-move rejection, and native `filter_map` `Option<T>` return-type validation. Still open: first-class and escaping closure values, arbitrary callback positions, and full ownership/type semantics.
+- [ ] `PARTIAL` 025 — Complete move-capture closure support with first-class/escaping closure values, arbitrary callback positions, and full ownership/type semantics.
 - [ ] `DEFERRED` 026 — Take references inside pattern matching (deferred: pattern ref-binding contract unavailable)
 - [ ] `DEFERRED` 027 — Permit unchecked low-level memory operations (deferred: raw memory is excluded from safe core)
 - [ ] `DEFERRED` 028 — Define and await asynchronous functions (deferred: scheduler/future/cancellation semantics absent)
