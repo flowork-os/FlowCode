@@ -13,7 +13,7 @@ Static W^X ELF64 binaries · Conservative Mark-Sweep GC · Deterministic `.flowc
 [![Packaging](https://img.shields.io/badge/package-FLPK%20v2-ea580c?style=flat-square)](#deterministic-packaging)
 [![Kernel Mode](https://img.shields.io/badge/bare--metal-Multiboot2%20%2F%20--flat-dc2626?style=flat-square)](#freestanding-bare-metal-mode)
 
-[Quick Start](#quick-start) · [Language Tour](#language-tour) · [Toolchain](#toolchain-overview) · [Architecture](./ARCHITECT.md) · [Documentation](./doc/README.md) · [Roadmap](./doc/ROADMAP.md)
+[Quick Start](#quick-start) · [Language Tour](#language-tour) · [Toolchain](#toolchain-overview) · [Architecture](./ARCHITECT.md) · [Documentation](./doc/README.md) · [Roadmap](./doc/ROADMAP.md) · [License](./LICENSE)
 
 </div>
 
@@ -36,6 +36,7 @@ Static W^X ELF64 binaries · Conservative Mark-Sweep GC · Deterministic `.flowc
 - [Documentation](#documentation)
 - [Security & Scope](#security--scope)
 - [Roadmap](#roadmap)
+- [License](#license)
 
 ---
 
@@ -261,6 +262,12 @@ FLOW-CODE/
 | [doc/RELEASE_MANIFEST.md](./doc/RELEASE_MANIFEST.md) | Active 8-binary release manifest and SHA-256 checksums |
 | [doc/DONE.md](./doc/DONE.md) | Summary of completed milestones and 164 supported features |
 | [doc/ROADMAP.md](./doc/ROADMAP.md) | Open work only (57 remaining inventory items and open Phase 5–8 work) |
+
+---
+
+## License
+
+FlowCode is distributed under the [MIT License](./LICENSE).
 
 ---
 

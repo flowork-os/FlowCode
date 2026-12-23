@@ -27,7 +27,7 @@ The near-term goal is to enable useful native Linux x86-64 apps. The long-term O
 
 **Locked v1 defaults:** Linux `x86_64` initial distribution target · strict **default-deny** capability mask (`caps = 0` grants no fs/proc/env/net/ui privileges) · **crypto-agile `FLPK` signature block** (`alg_id` + `version` + variable `sig_len` trailing block, keeping unsigned v1 archives backward-compatible) · security digests = **256-bit cryptographic hash** (`SHA-256` or `BLAKE3`; `FNV-1a64` stays non-security corruption check only) · symmetric data encryption = **256-bit** (`ChaCha20-Poly1305` / `AES-256-GCM`) · **never** hand-roll unverified PQC math in `compiler_fc`.
 
-- [ ] **Step 5.3 — Continuous coverage-guided fuzzing:** publish and review an AFL++ QEMU-mode CI campaign on pull request, push, and scheduled runners; investigate any saved crash or hang before accepting the gate. The workflow is not present on the configured GitHub remote.
+- [ ] **Step 5.3 — Continuous coverage-guided fuzzing:** `.github/workflows/fuzz.yml` and the four bounded AFL++ QEMU-mode campaigns are implemented and locally verified. Keep this item open until the workflow is published by the repository owner, a hosted pull-request/push/scheduled run succeeds, and any saved crash or hang is investigated.
 - [ ] **Step 5.2 — Aggregate multi-task memory limits:** add aggregate cross-task memory limits after multi-task concurrency (Batch B7) lands. Keep per-task quotas opt-in until measured self-hosting memory requirements are covered.
 
 ## Phase 6 — WebAssembly, C FFI & Portability (Execution Blueprint)

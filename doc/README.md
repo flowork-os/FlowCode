@@ -8,6 +8,7 @@ User-facing specifications, roadmap, completion archive, feature matrix, and ver
 
 | Document | Purpose |
 |---|---|
+| [../LICENSE](../LICENSE) | Repository license (MIT) |
 | [REQUIREMENT.md](./REQUIREMENT.md) | **Mandatory developer prerequisites & install steps** (core host, QEMU, EDK2 OVMF, `nasm`, `gcc`, `node`, `rustc`/`cargo` + `wasm32`) |
 | [ROADMAP.md](./ROADMAP.md) | **Open `[ ]` items only** (the 57 remaining inventory entries and open Phase 4–8 work) |
 | [DONE.md](./DONE.md) | Completed milestones and 164 `Supported` features |
