@@ -1,0 +1,44 @@
+use collections
+use convert
+use io
+use result
+use task_summary as summary
+use sys
+use text
+
+@invalid_input message:string
+    message -> io.show_error
+    2 -> sys.exit
+
+@main
+    sys.args -> args
+    args -> collections.count -> argc
+    argc != 2
+        yes ->
+            "usage: task-summary <total> <completed>" -> invalid_input
+
+    args -> collections.at 0 | "" -> total_raw
+    total_raw -> convert.to_int -> total_parse
+    total_parse -> result.is_ok -> total_ok
+    total_ok == false
+        yes ->
+            "total must be a non-negative integer" -> invalid_input
+    total_parse -> result.unwrap -> total
+
+    args -> collections.at 1 | "" -> completed_raw
+    completed_raw -> convert.to_int -> completed_parse
+    completed_parse -> result.is_ok -> completed_ok
+    completed_ok == false
+        yes ->
+            "completed must be a non-negative integer" -> invalid_input
+    completed_parse -> result.unwrap -> completed
+
+    total < 0 or completed < 0 or completed > total
+        yes ->
+            "expected 0 <= completed <= total" -> invalid_input
+
+    summary.remaining_tasks total completed -> remaining
+    total -> convert.to_str -> total_text
+    completed -> convert.to_str -> completed_text
+    remaining -> convert.to_str -> remaining_text
+    "Tasks: " -> text.append total_text -> text.append " total, " -> text.append completed_text -> text.append " complete, " -> text.append remaining_text -> text.append " remaining" -> io.show

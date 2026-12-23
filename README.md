@@ -151,6 +151,16 @@ Requirements: **Linux `x86_64`**. No external compiler, linker, or runtime packa
 ./bin/flow debug --help
 ```
 
+### Start a CLI Application
+
+The [FlowCode CLI starter](./examples/apps/cli-starter/README.md) demonstrates
+an application project, unit tests, native build, and deterministic packaging.
+Run its complete acceptance workflow from the repository root:
+
+```sh
+sh scripts/check_cli_starter.sh
+```
+
 ### Rebuild the Self-Hosted Compiler (Fixed Point)
 
 ```sh

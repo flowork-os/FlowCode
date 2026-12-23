@@ -1,0 +1,19 @@
+use debug
+
+@remaining_tasks total:int completed:int
+    total - completed -> back
+
+#[test]
+@test_empty_tasks
+    remaining_tasks 0 0 -> actual
+    actual == 0 -> debug.assert
+
+#[test]
+@test_partial_tasks
+    remaining_tasks 5 2 -> actual
+    actual == 3 -> debug.assert
+
+#[test]
+@test_complete_tasks
+    remaining_tasks 3 3 -> actual
+    actual == 0 -> debug.assert

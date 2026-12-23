@@ -13,9 +13,20 @@ This document lists **only open `[ ]` items**. Completed milestones — includin
 
 ## Primary Priorities
 
-1. **Close the 31 remaining inventory entries** (`1 PARTIAL` + `30 DEFERRED`) according to language, runtime, and OS priorities.
-2. **Complete open items in Phases 5, 6, 7D.2, and 8** (Phases 4, 7D.1, 9, and 10 are complete and archived in [DONE.md](./DONE.md)).
-3. **Advance Phase 8 (Native Backend Optimization)** to push runtime throughput, stack efficiency, and low-pause allocation toward top-tier systems performance while keeping binaries tiny and compile times fast.
+1. **Generalize the desktop-app proof of concept** so more than the task-counter sample can use Slint with a narrow C++ GUI adapter; do not add Rust.
+2. **Harden and document application packaging and distribution** before treating packages as safe to install from untrusted publishers.
+3. **Resume language and platform expansion only when it unblocks a concrete application goal.** Keep the remaining inventory and performance work below the application milestones.
+
+## Application-First Delivery Order
+
+The near-term goal is to let developers create, test, build, and package useful applications with the capabilities FlowCode already supports. The first target is native Linux x86-64. The long-term OS direction is a Linux kernel with FlowCode used for userspace services, system applications, and business logic. Slint is the GUI exception, with C++ limited to its UI host and direct GUI glue; do not introduce Rust. This is not a claim that FlowCode already has a general GUI framework: the existing task-counter desktop example still has a legacy Rust/Slint host that must be replaced before it can serve as the reusable path.
+
+**Completed:** P0 — repeatable native CLI workflow, with the FlowCode-only starter and acceptance evidence archived in [DONE.md](./DONE.md) and [TEST_RESULTS.md](./TEST_RESULTS.md).
+
+1. **P1 — Reusable desktop application workflow:** replace the legacy Rust host in the Phase 4 task-counter proof of concept with a narrow C++/Slint GUI adapter. Keep worker logic and business rules in FlowCode; separate reusable host/controller behavior from sample-specific UI and make package metadata drive app launch. Acceptance: a second independent sample app can use the same host workflow to package, install, launch, close/relaunch, and uninstall without Rust.
+2. **P2 — Application distribution readiness:** document the limits of unsigned FLPK packages and capability preflight checks; prioritize a real trust-root-backed package verification and install policy before recommending installation from untrusted publishers. Do not treat the standalone crypto demo harness as shipped package trust.
+3. **P3 — Evidence-driven application gaps:** add language, standard-library, GUI, or platform features only when a concrete starter or sample app demonstrates the missing capability and has positive, negative, and end-to-end acceptance tests. Keep native Linux CLI and the explicitly hosted desktop path as separate targets unless a real shared abstraction is demonstrated.
+4. **After P1–P3:** return to `#025` first among language inventory items, then other deferred batches and remaining security, portability, kernel, and optimization work according to demonstrated application needs and their prerequisites. Do not implement speculative GUI, GPU, distributed, or broad language features solely to reduce the inventory count.
 
 ---
 

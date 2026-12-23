@@ -13,6 +13,13 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### 2026-12-23 — P0 FlowCode-Only Native CLI Application Starter
+
+- **Starter:** added `examples/apps/cli-starter/`, a task-summary CLI application written entirely in FlowCode. The app accepts two non-negative integer arguments, validates that completed tasks do not exceed the total, and reports total/completed/remaining counts. The business calculation has three unit tests; the app adds no third-party dependency.
+- **Acceptance command:** `sh scripts/check_cli_starter.sh` → **`CLI_STARTER_E2E=PASS`**. The script checked formatting for both source files, `flow check`, the unit-test file (three assertions; `flow_test --json` reports `1/1` file passed), VM output, native ELF64 output (`7,409` B), invalid integer/count rejection (exit `2` with expected stderr), two byte-identical package builds (`3` files, `3,944` B each), package verification, and exact source-file unpack.
+- **Regression gates:** `env -i PATH=/usr/bin:/bin sh scripts/verify.sh` → **`12/12 PASS`** (fixed-point compiler byte-identical at `1,418,372` B; GC small churn `400k maxrss_kb=10036`); `python3 scripts/conformance.py` → **`FLOWCODE_CONFORMANCE=PASS`** (`86/86` examples, `190/190` Supported; large GC `maxrss_kb=13788`); `python3 scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**. Verification harnesses required temporary local `FLOW-CODE` path aliases; both were removed after the runs.
+- **Scope:** P0 is complete for native CLI development, build, and source packaging. The `flow pkg` archive is unsigned metadata and is not installed or launched by this CLI workflow. The legacy Rust/Slint desktop host remains untouched and is scheduled for replacement by the C++/Slint GUI adapter in P1.
+
 ### 2026-12-23 — Wave 42 Investigation Deferred (`filter_map` Closure Return Types)
 
 - **Finding:** the first callback-only `filter_map` closure prototype produced expected native output without return-type enforcement. The native type pre-pass inferred a valid synthetic closure returning `Option<int>` as type code `1`; adding a guard then rejected this valid case. The named-function callback path does not expose the same inference discrepancy. The prototype was reverted rather than shipping an incomplete or misleading return-type check.

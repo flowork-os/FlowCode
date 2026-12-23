@@ -8,6 +8,8 @@ Mandatory prerequisite checklist for **every engineer and AI agent developing Fl
 >
 > *(End users who only compile or run `.flow` apps only need the static `bin/*` toolchain on Linux `x86_64`. Developers and agents contributing to FlowCode itself must satisfy the full developer stack below.)*
 
+**Application roadmap language policy:** do not add Rust to new FlowCode application or OS userspace work. The existing Rust/Slint task-counter host and archived interoperability experiments are legacy prerequisites only; roadmap P1 replaces the desktop host with a narrow C++/Slint adapter. The CLI starter in `examples/apps/cli-starter/` uses only FlowCode and the shipped toolchain.
+
 ---
 
 ## 1. Quick Health Check (Run First)
