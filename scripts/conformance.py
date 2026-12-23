@@ -1269,6 +1269,66 @@ def run_w43_closure_checks(td: str):
     )
 
 
+def run_w44_for_each_unit_checks(td: str):
+    valid_source = (
+        "use io\n"
+        "@show_value value:int\n"
+        "    value -> io.show\n"
+        "@main\n"
+        "    [1, 2] | for_each call show_value\n"
+    )
+    valid_path = os.path.join(td, "w44_for_each_unit_named.flow")
+    valid_bin = os.path.join(td, "w44_for_each_unit_named")
+    with open(valid_path, "w", encoding="utf-8") as fh:
+        fh.write(valid_source)
+    valid_build = subprocess.run(
+        [FLOWC, "build", valid_path, "-o", valid_bin, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert valid_build.returncode == 0, (
+        "w44 for_each rejected named unit callback: "
+        f"rc={valid_build.returncode} out={valid_build.stdout!r} err={valid_build.stderr!r}"
+    )
+    valid_run = subprocess.run([valid_bin], env=ZR_ENV, capture_output=True, text=True)
+    assert valid_run.returncode == 0 and valid_run.stdout == "1\n2\n", (
+        "w44 for_each named unit callback output mismatch: "
+        f"rc={valid_run.returncode} out={valid_run.stdout!r} err={valid_run.stderr!r}"
+    )
+
+    invalid_cases = {
+        "named": (
+            "use io\n"
+            "@returns_int value:int\n"
+            "    value + 1 -> back\n"
+            "@main\n"
+            "    [1, 2] | for_each call returns_int\n"
+        ),
+        "closure": (
+            "use io\n"
+            "@main\n"
+            "    [1, 2] | for_each call closure value:int move => value + 1 -> done\n"
+        ),
+    }
+    for name, source in invalid_cases.items():
+        src_path = os.path.join(td, f"w44_for_each_{name}.flow")
+        out_bin = os.path.join(td, f"w44_for_each_{name}")
+        with open(src_path, "w", encoding="utf-8") as fh:
+            fh.write(source)
+        build = subprocess.run(
+            [FLOWC, "build", src_path, "-o", out_bin, "--native"],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        diagnostic = build.stderr + build.stdout
+        assert build.returncode != 0 and "for_each callback must return unit" in diagnostic, (
+            f"w44 for_each accepted {name} callback returning int: "
+            f"rc={build.returncode} out={build.stdout!r} err={build.stderr!r}"
+        )
+
+
 def main():
     use_diff = os.path.isfile(STAGE0) and os.access(STAGE0, os.X_OK)
     with tempfile.TemporaryDirectory(prefix="fc_conf_") as td:
@@ -1298,6 +1358,7 @@ def main():
         run_w41_closure_checks(td)
         run_w42_closure_checks(td)
         run_w43_closure_checks(td)
+        run_w44_for_each_unit_checks(td)
         wh_sz, wc_sz, wh_node = run_wasm_selfhosted_check(td)
         sup_verified = run_supported_138_probes(td)
         m_total, m_sup, m_part, m_def = run_matrix_audit()
@@ -1336,6 +1397,7 @@ def main():
     print("WAVE41_CLOSURES=OK ex75=and_then_pipeline_body=OK move_capture=OK")
     print("WAVE42_CLOSURES=OK ex76=filter_map_option_return=OK neg=1/1 move_capture=OK")
     print("WAVE43_CLOSURES=OK ex77=for_each_side_effect=OK empty=OK neg=1/1 move_capture=OK")
+    print("WAVE44_FOR_EACH=OK unit_named=OK neg_named=OK neg_inline=OK")
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
     print(f"SUPPORTED_190_CONFORMANCE=OK covered={sup_verified}/190")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")

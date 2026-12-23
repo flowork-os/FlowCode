@@ -13,6 +13,13 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### 2026-12-23 — Wave 44 (`for_each` Callback Unit-Return Validation)
+
+- **Compiler:** corrected native return-type prepass so an implicit trailing `ReturnUnit` does not replace a function's explicit value return. Added unit-return inference for `io.show`, `io.write`, and `io.show_error`, and enforced `unit` returns for every native `ForEachCall` callback with diagnostic `for_each callback must return unit`. Regenerated `compiler_fc/flowc.flow` (`2,261,292` B, `234` compiler functions); Stage 1 and Stage 2 native rebuilds were byte-identical (`1,419,870` B, SHA-256 `a743ab84cb9c759e0025dd9c0c18920f75edacfb2c9ce700be8fbcf52409c338`). Updated active `bin/flowc`; `bin/` total is `1,917,211` B.
+- **Acceptance:** `scripts/conformance.py::run_w44_for_each_unit_checks` accepts and runs a named unit callback (`1\n2\n`) and rejects both named and inline callbacks returning `int`. Wave 43's `examples/phase2/77-wave43-for-each-closure.flow` remains unchanged and prints `13`, `11`, `12`. Updated the closure contract in `FLOWCODE_V1_SPEC.md` to specify `for_each` callback unit returns.
+- **Regression gates:** `env -i PATH=/usr/bin:/bin sh scripts/verify.sh` → **`12/12 PASS`** (checksums `9/9`, W^X `9/9`, fixed-point `1,419,870` B, Phase 1 `11/11`, Phase 2 `76/76`, GC `400k maxrss_kb=10124`); `env -i PATH=/usr/bin:/bin python3 scripts/conformance.py` → **`FLOWCODE_CONFORMANCE=PASS`** (`88/88` examples, Wave 44 named-unit/negative checks, `190/190` Supported, `1` partial, `30` deferred, GC `maxrss_kb=14252`); `env -i PATH=/usr/bin:/bin python3 scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**. `sha256sum -c bin/SHA256SUMS` passed `9/9`.
+- **Environment note:** because the workspace is named `FlowCode` while the scripts expect `FLOW-CODE`, verification used temporary local symlink aliases which were removed after the runs.
+
 ### 2026-12-23 — Wave 43 (Partial `#025`: `for_each` Move-Capture Closures)
 
 - **Compiler:** added `for_each` to inline callback-closure lowering. Explicitly typed move captures are forwarded to the synthetic callback; the operation retains its existing sequential side-effect behavior. Regenerated `compiler_fc/flowc.flow` (`2,259,198` B, `38,086` lines, `234` compiler functions); the two native self-hosting builds were byte-identical at `1,418,764` B, SHA-256 `039707bc3db33628afe34945e39ed456ee25f29b36e6616be2190f39566118b2`. Updated `bin/flowc`; active `bin/` total is `1,915,388` B.

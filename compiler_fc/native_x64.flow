@@ -12583,6 +12583,7 @@ use debug
     st_field_tys -> collections.put "2:2" 3 -> st_field_tys
     empty_int_map -> set en_field_tys
     empty_int_map -> set fn_param_tys
+    empty_int_map -> set fn_ret_explicit
     empty_ints -> set fn_ret_tys
     loop fn_cnt
         fn_ret_tys -> collections.add 1 -> fn_ret_tys
@@ -12944,7 +12945,18 @@ use debug
                                 bytes_eq_str data pmst pmln "io" -> pis_io
                                 bytes_eq_str data pms2 pml2 "ask" -> pis_ask
                                 bytes_eq_str data pms2 pml2 "read_exact" -> pis_rexc
+                                bytes_eq_str data pms2 pml2 "show" -> pis_show
+                                bytes_eq_str data pms2 pml2 "write" -> pis_write
+                                bytes_eq_str data pms2 pml2 "show_error" -> pis_show_err
                                 1 -> set pr_t
+                                pis_io and pis_show -> pis_io_show
+                                pis_io and pis_write -> pis_io_write
+                                pis_io and pis_show_err -> pis_io_show_err
+                                pis_io_show or pis_io_write -> pis_io_unit1
+                                pis_io_unit1 or pis_io_show_err -> pis_io_unit
+                                pis_io_unit
+                                    yes ->
+                                        0 -> pr_t
                                 pis_c and pis_f
                                     yes ->
                                         p_ts -> collections.count -> pts_n
@@ -13483,6 +13495,25 @@ use debug
                                     p_nrt -> collections.add rold -> p_nrt
                             rfi + 1 -> rfi
                         p_nrt -> fn_ret_tys
+                        pfi -> convert.to_str -> p_ret_key
+                        fn_ret_explicit -> collections.put p_ret_key 1 -> fn_ret_explicit
+                pok == 17
+                    yes ->
+                        pfi -> convert.to_str -> p_unit_key
+                        fn_ret_explicit -> collections.contains_key p_unit_key -> p_has_value_return
+                        p_has_value_return == false
+                            yes ->
+                                empty_ints -> set p_nrt
+                                0 -> set rfi
+                                loop fn_cnt
+                                    rfi == pfi
+                                        yes ->
+                                            p_nrt -> collections.add 0 -> p_nrt
+                                        no ->
+                                            fn_ret_tys -> collections.at rfi | 1 -> rold
+                                            p_nrt -> collections.add rold -> p_nrt
+                                    rfi + 1 -> rfi
+                                p_nrt -> fn_ret_tys
                 pok == 18 or pok == 20
                     yes ->
                         p_ts -> collections.remove_last -> p_ts
@@ -22936,6 +22967,10 @@ use debug
                 yes ->
                     oc -> set cb_argc
                     ob -> set cb_tid
+                    fn_ret_tys -> collections.at cb_tid | 21 -> fe_rt
+                    fe_rt != 0
+                        yes ->
+                            "for_each callback must return unit" -> debug.fail
                     loop cb_argc
                         ty_stack -> collections.remove_last -> ty_stack
                     ty_stack -> collections.remove_last -> ty_stack
