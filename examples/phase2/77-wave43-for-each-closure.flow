@@ -1,0 +1,6 @@
+use io
+
+@main
+    [] | for_each call closure value:int move => value -> io.show -> empty_done
+    10 -> offset
+    [3, 1, 2] | for_each call closure value:int move offset:int => value + offset -> io.show -> done

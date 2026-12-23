@@ -316,7 +316,7 @@ env -u LD_PRELOAD FLOWC_BIN=./bin/flowc examples/phase4/task_counter_host/run.sh
 
 Expected results:
 - `verify.sh` → **`12/12` PASS**
-- `conformance.py` → **`FLOWCODE_CONFORMANCE=PASS`** (`87/87` examples, `190/190` Supported; see the latest dated run in `doc/TEST_RESULTS.md`)
+- `conformance.py` → **`FLOWCODE_CONFORMANCE=PASS`** (`88/88` examples, `190/190` Supported; see the latest dated run in `doc/TEST_RESULTS.md`)
 - `fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**
 - QEMU Multiboot2 kernel → `FloworkOS`, `IDT_OK`, `PMM_OK`, `PAGING_OK`, `SCHED_OK`, `KCAP_OK`, `KERNEL_L5_OK`
 - QEMU + OVMF UEFI → `FloworkOS` printed on `COM1` followed by clean `EFI_SUCCESS` return to BDS

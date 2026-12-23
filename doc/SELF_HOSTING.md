@@ -1,13 +1,13 @@
 # FlowCode Self-Hosting & Fixed-Point Verification Guide
 
-> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `1,916,058` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,418,717` B, SHA-256 `d079bd16de5ef23245d06e8a559db6ec3ede3844ce73d646165f4e4d33a88eec`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
+> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `1,915,388` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,418,764` B, SHA-256 `039707bc3db33628afe34945e39ed456ee25f29b36e6616be2190f39566118b2`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
 
 ## 1. Self-Hosted Toolchain (`FLOW-CODE/bin/`)
 
 | Binary | Size (bytes) | SHA-256 | Role |
 |---|---:|---|---|
 | `flow` | `17,819` | `2f85256b37878a56ba9115fb6cec2878a0cf25b1e7d91d09d06f1333f4733fc3` | Unified CLI driver |
-| `flowc` | `1,418,717` | `d079bd16de5ef23245d06e8a559db6ec3ede3844ce73d646165f4e4d33a88eec` | Self-hosted compiler + ELF64 emitter + mark-sweep GC; Waves 39–42 callback-only closures with native `filter_map` return-type validation |
+| `flowc` | `1,418,764` | `039707bc3db33628afe34945e39ed456ee25f29b36e6616be2190f39566118b2` | Self-hosted compiler + ELF64 emitter + mark-sweep GC; Waves 39–43 callback-only closures for `map`, `filter`, `filter_map`, `for_each`, `fold`, `map_err`, and `and_then` |
 | `flow_fmt` | `17,227` | `9c1a91ff8c708f0356b98e3d61413076552335c79a328933744d8eaae268c405` | Deterministic formatter |
 | `flow_test` | `25,147` | `e6e3926febaacf114d0e71bb4faf0d83918cf5e8ad0e9fe7054acec016568a9e` | Native test runner (`#[test]` + `--json`) |
 | `flow_debug` | `146,241` | `651fd35c5d4455e439b63ab67f81179a046b517407b3b293010bab81f41e872a` | Bytecode inspector, disassembler, VM, debugger, and symbolication |

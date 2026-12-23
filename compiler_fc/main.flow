@@ -4123,12 +4123,13 @@ use result
                 callback_op == "map" -> cb_map
                 callback_op == "filter" -> cb_filter
                 callback_op == "filter_map" -> cb_filter_map
+                callback_op == "for_each" -> cb_for_each
                 callback_op == "fold" -> cb_fold
                 callback_op == "map_err" -> cb_map_err
                 callback_op == "and_then" -> cb_and_then
                 cb_map or cb_filter or cb_map_err or cb_and_then -> cb_one
                 cb_one or cb_filter_map -> cb_some
-                cb_some or cb_fold -> cb_supported
+                cb_some or cb_fold or cb_for_each -> cb_supported
                 cb_supported == false
                     yes ->
                         src_line -> line_err2 "unsupported inline closure callback: " callback_op

@@ -60,8 +60,8 @@ bin/flow_debug                         conservative mark-sweep GC)
 | File | Lines | Size (B) | Responsibility |
 |---|---:|---:|---|
 | `compiler_fc/flow.flow` | 243 | 14,170 | Unified CLI dispatcher (`bin/flow`); resolves sibling tools and routes compiler, formatter, test, debugger, package, LSP, and freestanding commands. |
-| `compiler_fc/flowc.flow` | 38,085 | 2,259,126 | Merged self-hosted compiler (`main.flow` + `native_x64.flow`) generated via `scripts/gen-flowc.py`. |
-| `compiler_fc/main.flow` | 12,058 | 822,270 | Lexer, indentation-aware parser, module loader, type checker, compile-time preprocessing (including Wave 39–42 callback-closure lowering and capture checks), and deterministic `FLWC v1`/`v2` bytecode emitter. |
+| `compiler_fc/flowc.flow` | 38,086 | 2,259,198 | Merged self-hosted compiler (`main.flow` + `native_x64.flow`) generated via `scripts/gen-flowc.py`. |
+| `compiler_fc/main.flow` | 12,059 | 822,342 | Lexer, indentation-aware parser, module loader, type checker, compile-time preprocessing (including Wave 39–43 callback-closure lowering and capture checks), and deterministic `FLWC v1`/`v2` bytecode emitter. |
 | `compiler_fc/native_x64.flow` | 25,460 | 1,418,937 | Native Linux `x86_64` ELF64 machine-code backend, runtime/GC emitter, optimization passes, execution-budget support, and callback return-type validation. |
 | `compiler_fc/flow_fmt.flow` | 288 | 8,854 | Deterministic 4-space indentation formatter. |
 | `compiler_fc/flow_test.flow` | 267 | 9,840 | Native test runner for `#[test]` and `@test_*` functions. |
@@ -71,12 +71,12 @@ bin/flow_debug                         conservative mark-sweep GC)
 | `compiler_fc/flow_freestanding.flow` | 1,546 | 70,826 | Freestanding `@no_std` / `@kernel` compiler for Multiboot2, PVH, UEFI PE32+, raw `--flat`, and fixed-address globals. |
 | `compiler_fc/flow_wasm.flow` | 1,915 | 123,094 | Self-hosted WebAssembly v1 compiler with objects, maps, and mark-sweep GC. |
 
-### 2.2 Prebuilt Release Toolchain (`bin/`, total `1,915,713` B)
+### 2.2 Prebuilt Release Toolchain (`bin/`, total `1,915,388` B)
 
 | Binary | Size (B) | SHA-256 |
 |---|---:|---|
 | `bin/flow` | 17,819 | `2f85256b37878a56ba9115fb6cec2878a0cf25b1e7d91d09d06f1333f4733fc3` |
-| `bin/flowc` | 1,418,372 | `6a802be20ebbc7a4e68e52ab8491d50bc28b511e445f2781f33d7354ba17f362` |
+| `bin/flowc` | 1,418,764 | `039707bc3db33628afe34945e39ed456ee25f29b36e6616be2190f39566118b2` |
 | `bin/flow_fmt` | 17,227 | `9c1a91ff8c708f0356b98e3d61413076552335c79a328933744d8eaae268c405` |
 | `bin/flow_test` | 25,147 | `e6e3926febaacf114d0e71bb4faf0d83918cf5e8ad0e9fe7054acec016568a9e` |
 | `bin/flow_debug` | 146,241 | `651fd35c5d4455e439b63ab67f81179a046b517407b3b293010bab81f41e872a` |
@@ -108,7 +108,7 @@ The reusable native host in `examples/phase4/task_counter_host/` uses the Slint 
 ## 3. Compilation Pipeline (Source → Artifact → Native ELF64)
 
 1. **CLI Routing (`bin/flow`):** Parses subcommand, validates argument presence, and invokes the sibling tool inside `bin/`.
-2. **Preprocessing & Module Loading (`flowc`):** Resolves local `.flow` imports relative to the entry project directory, rewrites `use module as alias` references, rejects import cycles and private (`_`-prefixed) member references, and runs the source prepasses. The Wave 39–42 closure prepass lowers explicitly typed inline callback closures for `map`, `filter`, `filter_map`, `fold`, `map_err`, and `and_then` to synthetic callback functions, supports multi-stage pipeline expressions in their bodies, passes `move` captures as callback arguments, and rejects later uses of moved capture bindings. Native `filter_map` code generation also rejects callback return types that are not `Option<T>`. This subset does not create first-class or escaping closure values.
+2. **Preprocessing & Module Loading (`flowc`):** Resolves local `.flow` imports relative to the entry project directory, rewrites `use module as alias` references, rejects import cycles and private (`_`-prefixed) member references, and runs the source prepasses. The Wave 39–43 closure prepass lowers explicitly typed inline callback closures for `map`, `filter`, `filter_map`, `for_each`, `fold`, `map_err`, and `and_then` to synthetic callback functions, supports multi-stage pipeline expressions in their bodies, passes `move` captures as callback arguments, and rejects later uses of moved capture bindings. Native `filter_map` code generation also rejects callback return types that are not `Option<T>`. This subset does not create first-class or escaping closure values.
 3. **Lexing & Parsing:** Converts UTF-8 source into positioned tokens with significant 4-space indentation blocks (`INDENT`/`DEDENT`), string interpolation segments (`$id`), struct/enum declarations, pipelines (`->`), and `#[test]` attributes.
 4. **Static Checking & Diagnostics:** Validates symbol scopes, immutability, function/stdlib signatures, `#Enum`/`match` exhaustiveness and duplicate-arm absence, and emits non-fatal unused-result warnings (`--no-warnings` suppresses warnings only, never errors).
 5. **Deterministic Bytecode Emission (`FLWC` v1/v2):** Emits `FLWC v1` for enum-free programs and `FLWC v2` (adds `enums` table and opcodes `39..41`) when enums are declared. All counts and tables are ordered deterministically with zero timestamps or host paths.
