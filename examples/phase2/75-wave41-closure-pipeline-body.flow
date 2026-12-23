@@ -1,0 +1,9 @@
+use io
+use math
+use result
+
+@main
+    4 -> math.clamp 0 10 -> source
+    3 -> offset
+    source | and_then call closure value:int move offset:int => value + offset -> math.clamp 0 10 -> chained
+    chained -> result.unwrap -> io.show

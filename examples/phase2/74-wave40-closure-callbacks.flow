@@ -1,0 +1,21 @@
+use collections
+use io
+use math
+use option
+use result
+
+@main
+    [1, 2, 3] -> collections.find 2 -> selected
+    3 -> factor
+    selected | map call closure value:int move factor:int => value * factor -> maybe_scaled
+    maybe_scaled -> option.unwrap_or_default_int -> io.show
+
+    10 -> math.clamp 5 0 -> failed_result
+    "range error: " -> prefix
+    failed_result | map_err call closure error:#RangeError move prefix:string => prefix -> mapped_error
+    mapped_error -> result.is_err -> io.show
+
+    1 -> math.clamp 0 2 -> source_result
+    2 -> math.clamp 0 2 -> backup_result
+    source_result | and_then call closure value:int move backup_result:Result<int,#RangeError> => backup_result -> chained
+    chained -> result.unwrap -> io.show

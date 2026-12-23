@@ -1,0 +1,14 @@
+use io
+
+@main
+    10 -> factor
+    [1, 2, 3] | map call closure value:int move factor:int => value * factor -> scaled
+    scaled -> io.show
+    "factor" -> io.show
+    // factor is only mentioned in this comment.
+    2 -> threshold
+    [1, 2, 3, 4] | filter call closure value:int move threshold:int => value > threshold -> kept
+    kept -> io.show
+    3 -> offset
+    [1, 2, 3] | fold call closure 0 total:int value:int move offset:int => total + value + offset -> folded
+    folded -> io.show
