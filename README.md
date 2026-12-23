@@ -116,7 +116,7 @@ All **8 static W^X ELF64 binaries** ship prebuilt in `bin/` (total **`1,634,331`
 | `bin/flowc` | 1,240,429 B | Self-hosted compiler, `.flowc` v1/v2 emitter, native x86-64 ELF64 codegen, and conservative mark-sweep GC |
 | `bin/flow_fmt` | 17,227 B | Deterministic 4-space source formatter (`--check`, `--write`, `--stdout`) |
 | `bin/flow_test` | 25,147 B | Native test runner with `#[test]` / `@test_*` discovery, `--flowc`, and `--json` output |
-| `bin/flow_debug` | 152,820 B | Bytecode inspector, disassembler, `FLWC` v1/v2 VM runner (including `OptionResultCall`, `FilterCall`, `FilterMapCall`, and `ForEachCall`), and interactive debugger (`bt`, `locals`, breakpoints) |
+| `bin/flow_debug` | 164,688 B | Bytecode inspector, disassembler, `FLWC` v1/v2 VM runner (including list `MapCall`, `FoldCall`, `OptionResultCall`, `FilterCall`, `FilterMapCall`, and `ForEachCall`), and interactive debugger (`bt`, `locals`, breakpoints) |
 | `bin/flow_lsp` | 60,837 B | Zero-dependency JSON-RPC 2.0 Language Server over stdio (diagnostics, symbols, hover, definition, completion, formatting) |
 | `bin/flow_pkg` | 50,471 B | Deterministic `FLPK` v2 package tool with SHA-256, signature-slot diagnostics, legacy v1 compatibility, and tamper rejection |
 | `bin/flow_freestanding` | 81,687 B | Bare-metal `@no_std` / `@kernel` compiler emitting Multiboot2 ELF64, UEFI PE32+, raw `--flat` binaries, fixed-address globals, and isolated raw-memory primitives |

@@ -79,7 +79,7 @@ bin/flow_debug                         conservative mark-sweep GC)
 | `bin/flowc` | 1,429,178 | `9cf3fb2a50d54dc974399779af4b71ca69d5fd3eb4dd13924d0f03a5354bc371` |
 | `bin/flow_fmt` | 17,227 | `9c1a91ff8c708f0356b98e3d61413076552335c79a328933744d8eaae268c405` |
 | `bin/flow_test` | 25,147 | `e6e3926febaacf114d0e71bb4faf0d83918cf5e8ad0e9fe7054acec016568a9e` |
-| `bin/flow_debug` | 152,820 | `52be6a182c0a507af1c4ba322e38dc3ad46ac99cf3da4c4e85fd2152f04b6315` |
+| `bin/flow_debug` | 164,688 | `1b8c9ceb1bec26906e0b39f9a03fc7e257e159ebfdbeddc5a0241dd6717b54a2` |
 | `bin/flow_lsp` | 60,837 | `0e10ca801f13148055fe570514756a39d65b2b917205b5d0d1465d86190329b0` |
 | `bin/flow_pkg` | 56,753 | `ae9fc66ac8b73a8f834243b7f2a72a689a442326bbeb0cc7902f9872c879b17f` |
 | `bin/flow_freestanding` | 81,687 | `45213593eae65d95b4f84ccb8ba4f9725ec35e818b8b2c74046ca22fdcb746dc` |
@@ -129,7 +129,7 @@ All multi-byte integers are **little-endian**. Detailed contract: [doc/RUNTIME_A
   4. `enums` *(v2 only)*: `u32 count`, `(name, variants[(name, field_count)])`.
   5. `functions`: `u32 count`, `(name, param_count, local_count, local_names[], instructions[], spans[])`.
 - **Trailer (8 bytes):** FNV-1a64 checksum (`offset=0xcbf29ce484222325`, `prime=0x0100000001b3`) over bytes `0..end-8` (accidental corruption detection only, not cryptographic authentication).
-- **VM & Debugger Coverage (`bin/flow_debug`):** Executes `FLWC` v1/v2 including arithmetic/control flow, list/struct/enum (`5, 7, 39..41`), `Option`/`Result` (`23..30`), `Propagate` (`31`), `LoopEachInit`/`LoopEachNext` (`20..21`), callback opcodes `OptionResultCall`, `FilterCall`, `FilterMapCall`, and `ForEachCall`, `text.*`, `math.*`, and `collections.*`, plus interactive `backtrace` and `locals` inspection.
+- **VM & Debugger Coverage (`bin/flow_debug`):** Executes `FLWC` v1/v2 including arithmetic/control flow, list/struct/enum (`5, 7, 39..41`), `Option`/`Result` (`23..30`), `Propagate` (`31`), `LoopEachInit`/`LoopEachNext` (`20..21`), callback opcodes `OptionResultCall` (including list `MapCall`), `FoldCall`, `FilterCall`, `FilterMapCall`, and `ForEachCall`, `text.*`, `math.*`, and `collections.*`, plus interactive `backtrace` and `locals` inspection.
 
 ---
 

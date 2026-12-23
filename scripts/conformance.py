@@ -1384,6 +1384,85 @@ def run_w45_named_closure_checks(td: str):
         f"w45 named closure output mismatch: "
         f"rc={run.returncode} out={run.stdout!r} err={run.stderr!r}"
     )
+    bytecode = os.path.join(td, "w45_named_closure.flowc")
+    bytecode_build = subprocess.run(
+        [FLOW, "build", example, "-o", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert bytecode_build.returncode == 0, (
+        f"w45 bytecode build failed: "
+        f"rc={bytecode_build.returncode} out={bytecode_build.stdout!r} "
+        f"err={bytecode_build.stderr!r}"
+    )
+    vm_run = subprocess.run(
+        [FLOW, "debug", "run", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert vm_run.returncode == 0 and vm_run.stdout == expected, (
+        f"w45 VM output mismatch: "
+        f"rc={vm_run.returncode} out={vm_run.stdout!r} err={vm_run.stderr!r}"
+    )
+
+    empty_fold = os.path.join(td, "w45_named_closure_empty_fold.flow")
+    with open(empty_fold, "w", encoding="utf-8") as fh:
+        fh.write(
+            "use io\n"
+            "@main\n"
+            "    1 -> offset\n"
+            "    closure total:int value:int move offset:int => "
+            "total + value + offset -> accumulate\n"
+            "    [] | fold call accumulate 5 -> total\n"
+            "    total -> io.show\n"
+        )
+    empty_native = os.path.join(td, "w45_named_closure_empty_fold")
+    empty_build = subprocess.run(
+        [FLOWC, "build", empty_fold, "-o", empty_native, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert empty_build.returncode == 0, (
+        f"w45 empty fold example failed to compile: "
+        f"rc={empty_build.returncode} out={empty_build.stdout!r} "
+        f"err={empty_build.stderr!r}"
+    )
+    empty_native_run = subprocess.run(
+        [empty_native], env=ZR_ENV, capture_output=True, text=True, timeout=10
+    )
+    assert empty_native_run.returncode == 0 and empty_native_run.stdout == "5\n", (
+        f"w45 empty fold native output mismatch: "
+        f"rc={empty_native_run.returncode} out={empty_native_run.stdout!r} "
+        f"err={empty_native_run.stderr!r}"
+    )
+    empty_bytecode = os.path.join(td, "w45_named_closure_empty_fold.flowc")
+    empty_bytecode_build = subprocess.run(
+        [FLOW, "build", empty_fold, "-o", empty_bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert empty_bytecode_build.returncode == 0, (
+        f"w45 empty fold bytecode build failed: "
+        f"rc={empty_bytecode_build.returncode} out={empty_bytecode_build.stdout!r} "
+        f"err={empty_bytecode_build.stderr!r}"
+    )
+    empty_vm_run = subprocess.run(
+        [FLOW, "debug", "run", empty_bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert empty_vm_run.returncode == 0 and empty_vm_run.stdout == "5\n", (
+        f"w45 empty fold VM output mismatch: "
+        f"rc={empty_vm_run.returncode} out={empty_vm_run.stdout!r} "
+        f"err={empty_vm_run.stderr!r}"
+    )
 
     negative_cases = {
         "use_after_move": (

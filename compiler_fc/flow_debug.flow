@@ -708,6 +708,10 @@ use debug
     empty_ints -> set fr_cba
     empty_ints -> set fr_cbi
     empty_ints -> set fr_cbo
+    empty_ints -> set fr_cbstore
+    empty_ints -> set cb_store_k
+    empty_ints -> set cb_store_i
+    empty_strs -> set cb_store_s
     // Flat locals storage indexed by fr_lb + slot
     empty_ints -> set loc_k
     empty_ints -> set loc_i
@@ -752,6 +756,7 @@ use debug
     fr_cba -> collections.add 0 -> fr_cba
     fr_cbi -> collections.add 0 -> fr_cbi
     fr_cbo -> collections.add 0 -> fr_cbo
+    fr_cbstore -> collections.add 0 -> fr_cbstore
     fn_lcounts -> collections.at entry_fn | 0 -> entry_lc
     loop entry_lc
         loc_k -> collections.add 0 -> loc_k
@@ -1495,6 +1500,7 @@ use debug
                                                         fr_cba -> collections.add 0 -> fr_cba
                                                         fr_cbi -> collections.add 0 -> fr_cbi
                                                         fr_cbo -> collections.add 0 -> fr_cbo
+                                                        fr_cbstore -> collections.add 0 -> fr_cbstore
                                                         fn_lcounts -> collections.at ob | 0 -> cal_lc
                                                         0 -> set pi_c
                                                         loop cal_lc
@@ -2501,6 +2507,7 @@ use debug
                                                         fr_cba -> collections.add 0 -> fr_cba
                                                         fr_cbi -> collections.add 0 -> fr_cbi
                                                         fr_cbo -> collections.add 0 -> fr_cbo
+                                                        fr_cbstore -> collections.add 0 -> fr_cbstore
                                                         fn_lcounts -> collections.at oc | 0 -> cb_cal_lc
                                                         0 -> set cb_pi
                                                         loop cb_cal_lc
@@ -2522,6 +2529,76 @@ use debug
                                                                     loc_i -> collections.add 0 -> loc_i
                                                                     loc_s -> collections.add "" -> loc_s
                                                             cb_pi + 1 -> cb_pi
+                                                cb_wk == 4 and oa == 0
+                                                    yes ->
+                                                        ar_len -> collections.at cb_wi | 0 -> cb_list_len
+                                                        el_k -> collections.count -> cb_out_off
+                                                        ar_off -> collections.count -> cb_out_id
+                                                        ar_off -> collections.add cb_out_off -> ar_off
+                                                        ar_len -> collections.add 0 -> ar_len
+                                                        ar_tag -> collections.add 0 -> ar_tag
+                                                        cb_list_len == 0
+                                                            yes ->
+                                                                st_k -> collections.remove_last -> st_k
+                                                                st_i -> collections.remove_last -> st_i
+                                                                st_s -> collections.remove_last -> st_s
+                                                                st_k -> collections.add 4 -> st_k
+                                                                st_i -> collections.add cb_out_id -> st_i
+                                                                st_s -> collections.add "" -> st_s
+                                                            no ->
+                                                                st_k -> collections.remove_last -> st_k
+                                                                st_i -> collections.remove_last -> st_i
+                                                                st_s -> collections.remove_last -> st_s
+                                                                cb_store_k -> collections.count -> cb_map_store_base
+                                                                0 -> set cb_map_store_idx
+                                                                loop od
+                                                                    cb_ak -> collections.at cb_map_store_idx | 0 -> cb_map_store_k
+                                                                    cb_ai -> collections.at cb_map_store_idx | 0 -> cb_map_store_i
+                                                                    cb_as -> collections.at cb_map_store_idx | "" -> cb_map_store_s
+                                                                    cb_store_k -> collections.add cb_map_store_k -> cb_store_k
+                                                                    cb_store_i -> collections.add cb_map_store_i -> cb_store_i
+                                                                    cb_store_s -> collections.add cb_map_store_s -> cb_store_s
+                                                                    cb_map_store_idx + 1 -> cb_map_store_idx
+                                                                ar_off -> collections.at cb_wi | 0 -> cb_list_off
+                                                                el_k -> collections.at cb_list_off | 0 -> cb_elem_kind
+                                                                el_i -> collections.at cb_list_off | 0 -> cb_elem_int
+                                                                el_s -> collections.at cb_list_off | "" -> cb_elem_str
+                                                                loc_k -> collections.count -> cb_new_lb
+                                                                lp_rem -> collections.count -> cb_new_lpb
+                                                                fr_fn -> collections.add oc -> fr_fn
+                                                                fr_ip -> collections.add 0 -> fr_ip
+                                                                fr_lb -> collections.add cb_new_lb -> fr_lb
+                                                                fr_lpb -> collections.add cb_new_lpb -> fr_lpb
+                                                                fr_cbop -> collections.add 8 -> fr_cbop
+                                                                fr_cbwrap -> collections.add od -> fr_cbwrap
+                                                                fr_cba -> collections.add cb_wi -> fr_cba
+                                                                fr_cbi -> collections.add 0 -> fr_cbi
+                                                                fr_cbo -> collections.add cb_out_id -> fr_cbo
+                                                                cb_map_store_base + 1 -> cb_map_store_plus
+                                                                fr_cbstore -> collections.add cb_map_store_plus -> fr_cbstore
+                                                                fn_lcounts -> collections.at oc | 0 -> cb_cal_lc
+                                                                0 -> set cb_pi
+                                                                loop cb_cal_lc
+                                                                    cb_pi == 0
+                                                                        yes ->
+                                                                            loc_k -> collections.add cb_elem_kind -> loc_k
+                                                                            loc_i -> collections.add cb_elem_int -> loc_i
+                                                                            loc_s -> collections.add cb_elem_str -> loc_s
+                                                                        no ->
+                                                                            cb_pi <= od
+                                                                                yes ->
+                                                                                    cb_pi - 1 -> cb_capture_idx
+                                                                                    cb_ak -> collections.at cb_capture_idx | 0 -> cb_local_k
+                                                                                    cb_ai -> collections.at cb_capture_idx | 0 -> cb_local_i
+                                                                                    cb_as -> collections.at cb_capture_idx | "" -> cb_local_s
+                                                                                    loc_k -> collections.add cb_local_k -> loc_k
+                                                                                    loc_i -> collections.add cb_local_i -> loc_i
+                                                                                    loc_s -> collections.add cb_local_s -> loc_s
+                                                                                no ->
+                                                                                    loc_k -> collections.add 0 -> loc_k
+                                                                                    loc_i -> collections.add 0 -> loc_i
+                                                                                    loc_s -> collections.add "" -> loc_s
+                                                                    cb_pi + 1 -> cb_pi
                                                 true -> op_ok
 
                                         tag >= 34 and tag <= 36
@@ -2593,6 +2670,7 @@ use debug
                                                         fr_cba -> collections.add cb_list_id -> fr_cba
                                                         fr_cbi -> collections.add 0 -> fr_cbi
                                                         fr_cbo -> collections.add cb_out_id -> fr_cbo
+                                                        fr_cbstore -> collections.add 0 -> fr_cbstore
                                                         fn_lcounts -> collections.at ob | 0 -> cb_cal_lc
                                                         0 -> set cb_pi
                                                         loop cb_cal_lc
@@ -2617,6 +2695,96 @@ use debug
                                                                             loc_s -> collections.add "" -> loc_s
                                                             cb_pi + 1 -> cb_pi
                                                 true -> op_ok
+
+                                        tag == 37
+                                            yes ->
+                                                oa != 0
+                                                    yes ->
+                                                        "flow_debug VM only supports user-function fold callbacks" -> debug.fail
+                                                empty_ints -> set fold_cap_k
+                                                empty_ints -> set fold_cap_i
+                                                empty_strs -> set fold_cap_s
+                                                loop oc
+                                                    st_k -> collections.last | 0 -> fold_cap_kind
+                                                    st_i -> collections.last | 0 -> fold_cap_int
+                                                    st_s -> collections.last | "" -> fold_cap_str
+                                                    fold_cap_k -> collections.add fold_cap_kind -> fold_cap_k
+                                                    fold_cap_i -> collections.add fold_cap_int -> fold_cap_i
+                                                    fold_cap_s -> collections.add fold_cap_str -> fold_cap_s
+                                                    st_k -> collections.remove_last -> st_k
+                                                    st_i -> collections.remove_last -> st_i
+                                                    st_s -> collections.remove_last -> st_s
+                                                st_k -> collections.last | 0 -> fold_acc_kind
+                                                st_i -> collections.last | 0 -> fold_acc_int
+                                                st_s -> collections.last | "" -> fold_acc_str
+                                                st_k -> collections.remove_last -> st_k
+                                                st_i -> collections.remove_last -> st_i
+                                                st_s -> collections.remove_last -> st_s
+                                                st_i -> collections.last | 0 -> fold_list_id
+                                                st_k -> collections.remove_last -> st_k
+                                                st_i -> collections.remove_last -> st_i
+                                                st_s -> collections.remove_last -> st_s
+                                                ar_len -> collections.at fold_list_id | 0 -> fold_list_len
+                                                fold_list_len <= 0
+                                                    yes ->
+                                                        st_k -> collections.add fold_acc_kind -> st_k
+                                                        st_i -> collections.add fold_acc_int -> st_i
+                                                        st_s -> collections.add fold_acc_str -> st_s
+                                                        true -> op_ok
+                                                    no ->
+                                                        ar_off -> collections.at fold_list_id | 0 -> fold_list_off
+                                                        el_k -> collections.at fold_list_off | 0 -> fold_elem_kind
+                                                        el_i -> collections.at fold_list_off | 0 -> fold_elem_int
+                                                        el_s -> collections.at fold_list_off | "" -> fold_elem_str
+                                                        cb_store_k -> collections.count -> fold_cap_base
+                                                        0 -> set fold_cap_idx
+                                                        loop oc
+                                                            fold_cap_k -> collections.at fold_cap_idx | 0 -> fold_saved_k
+                                                            fold_cap_i -> collections.at fold_cap_idx | 0 -> fold_saved_i
+                                                            fold_cap_s -> collections.at fold_cap_idx | "" -> fold_saved_s
+                                                            cb_store_k -> collections.add fold_saved_k -> cb_store_k
+                                                            cb_store_i -> collections.add fold_saved_i -> cb_store_i
+                                                            cb_store_s -> collections.add fold_saved_s -> cb_store_s
+                                                            fold_cap_idx + 1 -> fold_cap_idx
+                                                        loc_k -> collections.count -> fold_new_lb
+                                                        lp_rem -> collections.count -> fold_new_lpb
+                                                        fr_fn -> collections.add ob -> fr_fn
+                                                        fr_ip -> collections.add 0 -> fr_ip
+                                                        fr_lb -> collections.add fold_new_lb -> fr_lb
+                                                        fr_lpb -> collections.add fold_new_lpb -> fr_lpb
+                                                        fr_cbop -> collections.add 7 -> fr_cbop
+                                                        fr_cbwrap -> collections.add 0 -> fr_cbwrap
+                                                        fr_cba -> collections.add fold_list_id -> fr_cba
+                                                        fr_cbi -> collections.add 0 -> fr_cbi
+                                                        fr_cbo -> collections.add fold_cap_base -> fr_cbo
+                                                        fr_cbstore -> collections.add oc -> fr_cbstore
+                                                        loc_k -> collections.add fold_acc_kind -> loc_k
+                                                        loc_i -> collections.add fold_acc_int -> loc_i
+                                                        loc_s -> collections.add fold_acc_str -> loc_s
+                                                        loc_k -> collections.add fold_elem_kind -> loc_k
+                                                        loc_i -> collections.add fold_elem_int -> loc_i
+                                                        loc_s -> collections.add fold_elem_str -> loc_s
+                                                        fn_lcounts -> collections.at ob | 0 -> fold_local_count
+                                                        2 -> set fold_local_idx
+                                                        loop fold_local_idx
+                                                            fold_local_idx - 2 -> fold_saved_idx
+                                                            fold_cap_k -> collections.at fold_saved_idx | 0 -> fold_local_kind
+                                                            fold_cap_i -> collections.at fold_saved_idx | 0 -> fold_local_int
+                                                            fold_cap_s -> collections.at fold_saved_idx | "" -> fold_local_str
+                                                            loc_k -> collections.add fold_local_kind -> loc_k
+                                                            loc_i -> collections.add fold_local_int -> loc_i
+                                                            loc_s -> collections.add fold_local_str -> loc_s
+                                                            fold_local_idx + 1 -> fold_local_idx
+                                                        loop fold_local_count
+                                                            loc_k -> collections.count -> fold_pop_count
+                                                            fold_pop_count - fold_new_lb -> fold_have_locals
+                                                            fold_have_locals >= fold_local_count
+                                                                yes ->
+                                                                    stop
+                                                            loc_k -> collections.add 0 -> loc_k
+                                                            loc_i -> collections.add 0 -> loc_i
+                                                            loc_s -> collections.add "" -> loc_s
+                                                        true -> op_ok
 
                                         tag == 11
                                             yes ->
@@ -2666,7 +2834,25 @@ use debug
                                             yes ->
                                                 fr_cbop -> collections.at top_f | 0 -> ret_cbop
                                                 fr_cbwrap -> collections.at top_f | 0 -> ret_cbwrap
+                                                fr_cbstore -> collections.at top_f | 0 -> ret_cbstore
+                                                ret_cbstore - 1 -> ret_col_store_base
                                                 false -> set ret_col_more
+                                                ret_cbop == 7
+                                                    yes ->
+                                                        st_k -> collections.last | 0 -> ret_fold_acc_kind
+                                                        st_i -> collections.last | 0 -> ret_fold_acc_int
+                                                        st_s -> collections.last | "" -> ret_fold_acc_str
+                                                        st_k -> collections.remove_last -> st_k
+                                                        st_i -> collections.remove_last -> st_i
+                                                        st_s -> collections.remove_last -> st_s
+                                                        fr_cba -> collections.at top_f | 0 -> ret_fold_list
+                                                        fr_cbi -> collections.at top_f | 0 -> ret_fold_idx
+                                                        fr_cbo -> collections.at top_f | 0 -> ret_fold_cap_base
+                                                        fr_cbstore -> collections.at top_f | 0 -> ret_fold_cap_count
+                                                        fr_fn -> collections.at top_f | 0 -> ret_fold_fn
+                                                        ar_len -> collections.at ret_fold_list | 0 -> ret_fold_len
+                                                        ret_fold_idx + 1 -> ret_fold_next_idx
+                                                        ret_fold_next_idx < ret_fold_len -> ret_col_more
                                                 ret_cbop > 0
                                                     yes ->
                                                         ret_cbop < 3
@@ -2697,7 +2883,7 @@ use debug
                                                                 st_k -> collections.add ret_wrapped_kind -> st_k
                                                 ret_cbop >= 4
                                                     yes ->
-                                                        ret_cbop <= 6
+                                                        ret_cbop <= 8
                                                             yes ->
                                                                 fr_fn -> collections.at top_f | 0 -> ret_col_fn
                                                                 fr_cba -> collections.at top_f | 0 -> ret_col_src
@@ -2720,6 +2906,9 @@ use debug
                                                                 ret_cbop == 6
                                                                     yes ->
                                                                         false -> ret_col_append
+                                                                ret_cbop == 8
+                                                                    yes ->
+                                                                        true -> ret_col_append
                                                                 ret_col_append
                                                                     yes ->
                                                                         ret_cbop == 5
@@ -2729,6 +2918,11 @@ use debug
                                                                                         0 -> ret_col_val_kind
                                                                                     no ->
                                                                                         ret_filter_map_kind - 10 -> ret_col_val_kind
+                                                                                st_i -> collections.last | 0 -> ret_col_val_int
+                                                                                st_s -> collections.last | "" -> ret_col_val_str
+                                                                        ret_cbop == 8
+                                                                            yes ->
+                                                                                st_k -> collections.last | 0 -> ret_col_val_kind
                                                                                 st_i -> collections.last | 0 -> ret_col_val_int
                                                                                 st_s -> collections.last | "" -> ret_col_val_str
                                                                             no ->
@@ -2782,10 +2976,17 @@ use debug
                                                                         empty_strs -> set cb_as
                                                                         0 -> set ret_col_capture_idx
                                                                         loop ret_cbwrap
-                                                                            cur_lb + ret_col_capture_idx + 1 -> ret_col_local_idx
-                                                                            loc_k -> collections.at ret_col_local_idx | 0 -> ret_col_cap_k
-                                                                            loc_i -> collections.at ret_col_local_idx | 0 -> ret_col_cap_i
-                                                                            loc_s -> collections.at ret_col_local_idx | "" -> ret_col_cap_s
+                                                                            ret_cbop == 8
+                                                                                yes ->
+                                                                                    ret_col_store_base + ret_col_capture_idx -> ret_col_store_idx
+                                                                                    cb_store_k -> collections.at ret_col_store_idx | 0 -> ret_col_cap_k
+                                                                                    cb_store_i -> collections.at ret_col_store_idx | 0 -> ret_col_cap_i
+                                                                                    cb_store_s -> collections.at ret_col_store_idx | "" -> ret_col_cap_s
+                                                                                no ->
+                                                                                    cur_lb + ret_col_capture_idx + 1 -> ret_col_local_idx
+                                                                                    loc_k -> collections.at ret_col_local_idx | 0 -> ret_col_cap_k
+                                                                                    loc_i -> collections.at ret_col_local_idx | 0 -> ret_col_cap_i
+                                                                                    loc_s -> collections.at ret_col_local_idx | "" -> ret_col_cap_s
                                                                             cb_ak -> collections.add ret_col_cap_k -> cb_ak
                                                                             cb_ai -> collections.add ret_col_cap_i -> cb_ai
                                                                             cb_as -> collections.add ret_col_cap_s -> cb_as
@@ -2803,11 +3004,20 @@ use debug
                                                                                 st_k -> collections.add 4 -> st_k
                                                                                 st_i -> collections.add ret_col_out -> st_i
                                                                                 st_s -> collections.add "" -> st_s
+                                                                        ret_cbop == 8
+                                                                            yes ->
+                                                                                cb_store_k -> collections.count -> ret_col_store_count
+                                                                                ret_col_store_count - ret_col_store_base -> ret_col_store_pop
+                                                                                loop ret_col_store_pop
+                                                                                    cb_store_k -> collections.remove_last -> cb_store_k
+                                                                                    cb_store_i -> collections.remove_last -> cb_store_i
+                                                                                    cb_store_s -> collections.remove_last -> cb_store_s
                                                 fr_cbop -> collections.remove_last -> fr_cbop
                                                 fr_cbwrap -> collections.remove_last -> fr_cbwrap
                                                 fr_cba -> collections.remove_last -> fr_cba
                                                 fr_cbi -> collections.remove_last -> fr_cbi
                                                 fr_cbo -> collections.remove_last -> fr_cbo
+                                                fr_cbstore -> collections.remove_last -> fr_cbstore
                                                 fr_fn -> collections.remove_last -> fr_fn
                                                 fr_ip -> collections.remove_last -> fr_ip
                                                 fr_lb -> collections.remove_last -> fr_lb
@@ -2824,6 +3034,60 @@ use debug
                                                     loc_k -> collections.remove_last -> loc_k
                                                     loc_i -> collections.remove_last -> loc_i
                                                     loc_s -> collections.remove_last -> loc_s
+                                                ret_cbop == 7
+                                                    yes ->
+                                                        ret_col_more
+                                                            yes ->
+                                                                ar_off -> collections.at ret_fold_list | 0 -> ret_fold_off
+                                                                ret_fold_off + ret_fold_next_idx -> ret_fold_pos
+                                                                el_k -> collections.at ret_fold_pos | 0 -> ret_fold_elem_kind
+                                                                el_i -> collections.at ret_fold_pos | 0 -> ret_fold_elem_int
+                                                                el_s -> collections.at ret_fold_pos | "" -> ret_fold_elem_str
+                                                                loc_k -> collections.count -> ret_fold_new_lb
+                                                                lp_rem -> collections.count -> ret_fold_new_lpb
+                                                                fr_fn -> collections.add ret_fold_fn -> fr_fn
+                                                                fr_ip -> collections.add 0 -> fr_ip
+                                                                fr_lb -> collections.add ret_fold_new_lb -> fr_lb
+                                                                fr_lpb -> collections.add ret_fold_new_lpb -> fr_lpb
+                                                                fr_cbop -> collections.add 7 -> fr_cbop
+                                                                fr_cbwrap -> collections.add 0 -> fr_cbwrap
+                                                                fr_cba -> collections.add ret_fold_list -> fr_cba
+                                                                fr_cbi -> collections.add ret_fold_next_idx -> fr_cbi
+                                                                fr_cbo -> collections.add ret_fold_cap_base -> fr_cbo
+                                                                fr_cbstore -> collections.add ret_fold_cap_count -> fr_cbstore
+                                                                loc_k -> collections.add ret_fold_acc_kind -> loc_k
+                                                                loc_i -> collections.add ret_fold_acc_int -> loc_i
+                                                                loc_s -> collections.add ret_fold_acc_str -> loc_s
+                                                                loc_k -> collections.add ret_fold_elem_kind -> loc_k
+                                                                loc_i -> collections.add ret_fold_elem_int -> loc_i
+                                                                loc_s -> collections.add ret_fold_elem_str -> loc_s
+                                                                0 -> set ret_fold_local_idx
+                                                                loop ret_fold_cap_count
+                                                                    ret_fold_cap_base + ret_fold_local_idx -> ret_fold_store_idx
+                                                                    cb_store_k -> collections.at ret_fold_store_idx | 0 -> ret_fold_cap_kind
+                                                                    cb_store_i -> collections.at ret_fold_store_idx | 0 -> ret_fold_cap_int
+                                                                    cb_store_s -> collections.at ret_fold_store_idx | "" -> ret_fold_cap_str
+                                                                    loc_k -> collections.add ret_fold_cap_kind -> loc_k
+                                                                    loc_i -> collections.add ret_fold_cap_int -> loc_i
+                                                                    loc_s -> collections.add ret_fold_cap_str -> loc_s
+                                                                    ret_fold_local_idx + 1 -> ret_fold_local_idx
+                                                                fn_lcounts -> collections.at ret_fold_fn | 0 -> ret_fold_local_count
+                                                                loop ret_fold_local_count
+                                                                    loc_k -> collections.count -> ret_fold_local_size
+                                                                    ret_fold_local_size - ret_fold_new_lb -> ret_fold_local_added
+                                                                    ret_fold_local_added >= ret_fold_local_count
+                                                                        yes ->
+                                                                            stop
+                                                                    loc_k -> collections.add 0 -> loc_k
+                                                                    loc_i -> collections.add 0 -> loc_i
+                                                                    loc_s -> collections.add "" -> loc_s
+                                                            no ->
+                                                                st_k -> collections.add ret_fold_acc_kind -> st_k
+                                                                st_i -> collections.add ret_fold_acc_int -> st_i
+                                                                st_s -> collections.add ret_fold_acc_str -> st_s
+                                                ret_cbop == 7
+                                                    yes ->
+                                                        false -> ret_col_more
                                                 ret_col_more
                                                     yes ->
                                                         ar_off -> collections.at ret_col_src | 0 -> ret_col_off2
@@ -2842,6 +3106,7 @@ use debug
                                                         fr_cba -> collections.add ret_col_src -> fr_cba
                                                         fr_cbi -> collections.add ret_col_next_idx -> fr_cbi
                                                         fr_cbo -> collections.add ret_col_out -> fr_cbo
+                                                        fr_cbstore -> collections.add ret_cbstore -> fr_cbstore
                                                         fn_lcounts -> collections.at ret_col_fn | 0 -> ret_col_local_count
                                                         0 -> set ret_col_local_idx
                                                         loop ret_col_local_count
@@ -2874,6 +3139,7 @@ use debug
                                                 fr_cba -> collections.remove_last -> fr_cba
                                                 fr_cbi -> collections.remove_last -> fr_cbi
                                                 fr_cbo -> collections.remove_last -> fr_cbo
+                                                fr_cbstore -> collections.remove_last -> fr_cbstore
                                                 fr_fn -> collections.remove_last -> fr_fn
                                                 fr_ip -> collections.remove_last -> fr_ip
                                                 fr_lb -> collections.remove_last -> fr_lb
