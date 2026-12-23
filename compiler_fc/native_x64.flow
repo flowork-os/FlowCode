@@ -22917,6 +22917,13 @@ use debug
                             ty_stack -> collections.add fl_lty -> ty_stack
                         no ->
                             fn_ret_tys -> collections.at cb_tid | 21 -> fm_rt
+                            fm_rt % 16 -> fm_tag
+                            fm_tag == 4 -> fm_some
+                            fm_tag == 5 -> fm_none
+                            fm_some or fm_none -> fm_valid
+                            fm_valid == false
+                                yes ->
+                                    "filter_map callback must return Option<T>" -> debug.fail
                             fm_rt / 16 -> set fm_el
                             fm_el == 0
                                 yes ->

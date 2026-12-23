@@ -60,9 +60,9 @@ bin/flow_debug                         conservative mark-sweep GC)
 | File | Lines | Size (B) | Responsibility |
 |---|---:|---:|---|
 | `compiler_fc/flow.flow` | 243 | 14,170 | Unified CLI dispatcher (`bin/flow`); resolves sibling tools and routes compiler, formatter, test, debugger, package, LSP, and freestanding commands. |
-| `compiler_fc/flowc.flow` | 38,076 | 2,258,624 | Merged self-hosted compiler (`main.flow` + `native_x64.flow`) generated via `scripts/gen-flowc.py`. |
-| `compiler_fc/main.flow` | 12,056 | 822,157 | Lexer, indentation-aware parser, module loader, type checker, compile-time preprocessing (including Wave 39–41 callback-closure lowering and capture checks), and deterministic `FLWC v1`/`v2` bytecode emitter. |
-| `compiler_fc/native_x64.flow` | 25,453 | 1,418,548 | Native Linux `x86_64` ELF64 machine-code backend, runtime/GC emitter, optimization passes, and execution-budget support. |
+| `compiler_fc/flowc.flow` | 38,085 | 2,259,126 | Merged self-hosted compiler (`main.flow` + `native_x64.flow`) generated via `scripts/gen-flowc.py`. |
+| `compiler_fc/main.flow` | 12,058 | 822,270 | Lexer, indentation-aware parser, module loader, type checker, compile-time preprocessing (including Wave 39–42 callback-closure lowering and capture checks), and deterministic `FLWC v1`/`v2` bytecode emitter. |
+| `compiler_fc/native_x64.flow` | 25,460 | 1,418,937 | Native Linux `x86_64` ELF64 machine-code backend, runtime/GC emitter, optimization passes, execution-budget support, and callback return-type validation. |
 | `compiler_fc/flow_fmt.flow` | 288 | 8,854 | Deterministic 4-space indentation formatter. |
 | `compiler_fc/flow_test.flow` | 267 | 9,840 | Native test runner for `#[test]` and `@test_*` functions. |
 | `compiler_fc/flow_debug.flow` | 3,184 | 232,743 | `.flowc` inspector, disassembler, VM, interactive debugger, and symbolication. |
@@ -108,7 +108,7 @@ The reusable native host in `examples/phase4/task_counter_host/` uses the Slint 
 ## 3. Compilation Pipeline (Source → Artifact → Native ELF64)
 
 1. **CLI Routing (`bin/flow`):** Parses subcommand, validates argument presence, and invokes the sibling tool inside `bin/`.
-2. **Preprocessing & Module Loading (`flowc`):** Resolves local `.flow` imports relative to the entry project directory, rewrites `use module as alias` references, rejects import cycles and private (`_`-prefixed) member references, and runs the source prepasses. The Wave 39–41 closure prepass lowers explicitly typed inline callback closures for `map`, `filter`, `fold`, `map_err`, and `and_then` to synthetic callback functions, supports multi-stage pipeline expressions in their bodies, passes `move` captures as callback arguments, and rejects later uses of moved capture bindings. This subset does not create first-class or escaping closure values.
+2. **Preprocessing & Module Loading (`flowc`):** Resolves local `.flow` imports relative to the entry project directory, rewrites `use module as alias` references, rejects import cycles and private (`_`-prefixed) member references, and runs the source prepasses. The Wave 39–42 closure prepass lowers explicitly typed inline callback closures for `map`, `filter`, `filter_map`, `fold`, `map_err`, and `and_then` to synthetic callback functions, supports multi-stage pipeline expressions in their bodies, passes `move` captures as callback arguments, and rejects later uses of moved capture bindings. Native `filter_map` code generation also rejects callback return types that are not `Option<T>`. This subset does not create first-class or escaping closure values.
 3. **Lexing & Parsing:** Converts UTF-8 source into positioned tokens with significant 4-space indentation blocks (`INDENT`/`DEDENT`), string interpolation segments (`$id`), struct/enum declarations, pipelines (`->`), and `#[test]` attributes.
 4. **Static Checking & Diagnostics:** Validates symbol scopes, immutability, function/stdlib signatures, `#Enum`/`match` exhaustiveness and duplicate-arm absence, and emits non-fatal unused-result warnings (`--no-warnings` suppresses warnings only, never errors).
 5. **Deterministic Bytecode Emission (`FLWC` v1/v2):** Emits `FLWC v1` for enum-free programs and `FLWC v2` (adds `enums` table and opcodes `39..41`) when enums are declared. All counts and tables are ordered deterministically with zero timestamps or host paths.

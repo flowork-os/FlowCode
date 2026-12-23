@@ -1,13 +1,13 @@
 # FlowCode Self-Hosting & Fixed-Point Verification Guide
 
-> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `1,915,713` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,418,372` B, SHA-256 `6a802be20ebbc7a4e68e52ab8491d50bc28b511e445f2781f33d7354ba17f362`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
+> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `1,916,058` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,418,717` B, SHA-256 `d079bd16de5ef23245d06e8a559db6ec3ede3844ce73d646165f4e4d33a88eec`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
 
 ## 1. Self-Hosted Toolchain (`FLOW-CODE/bin/`)
 
 | Binary | Size (bytes) | SHA-256 | Role |
 |---|---:|---|---|
 | `flow` | `17,819` | `2f85256b37878a56ba9115fb6cec2878a0cf25b1e7d91d09d06f1333f4733fc3` | Unified CLI driver |
-| `flowc` | `1,418,372` | `6a802be20ebbc7a4e68e52ab8491d50bc28b511e445f2781f33d7354ba17f362` | Self-hosted compiler + ELF64 emitter + mark-sweep GC; Waves 39–41 callback-only closures |
+| `flowc` | `1,418,717` | `d079bd16de5ef23245d06e8a559db6ec3ede3844ce73d646165f4e4d33a88eec` | Self-hosted compiler + ELF64 emitter + mark-sweep GC; Waves 39–42 callback-only closures with native `filter_map` return-type validation |
 | `flow_fmt` | `17,227` | `9c1a91ff8c708f0356b98e3d61413076552335c79a328933744d8eaae268c405` | Deterministic formatter |
 | `flow_test` | `25,147` | `e6e3926febaacf114d0e71bb4faf0d83918cf5e8ad0e9fe7054acec016568a9e` | Native test runner (`#[test]` + `--json`) |
 | `flow_debug` | `146,241` | `651fd35c5d4455e439b63ab67f81179a046b517407b3b293010bab81f41e872a` | Bytecode inspector, disassembler, VM, debugger, and symbolication |

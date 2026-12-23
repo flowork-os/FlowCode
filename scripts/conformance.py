@@ -1178,6 +1178,56 @@ def run_w41_closure_checks(td: str):
         f"ex75 failed: rc={run.returncode} out={run.stdout!r} err={run.stderr!r}"
     )
 
+
+def run_w42_closure_checks(td: str):
+    example = os.path.join(
+        FLOW_DIR, "examples/phase2/76-wave42-filter-map-closure.flow"
+    )
+    binary = os.path.join(td, "w42_ex76")
+    build = subprocess.run(
+        [FLOWC, "build", example, "-o", binary, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert build.returncode == 0, f"ex76 compile failed: {build.stderr!r}"
+    run = subprocess.run(
+        [binary], env=ZR_ENV, capture_output=True, text=True, timeout=10
+    )
+    assert run.returncode == 0 and run.stdout == "[2, 4, 6]\n", (
+        f"ex76 failed: rc={run.returncode} out={run.stdout!r} err={run.stderr!r}"
+    )
+
+    invalid = os.path.join(td, "w42_invalid_filter_map.flow")
+    with open(invalid, "w", encoding="utf-8") as fh:
+        fh.write(
+            "use io\n"
+            "@main\n"
+            "    [1, 2] | filter_map call closure value:int move => value -> invalid\n"
+            "    invalid -> io.show\n"
+        )
+    check = subprocess.run(
+        [
+            FLOWC,
+            "build",
+            invalid,
+            "-o",
+            os.path.join(td, "w42_invalid_filter_map"),
+            "--native",
+        ],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert (
+        check.returncode != 0
+        and "filter_map callback must return Option<T>" in check.stderr
+    ), (
+        "w42 filter_map accepted a closure returning a non-Option value: "
+        f"out={check.stdout!r} err={check.stderr!r}"
+    )
+
+
 def main():
     use_diff = os.path.isfile(STAGE0) and os.access(STAGE0, os.X_OK)
     with tempfile.TemporaryDirectory(prefix="fc_conf_") as td:
@@ -1205,6 +1255,7 @@ def main():
         run_w39_closure_checks(td)
         run_w40_closure_checks(td)
         run_w41_closure_checks(td)
+        run_w42_closure_checks(td)
         wh_sz, wc_sz, wh_node = run_wasm_selfhosted_check(td)
         sup_verified = run_supported_138_probes(td)
         m_total, m_sup, m_part, m_def = run_matrix_audit()
@@ -1241,6 +1292,7 @@ def main():
     print("WAVE39_CLOSURES=OK ex73=OK map=filter=fold neg=3/3 move_capture=OK")
     print("WAVE40_CLOSURES=OK ex74=OK option_map=map_err=and_then neg=2/2 move_capture=OK")
     print("WAVE41_CLOSURES=OK ex75=and_then_pipeline_body=OK move_capture=OK")
+    print("WAVE42_CLOSURES=OK ex76=filter_map_option_return=OK neg=1/1 move_capture=OK")
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
     print(f"SUPPORTED_190_CONFORMANCE=OK covered={sup_verified}/190")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")

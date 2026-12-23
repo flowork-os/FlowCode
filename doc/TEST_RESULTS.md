@@ -13,6 +13,13 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### 2026-12-23 — Wave 42 (Partial `#025`: `filter_map` Move-Capture Closures)
+
+- **Compiler:** added `filter_map` to the inline callback-closure lowering. The native x86-64 backend now requires each `filter_map` callback return type to encode `Option<T>` and fails compilation with a clear diagnostic otherwise. Regenerated `compiler_fc/flowc.flow` (`2,259,126` B, `38,085` lines, `234` compiler functions); the two native self-hosting builds were byte-identical at `1,418,717` B, SHA-256 `d079bd16de5ef23245d06e8a559db6ec3ede3844ce73d646165f4e4d33a88eec`. Updated `bin/flowc`; total `bin/` is `1,916,058` B.
+- **Example and acceptance:** `examples/phase2/76-wave42-filter-map-closure.flow` compiled to a `7,894` B native ELF64 and printed `[2, 4, 6]`. Its captured `allowed` list makes `collections.find` return `Some` for matching values and `None` for others, verifying both retention and skipping. `scripts/conformance.py::run_w42_closure_checks` passed the positive run and rejected a closure returning `int` with `filter_map callback must return Option<T>`. `./bin/flow_fmt --check examples/phase2/76-wave42-filter-map-closure.flow` passed.
+- **Regression gates:** `env -i PATH=/usr/bin:/bin sh scripts/verify.sh` → **`12/12 PASS`** (checksums `9/9`, W^X `9/9`, fixed-point `1,418,717` B, Phase 1 `11/11`, Phase 2 `75/75`, GC `400k maxrss_kb=10056`); `python3 scripts/conformance.py` → **`FLOWCODE_CONFORMANCE=PASS`** (`87/87` examples, `190/190` Supported, `1` partial, `30` deferred, `WAVE42_CLOSURES=OK`, GC `maxrss_kb=13848`); `python3 scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`** (parser `60`, compiler `60`, package `60`, freestanding `40`). `sha256sum -c bin/SHA256SUMS` passed `9/9`.
+- **Environment note:** verification harnesses expect local `FLOW-CODE` path aliases; temporary aliases were used for the regression run and removed afterward.
+
 ### 2026-12-23 — P0 FlowCode-Only Native CLI Application Starter
 
 - **Starter:** added `examples/apps/cli-starter/`, a task-summary CLI application written entirely in FlowCode. The app accepts two non-negative integer arguments, validates that completed tasks do not exceed the total, and reports total/completed/remaining counts. The business calculation has three unit tests; the app adds no third-party dependency.
@@ -34,10 +41,10 @@ Canonical log for active verification runs, conformance checks, and memory measu
 - **Acceptance:** `env -u LD_PRELOAD CXXFLAGS=-I/home/mrflow/.local/cpp-dev/usr/include/c++/13 sh scripts/check_slint_apps.sh` → **`SLINT_APPS_E2E=PASS`** and **`SLINT_GUI_LIVE_TEST=PASS`** for both applications. The acceptance run verified trusted installs, rejection without a configured trust database, unsigned downgrade, untrusted signer, revoked signer, and invalid package capability mask; it also checked generated private-key permissions and non-overwrite behavior, then launched/closed/relaunched and uninstalled each app.
 - **Environment note:** the stock GCC 13 include directory is missing `<stop_token>`; a pre-existing user-local matching header overlay was supplied through `CXXFLAGS`. No dependency or system header installation was performed. The standalone hybrid-PQC demo remains separate from the installed package verifier; this policy's supported package signer is Ed25519.
 
-### 2026-12-23 — Wave 42 Investigation Deferred (`filter_map` Closure Return Types)
+### 2026-12-23 — Earlier Wave 42 Investigation (Deferred Attempt)
 
-- **Finding:** the first callback-only `filter_map` closure prototype produced expected native output without return-type enforcement. The native type pre-pass inferred a valid synthetic closure returning `Option<int>` as type code `1`; adding a guard then rejected this valid case. The named-function callback path does not expose the same inference discrepancy. The prototype was reverted rather than shipping an incomplete or misleading return-type check.
-- **Status:** no Wave 42 language feature is included in the release; `#025` remains `PARTIAL` at Waves 39–41. Correct return-type inference for synthetic closure callbacks must precede further callback expansion.
+- **Finding at the time:** an initial `filter_map` closure prototype was deferred because its attempted return-type guard rejected a valid callback. This observation was not reproduced in the final native build: the verified `Option<int>` closure inferred type code `21`, while an `int`-returning closure inferred type code `1`.
+- **Status at the time:** no Wave 42 feature was included in that intermediate state. The later implementation and its acceptance evidence are recorded above; `#025` remains `PARTIAL`.
 
 ### 2026-12-23 — Wave 41 (Partial `#025`: Pipeline Expressions in Closure Bodies)
 
