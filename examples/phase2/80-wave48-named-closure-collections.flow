@@ -1,0 +1,21 @@
+use collections
+use io
+
+@main
+    2 -> divisor
+    closure value:int move divisor:int => value % divisor == 0 -> is_even
+    [1, 2, 3, 4] | filter call is_even -> evens
+    evens -> io.show
+
+    [2, 4] -> allowed
+    closure value:int move allowed:list<int> => allowed -> collections.find value -> keep_if_allowed
+    [1, 2, 3, 4] | filter_map call keep_if_allowed -> selected
+    selected -> io.show
+
+    closure value:int move => value -> io.show -> display
+    [7, 8] | for_each call display -> done
+    [] | filter call is_even -> empty_evens
+    empty_evens -> io.show
+    [] | filter_map call keep_if_allowed -> empty_selected
+    empty_selected -> io.show
+    [] | for_each call display -> empty_done

@@ -703,6 +703,11 @@ use debug
     empty_ints -> set fr_ip
     empty_ints -> set fr_lb
     empty_ints -> set fr_lpb
+    empty_ints -> set fr_cbop
+    empty_ints -> set fr_cbwrap
+    empty_ints -> set fr_cba
+    empty_ints -> set fr_cbi
+    empty_ints -> set fr_cbo
     // Flat locals storage indexed by fr_lb + slot
     empty_ints -> set loc_k
     empty_ints -> set loc_i
@@ -742,6 +747,11 @@ use debug
     fr_ip -> collections.add 0 -> fr_ip
     fr_lb -> collections.add 0 -> fr_lb
     fr_lpb -> collections.add 0 -> fr_lpb
+    fr_cbop -> collections.add 0 -> fr_cbop
+    fr_cbwrap -> collections.add 0 -> fr_cbwrap
+    fr_cba -> collections.add 0 -> fr_cba
+    fr_cbi -> collections.add 0 -> fr_cbi
+    fr_cbo -> collections.add 0 -> fr_cbo
     fn_lcounts -> collections.at entry_fn | 0 -> entry_lc
     loop entry_lc
         loc_k -> collections.add 0 -> loc_k
@@ -1480,6 +1490,11 @@ use debug
                                                         fr_ip -> collections.add 0 -> fr_ip
                                                         fr_lb -> collections.add new_lb -> fr_lb
                                                         fr_lpb -> collections.add new_lpb -> fr_lpb
+                                                        fr_cbop -> collections.add 0 -> fr_cbop
+                                                        fr_cbwrap -> collections.add 0 -> fr_cbwrap
+                                                        fr_cba -> collections.add 0 -> fr_cba
+                                                        fr_cbi -> collections.add 0 -> fr_cbi
+                                                        fr_cbo -> collections.add 0 -> fr_cbo
                                                         fn_lcounts -> collections.at ob | 0 -> cal_lc
                                                         0 -> set pi_c
                                                         loop cal_lc
@@ -1534,6 +1549,7 @@ use debug
                                                                 st_i -> collections.add aid -> st_i
                                                                 st_s -> collections.add "" -> st_s
                                                                 true -> op_ok
+
                                                         oa == 3
                                                             yes ->
                                                                 // Enum variant constructor: ob=enum_id, oc=variant_tag, od=argc
@@ -2158,6 +2174,54 @@ use debug
                                                                                         st_i -> collections.add 0 -> st_i
                                                                                         st_s -> collections.add "" -> st_s
                                                                                 true -> op_ok
+                                                                        fname_s == "find"
+                                                                            yes ->
+                                                                                st_k -> collections.last | 0 -> find_qk
+                                                                                st_i -> collections.last | 0 -> find_qi
+                                                                                st_s -> collections.last | "" -> find_qs
+                                                                                st_k -> collections.remove_last -> st_k
+                                                                                st_i -> collections.remove_last -> st_i
+                                                                                st_s -> collections.remove_last -> st_s
+                                                                                st_i -> collections.last | 0 -> find_aid
+                                                                                st_k -> collections.remove_last -> st_k
+                                                                                st_i -> collections.remove_last -> st_i
+                                                                                st_s -> collections.remove_last -> st_s
+                                                                                ar_off -> collections.at find_aid | 0 -> find_off
+                                                                                ar_len -> collections.at find_aid | 0 -> find_len
+                                                                                false -> set find_found
+                                                                                0 -> set find_idx
+                                                                                loop find_len
+                                                                                    find_found
+                                                                                        yes ->
+                                                                                            stop
+                                                                                    find_off + find_idx -> find_pos
+                                                                                    el_k -> collections.at find_pos | 0 -> find_ek
+                                                                                    el_i -> collections.at find_pos | 0 -> find_ei
+                                                                                    el_s -> collections.at find_pos | "" -> find_es
+                                                                                    find_ek == find_qk -> find_kind_match
+                                                                                    find_ei == find_qi -> find_int_match
+                                                                                    find_es == find_qs -> find_str_match
+                                                                                    find_kind_match and find_int_match -> find_scalar_match
+                                                                                    find_scalar_match and find_str_match -> find_equal
+                                                                                    find_equal
+                                                                                        yes ->
+                                                                                            true -> find_found
+                                                                                    find_idx + 1 -> find_idx
+                                                                                find_found
+                                                                                    yes ->
+                                                                                        find_ek == 0
+                                                                                            yes ->
+                                                                                                14 -> find_wrap_kind
+                                                                                            no ->
+                                                                                                find_ek + 10 -> find_wrap_kind
+                                                                                        st_k -> collections.add find_wrap_kind -> st_k
+                                                                                        st_i -> collections.add find_ei -> st_i
+                                                                                        st_s -> collections.add find_es -> st_s
+                                                                                    no ->
+                                                                                        st_k -> collections.add 10 -> st_k
+                                                                                        st_i -> collections.add 0 -> st_i
+                                                                                        st_s -> collections.add "" -> st_s
+                                                                                true -> op_ok
                                                                         fname_s == "first"
                                                                             yes ->
                                                                                 st_i -> collections.last | 0 -> aid
@@ -2332,6 +2396,228 @@ use debug
                                                                     yes ->
                                                                         "unsupported stdlib call in flow_debug VM: " -> text.append mname -> text.append "." -> text.append fname_s -> debug.fail
 
+                                        tag == 33
+                                            yes ->
+                                                // OptionResultCall: invoke callbacks only for the matching variant.
+                                                ob != 0
+                                                    yes ->
+                                                        "flow_debug VM only supports user-function Option/Result callbacks" -> debug.fail
+                                                empty_ints -> set cb_ak
+                                                empty_ints -> set cb_ai
+                                                empty_strs -> set cb_as
+                                                loop od
+                                                    st_k -> collections.last | 0 -> cb_akv
+                                                    st_i -> collections.last | 0 -> cb_aiv
+                                                    st_s -> collections.last | "" -> cb_asv
+                                                    cb_ak -> collections.add cb_akv -> cb_ak
+                                                    cb_ai -> collections.add cb_aiv -> cb_ai
+                                                    cb_as -> collections.add cb_asv -> cb_as
+                                                    st_k -> collections.remove_last -> st_k
+                                                    st_i -> collections.remove_last -> st_i
+                                                    st_s -> collections.remove_last -> st_s
+                                                st_k -> collections.last | 0 -> cb_wk
+                                                st_i -> collections.last | 0 -> cb_wi
+                                                st_s -> collections.last | "" -> cb_ws
+                                                false -> set cb_match
+                                                oa == 0
+                                                    yes ->
+                                                        cb_wk >= 11 -> cb_is_some_lo
+                                                        cb_wk <= 14 -> cb_is_some_hi
+                                                        cb_is_some_lo and cb_is_some_hi -> cb_match
+                                                        cb_wk >= 20 -> cb_is_ok_lo
+                                                        cb_wk <= 23 -> cb_is_ok_hi
+                                                        cb_is_ok_lo and cb_is_ok_hi -> cb_ok_match
+                                                        cb_match or cb_ok_match -> cb_match
+                                                oa == 1
+                                                    yes ->
+                                                        cb_wk >= 30 -> cb_is_err_lo
+                                                        cb_wk <= 33 -> cb_is_err_hi
+                                                        cb_is_err_lo and cb_is_err_hi -> cb_match
+                                                oa == 2
+                                                    yes ->
+                                                        cb_wk >= 11 -> cb_is_some_lo2
+                                                        cb_wk <= 14 -> cb_is_some_hi2
+                                                        cb_is_some_lo2 and cb_is_some_hi2 -> cb_match
+                                                        cb_wk >= 20 -> cb_is_ok_lo2
+                                                        cb_wk <= 23 -> cb_is_ok_hi2
+                                                        cb_is_ok_lo2 and cb_is_ok_hi2 -> cb_ok_match2
+                                                        cb_match or cb_ok_match2 -> cb_match
+                                                cb_match
+                                                    yes ->
+                                                        // Save the caller continuation and replace the wrapped value with its payload.
+                                                        empty_ints -> set nfip_cb
+                                                        0 -> set fi_cb
+                                                        loop fdepth
+                                                            fi_cb == top_f
+                                                                yes ->
+                                                                    nfip_cb -> collections.add next_ip -> nfip_cb
+                                                                no ->
+                                                                    fr_ip -> collections.at fi_cb | 0 -> cb_old_ip
+                                                                    nfip_cb -> collections.add cb_old_ip -> nfip_cb
+                                                            fi_cb + 1 -> fi_cb
+                                                        nfip_cb -> fr_ip
+                                                        st_k -> collections.remove_last -> st_k
+                                                        st_i -> collections.remove_last -> st_i
+                                                        st_s -> collections.remove_last -> st_s
+                                                        cb_wk == 14 -> cb_unit_some
+                                                        cb_unit_some
+                                                            yes ->
+                                                                0 -> cb_payload_kind
+                                                            no ->
+                                                                cb_wk >= 30 -> cb_err_lo
+                                                                cb_wk <= 33 -> cb_err_hi
+                                                                cb_err_lo and cb_err_hi -> cb_payload_idx
+                                                                cb_payload_idx
+                                                                    yes ->
+                                                                        cb_wk - 30 -> cb_payload_kind
+                                                                    no ->
+                                                                        cb_wk >= 20 -> cb_result_lo
+                                                                        cb_wk <= 23 -> cb_result_hi
+                                                                        cb_result_lo and cb_result_hi -> cb_result_payload
+                                                                        cb_result_payload
+                                                                            yes ->
+                                                                                cb_wk - 20 -> cb_payload_kind
+                                                                            no ->
+                                                                                cb_wk - 10 -> cb_payload_kind
+                                                        st_k -> collections.add cb_payload_kind -> st_k
+                                                        st_i -> collections.add cb_wi -> st_i
+                                                        st_s -> collections.add cb_ws -> st_s
+                                                        cb_payload_kind -> set cb_local_k
+                                                        cb_wi -> set cb_local_i
+                                                        cb_ws -> set cb_local_s
+                                                        st_k -> collections.remove_last -> st_k
+                                                        st_i -> collections.remove_last -> st_i
+                                                        st_s -> collections.remove_last -> st_s
+                                                        od + 1 -> cb_total_args
+                                                        loc_k -> collections.count -> cb_new_lb
+                                                        lp_rem -> collections.count -> cb_new_lpb
+                                                        fr_fn -> collections.add oc -> fr_fn
+                                                        fr_ip -> collections.add 0 -> fr_ip
+                                                        fr_lb -> collections.add cb_new_lb -> fr_lb
+                                                        fr_lpb -> collections.add cb_new_lpb -> fr_lpb
+                                                        oa + 1 -> cb_mark
+                                                        fr_cbop -> collections.add cb_mark -> fr_cbop
+                                                        fr_cbwrap -> collections.add cb_wk -> fr_cbwrap
+                                                        fr_cba -> collections.add 0 -> fr_cba
+                                                        fr_cbi -> collections.add 0 -> fr_cbi
+                                                        fr_cbo -> collections.add 0 -> fr_cbo
+                                                        fn_lcounts -> collections.at oc | 0 -> cb_cal_lc
+                                                        0 -> set cb_pi
+                                                        loop cb_cal_lc
+                                                            cb_pi < cb_total_args
+                                                                yes ->
+                                                                    cb_pi > 0
+                                                                        yes ->
+                                                                            cb_pi - 1 -> cb_extra_idx
+                                                                            od - cb_extra_idx -> cb_rev_idx0
+                                                                            cb_rev_idx0 - 1 -> cb_rev_idx
+                                                                            cb_ak -> collections.at cb_rev_idx | 0 -> cb_local_k
+                                                                            cb_ai -> collections.at cb_rev_idx | 0 -> cb_local_i
+                                                                            cb_as -> collections.at cb_rev_idx | "" -> cb_local_s
+                                                                    loc_k -> collections.add cb_local_k -> loc_k
+                                                                    loc_i -> collections.add cb_local_i -> loc_i
+                                                                    loc_s -> collections.add cb_local_s -> loc_s
+                                                                no ->
+                                                                    loc_k -> collections.add 0 -> loc_k
+                                                                    loc_i -> collections.add 0 -> loc_i
+                                                                    loc_s -> collections.add "" -> loc_s
+                                                            cb_pi + 1 -> cb_pi
+                                                true -> op_ok
+
+                                        tag >= 34 and tag <= 36
+                                            yes ->
+                                                oa != 0
+                                                    yes ->
+                                                        "flow_debug VM only supports user-function collection callbacks" -> debug.fail
+                                                empty_ints -> set cb_ak
+                                                empty_ints -> set cb_ai
+                                                empty_strs -> set cb_as
+                                                loop oc
+                                                    st_k -> collections.last | 0 -> cb_akv
+                                                    st_i -> collections.last | 0 -> cb_aiv
+                                                    st_s -> collections.last | "" -> cb_asv
+                                                    cb_ak -> collections.add cb_akv -> cb_ak
+                                                    cb_ai -> collections.add cb_aiv -> cb_ai
+                                                    cb_as -> collections.add cb_asv -> cb_as
+                                                    st_k -> collections.remove_last -> st_k
+                                                    st_i -> collections.remove_last -> st_i
+                                                    st_s -> collections.remove_last -> st_s
+                                                st_k -> collections.last | 0 -> cb_list_kind
+                                                st_i -> collections.last | 0 -> cb_list_id
+                                                st_k -> collections.remove_last -> st_k
+                                                st_i -> collections.remove_last -> st_i
+                                                st_s -> collections.remove_last -> st_s
+                                                cb_list_kind != 4
+                                                    yes ->
+                                                        "collection callback requires a list" -> debug.fail
+                                                ar_len -> collections.at cb_list_id | 0 -> cb_list_len
+                                                0 -> set cb_out_id
+                                                tag != 36
+                                                    yes ->
+                                                        el_k -> collections.count -> cb_out_off
+                                                        ar_off -> collections.count -> cb_out_id
+                                                        ar_off -> collections.add cb_out_off -> ar_off
+                                                        ar_len -> collections.add 0 -> ar_len
+                                                        ar_tag -> collections.add 0 -> ar_tag
+                                                cb_list_len == 0
+                                                    yes ->
+                                                        tag == 36
+                                                            yes ->
+                                                                st_k -> collections.add 0 -> st_k
+                                                                st_i -> collections.add 0 -> st_i
+                                                                st_s -> collections.add "" -> st_s
+                                                            no ->
+                                                                st_k -> collections.add 4 -> st_k
+                                                                st_i -> collections.add cb_out_id -> st_i
+                                                                st_s -> collections.add "" -> st_s
+                                                    no ->
+                                                        ar_off -> collections.at cb_list_id | 0 -> cb_list_off
+                                                        el_k -> collections.at cb_list_off | 0 -> cb_elem_kind
+                                                        el_i -> collections.at cb_list_off | 0 -> cb_elem_int
+                                                        el_s -> collections.at cb_list_off | "" -> cb_elem_str
+                                                        loc_k -> collections.count -> cb_new_lb
+                                                        lp_rem -> collections.count -> cb_new_lpb
+                                                        fr_fn -> collections.add ob -> fr_fn
+                                                        fr_ip -> collections.add 0 -> fr_ip
+                                                        fr_lb -> collections.add cb_new_lb -> fr_lb
+                                                        fr_lpb -> collections.add cb_new_lpb -> fr_lpb
+                                                        4 -> set cb_mark
+                                                        tag == 35
+                                                            yes ->
+                                                                5 -> cb_mark
+                                                        tag == 36
+                                                            yes ->
+                                                                6 -> cb_mark
+                                                        fr_cbop -> collections.add cb_mark -> fr_cbop
+                                                        fr_cbwrap -> collections.add oc -> fr_cbwrap
+                                                        fr_cba -> collections.add cb_list_id -> fr_cba
+                                                        fr_cbi -> collections.add 0 -> fr_cbi
+                                                        fr_cbo -> collections.add cb_out_id -> fr_cbo
+                                                        fn_lcounts -> collections.at ob | 0 -> cb_cal_lc
+                                                        0 -> set cb_pi
+                                                        loop cb_cal_lc
+                                                            cb_pi == 0
+                                                                yes ->
+                                                                    loc_k -> collections.add cb_elem_kind -> loc_k
+                                                                    loc_i -> collections.add cb_elem_int -> loc_i
+                                                                    loc_s -> collections.add cb_elem_str -> loc_s
+                                                                no ->
+                                                                    cb_pi <= oc
+                                                                        yes ->
+                                                                            cb_pi - 1 -> cb_capture_idx
+                                                                            cb_ak -> collections.at cb_capture_idx | 0 -> cb_local_k
+                                                                            cb_ai -> collections.at cb_capture_idx | 0 -> cb_local_i
+                                                                            cb_as -> collections.at cb_capture_idx | "" -> cb_local_s
+                                                                            loc_k -> collections.add cb_local_k -> loc_k
+                                                                            loc_i -> collections.add cb_local_i -> loc_i
+                                                                            loc_s -> collections.add cb_local_s -> loc_s
+                                                                        no ->
+                                                                            loc_k -> collections.add 0 -> loc_k
+                                                                            loc_i -> collections.add 0 -> loc_i
+                                                                            loc_s -> collections.add "" -> loc_s
+                                                            cb_pi + 1 -> cb_pi
+                                                true -> op_ok
+
                                         tag == 11
                                             yes ->
                                                 oa -> next_ip
@@ -2378,6 +2664,150 @@ use debug
 
                                         tag == 16
                                             yes ->
+                                                fr_cbop -> collections.at top_f | 0 -> ret_cbop
+                                                fr_cbwrap -> collections.at top_f | 0 -> ret_cbwrap
+                                                false -> set ret_col_more
+                                                ret_cbop > 0
+                                                    yes ->
+                                                        ret_cbop < 3
+                                                            yes ->
+                                                                st_k -> collections.last | 0 -> ret_payload_kind
+                                                                ret_cbop == 1
+                                                                    yes ->
+                                                                        ret_cbwrap >= 20 -> ret_is_result
+                                                                        ret_cbwrap <= 23 -> ret_is_ok
+                                                                        ret_is_result and ret_is_ok -> ret_wrap_base
+                                                                        ret_wrap_base
+                                                                            yes ->
+                                                                                20 -> ret_base
+                                                                            no ->
+                                                                                10 -> ret_base
+                                                                    no ->
+                                                                        30 -> ret_base
+                                                                ret_base + ret_payload_kind -> ret_wrapped_kind0
+                                                                ret_base == 10 -> ret_is_option
+                                                                ret_payload_kind == 0 -> ret_is_unit
+                                                                ret_is_option and ret_is_unit -> ret_option_unit
+                                                                ret_option_unit
+                                                                    yes ->
+                                                                        14 -> ret_wrapped_kind
+                                                                    no ->
+                                                                        ret_wrapped_kind0 -> ret_wrapped_kind
+                                                                st_k -> collections.remove_last -> st_k
+                                                                st_k -> collections.add ret_wrapped_kind -> st_k
+                                                ret_cbop >= 4
+                                                    yes ->
+                                                        ret_cbop <= 6
+                                                            yes ->
+                                                                fr_fn -> collections.at top_f | 0 -> ret_col_fn
+                                                                fr_cba -> collections.at top_f | 0 -> ret_col_src
+                                                                fr_cbi -> collections.at top_f | 0 -> ret_col_idx
+                                                                fr_cbo -> collections.at top_f | 0 -> ret_col_out
+                                                                ar_len -> collections.at ret_col_src | 0 -> ret_col_len
+                                                                ar_off -> collections.at ret_col_src | 0 -> ret_col_off
+                                                                ret_col_off + ret_col_idx -> ret_col_pos
+                                                                false -> set ret_col_append
+                                                                ret_cbop == 4
+                                                                    yes ->
+                                                                        st_i -> collections.last | 0 -> ret_filter_keep
+                                                                        ret_filter_keep != 0 -> ret_col_append
+                                                                ret_cbop == 5
+                                                                    yes ->
+                                                                        st_k -> collections.last | 0 -> ret_filter_map_kind
+                                                                        ret_filter_map_kind >= 11 -> ret_fm_lo
+                                                                        ret_filter_map_kind <= 14 -> ret_fm_hi
+                                                                        ret_fm_lo and ret_fm_hi -> ret_col_append
+                                                                ret_cbop == 6
+                                                                    yes ->
+                                                                        false -> ret_col_append
+                                                                ret_col_append
+                                                                    yes ->
+                                                                        ret_cbop == 5
+                                                                            yes ->
+                                                                                ret_filter_map_kind == 14
+                                                                                    yes ->
+                                                                                        0 -> ret_col_val_kind
+                                                                                    no ->
+                                                                                        ret_filter_map_kind - 10 -> ret_col_val_kind
+                                                                                st_i -> collections.last | 0 -> ret_col_val_int
+                                                                                st_s -> collections.last | "" -> ret_col_val_str
+                                                                            no ->
+                                                                                el_k -> collections.at ret_col_pos | 0 -> ret_col_val_kind
+                                                                                el_i -> collections.at ret_col_pos | 0 -> ret_col_val_int
+                                                                                el_s -> collections.at ret_col_pos | "" -> ret_col_val_str
+                                                                        ar_off -> collections.at ret_col_out | 0 -> ret_old_out_off
+                                                                        ar_len -> collections.at ret_col_out | 0 -> ret_old_out_len
+                                                                        el_k -> collections.count -> ret_new_out_off
+                                                                        0 -> set ret_copy_out_idx
+                                                                        loop ret_old_out_len
+                                                                            ret_old_out_off + ret_copy_out_idx -> ret_old_out_pos
+                                                                            el_k -> collections.at ret_old_out_pos | 0 -> ret_old_out_kind
+                                                                            el_i -> collections.at ret_old_out_pos | 0 -> ret_old_out_int
+                                                                            el_s -> collections.at ret_old_out_pos | "" -> ret_old_out_str
+                                                                            el_k -> collections.add ret_old_out_kind -> el_k
+                                                                            el_i -> collections.add ret_old_out_int -> el_i
+                                                                            el_s -> collections.add ret_old_out_str -> el_s
+                                                                            ret_copy_out_idx + 1 -> ret_copy_out_idx
+                                                                        el_k -> collections.add ret_col_val_kind -> el_k
+                                                                        el_i -> collections.add ret_col_val_int -> el_i
+                                                                        el_s -> collections.add ret_col_val_str -> el_s
+                                                                        empty_ints -> set ret_ar_off_new
+                                                                        ar_off -> collections.count -> ret_ar_off_count
+                                                                        0 -> set ret_ar_off_idx
+                                                                        loop ret_ar_off_count
+                                                                            ar_off -> collections.at ret_ar_off_idx | 0 -> ret_ar_off_old
+                                                                            ret_ar_off_idx == ret_col_out
+                                                                                yes ->
+                                                                                    ret_new_out_off -> ret_ar_off_old
+                                                                            ret_ar_off_new -> collections.add ret_ar_off_old -> ret_ar_off_new
+                                                                            ret_ar_off_idx + 1 -> ret_ar_off_idx
+                                                                        ret_ar_off_new -> ar_off
+                                                                        empty_ints -> set ret_ar_len_new
+                                                                        ar_len -> collections.count -> ret_ar_len_count
+                                                                        0 -> set ret_ar_len_idx
+                                                                        loop ret_ar_len_count
+                                                                            ar_len -> collections.at ret_ar_len_idx | 0 -> ret_ar_len_old
+                                                                            ret_ar_len_idx == ret_col_out
+                                                                                yes ->
+                                                                                    ret_old_out_len + 1 -> ret_ar_len_old
+                                                                            ret_ar_len_new -> collections.add ret_ar_len_old -> ret_ar_len_new
+                                                                            ret_ar_len_idx + 1 -> ret_ar_len_idx
+                                                                        ret_ar_len_new -> ar_len
+                                                                ret_col_idx + 1 -> ret_col_next_idx
+                                                                ret_col_next_idx < ret_col_len -> ret_col_more
+                                                                ret_col_more
+                                                                    yes ->
+                                                                        empty_ints -> set cb_ak
+                                                                        empty_ints -> set cb_ai
+                                                                        empty_strs -> set cb_as
+                                                                        0 -> set ret_col_capture_idx
+                                                                        loop ret_cbwrap
+                                                                            cur_lb + ret_col_capture_idx + 1 -> ret_col_local_idx
+                                                                            loc_k -> collections.at ret_col_local_idx | 0 -> ret_col_cap_k
+                                                                            loc_i -> collections.at ret_col_local_idx | 0 -> ret_col_cap_i
+                                                                            loc_s -> collections.at ret_col_local_idx | "" -> ret_col_cap_s
+                                                                            cb_ak -> collections.add ret_col_cap_k -> cb_ak
+                                                                            cb_ai -> collections.add ret_col_cap_i -> cb_ai
+                                                                            cb_as -> collections.add ret_col_cap_s -> cb_as
+                                                                            ret_col_capture_idx + 1 -> ret_col_capture_idx
+                                                                    no ->
+                                                                        st_k -> collections.remove_last -> st_k
+                                                                        st_i -> collections.remove_last -> st_i
+                                                                        st_s -> collections.remove_last -> st_s
+                                                                        ret_cbop == 6
+                                                                            yes ->
+                                                                                st_k -> collections.add 0 -> st_k
+                                                                                st_i -> collections.add 0 -> st_i
+                                                                                st_s -> collections.add "" -> st_s
+                                                                            no ->
+                                                                                st_k -> collections.add 4 -> st_k
+                                                                                st_i -> collections.add ret_col_out -> st_i
+                                                                                st_s -> collections.add "" -> st_s
+                                                fr_cbop -> collections.remove_last -> fr_cbop
+                                                fr_cbwrap -> collections.remove_last -> fr_cbwrap
+                                                fr_cba -> collections.remove_last -> fr_cba
+                                                fr_cbi -> collections.remove_last -> fr_cbi
+                                                fr_cbo -> collections.remove_last -> fr_cbo
                                                 fr_fn -> collections.remove_last -> fr_fn
                                                 fr_ip -> collections.remove_last -> fr_ip
                                                 fr_lb -> collections.remove_last -> fr_lb
@@ -2394,10 +2824,56 @@ use debug
                                                     loc_k -> collections.remove_last -> loc_k
                                                     loc_i -> collections.remove_last -> loc_i
                                                     loc_s -> collections.remove_last -> loc_s
+                                                ret_col_more
+                                                    yes ->
+                                                        ar_off -> collections.at ret_col_src | 0 -> ret_col_off2
+                                                        ret_col_off2 + ret_col_next_idx -> ret_col_pos2
+                                                        el_k -> collections.at ret_col_pos2 | 0 -> ret_col_elem_kind
+                                                        el_i -> collections.at ret_col_pos2 | 0 -> ret_col_elem_int
+                                                        el_s -> collections.at ret_col_pos2 | "" -> ret_col_elem_str
+                                                        loc_k -> collections.count -> ret_col_new_lb
+                                                        lp_rem -> collections.count -> ret_col_new_lpb
+                                                        fr_fn -> collections.add ret_col_fn -> fr_fn
+                                                        fr_ip -> collections.add 0 -> fr_ip
+                                                        fr_lb -> collections.add ret_col_new_lb -> fr_lb
+                                                        fr_lpb -> collections.add ret_col_new_lpb -> fr_lpb
+                                                        fr_cbop -> collections.add ret_cbop -> fr_cbop
+                                                        fr_cbwrap -> collections.add ret_cbwrap -> fr_cbwrap
+                                                        fr_cba -> collections.add ret_col_src -> fr_cba
+                                                        fr_cbi -> collections.add ret_col_next_idx -> fr_cbi
+                                                        fr_cbo -> collections.add ret_col_out -> fr_cbo
+                                                        fn_lcounts -> collections.at ret_col_fn | 0 -> ret_col_local_count
+                                                        0 -> set ret_col_local_idx
+                                                        loop ret_col_local_count
+                                                            ret_col_local_idx == 0
+                                                                yes ->
+                                                                    loc_k -> collections.add ret_col_elem_kind -> loc_k
+                                                                    loc_i -> collections.add ret_col_elem_int -> loc_i
+                                                                    loc_s -> collections.add ret_col_elem_str -> loc_s
+                                                                no ->
+                                                                    ret_col_local_idx <= ret_cbwrap
+                                                                        yes ->
+                                                                            ret_col_local_idx - 1 -> ret_col_cap_idx
+                                                                            cb_ak -> collections.at ret_col_cap_idx | 0 -> ret_col_local_k
+                                                                            cb_ai -> collections.at ret_col_cap_idx | 0 -> ret_col_local_i
+                                                                            cb_as -> collections.at ret_col_cap_idx | "" -> ret_col_local_s
+                                                                            loc_k -> collections.add ret_col_local_k -> loc_k
+                                                                            loc_i -> collections.add ret_col_local_i -> loc_i
+                                                                            loc_s -> collections.add ret_col_local_s -> loc_s
+                                                                        no ->
+                                                                            loc_k -> collections.add 0 -> loc_k
+                                                                            loc_i -> collections.add 0 -> loc_i
+                                                                            loc_s -> collections.add "" -> loc_s
+                                                            ret_col_local_idx + 1 -> ret_col_local_idx
                                                 true -> op_ok
 
                                         tag == 17
                                             yes ->
+                                                fr_cbop -> collections.remove_last -> fr_cbop
+                                                fr_cbwrap -> collections.remove_last -> fr_cbwrap
+                                                fr_cba -> collections.remove_last -> fr_cba
+                                                fr_cbi -> collections.remove_last -> fr_cbi
+                                                fr_cbo -> collections.remove_last -> fr_cbo
                                                 fr_fn -> collections.remove_last -> fr_fn
                                                 fr_ip -> collections.remove_last -> fr_ip
                                                 fr_lb -> collections.remove_last -> fr_lb
@@ -2893,7 +3369,9 @@ use debug
                                         oa != 0 -> not_ucall
                                         tag == 10 -> is_t10
                                         is_t10 and not_ucall -> upd_sc
-                                        upd_ip or upd_sc
+                                        tag == 33 and ob == 0 -> upd_cb_sc
+                                        upd_ip or upd_sc -> upd_scc
+                                        upd_scc or upd_cb_sc
                                             yes ->
                                                 empty_ints -> set nfip2
                                                 0 -> set fi_u2

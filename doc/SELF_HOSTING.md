@@ -1,6 +1,6 @@
 # FlowCode Self-Hosting & Fixed-Point Verification Guide
 
-> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `1,931,329` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,429,178` B, SHA-256 `9cf3fb2a50d54dc974399779af4b71ca69d5fd3eb4dd13924d0f03a5354bc371`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
+> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `1,937,908` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,429,178` B, SHA-256 `9cf3fb2a50d54dc974399779af4b71ca69d5fd3eb4dd13924d0f03a5354bc371`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
 
 ## 1. Self-Hosted Toolchain (`FLOW-CODE/bin/`)
 
@@ -10,7 +10,7 @@
 | `flowc` | `1,418,764` | `039707bc3db33628afe34945e39ed456ee25f29b36e6616be2190f39566118b2` | Self-hosted compiler + ELF64 emitter + mark-sweep GC; Waves 39–43 callback-only closures for `map`, `filter`, `filter_map`, `for_each`, `fold`, `map_err`, and `and_then` |
 | `flow_fmt` | `17,227` | `9c1a91ff8c708f0356b98e3d61413076552335c79a328933744d8eaae268c405` | Deterministic formatter |
 | `flow_test` | `25,147` | `e6e3926febaacf114d0e71bb4faf0d83918cf5e8ad0e9fe7054acec016568a9e` | Native test runner (`#[test]` + `--json`) |
-| `flow_debug` | `146,241` | `651fd35c5d4455e439b63ab67f81179a046b517407b3b293010bab81f41e872a` | Bytecode inspector, disassembler, VM, debugger, and symbolication |
+| `flow_debug` | `152,820` | `52be6a182c0a507af1c4ba322e38dc3ad46ac99cf3da4c4e85fd2152f04b6315` | Bytecode inspector, disassembler, VM with `OptionResultCall` and collection callback opcodes, debugger, and symbolication |
 | `flow_lsp` | `60,837` | `0e10ca801f13148055fe570514756a39d65b2b917205b5d0d1465d86190329b0` | JSON-RPC 2.0 LSP server over stdio |
 | `flow_pkg` | `56,753` | `ae9fc66ac8b73a8f834243b7f2a72a689a442326bbeb0cc7902f9872c879b17f` | Deterministic `FLPK` v2 packager |
 | `flow_freestanding` | `81,687` | `45213593eae65d95b4f84ccb8ba4f9725ec35e818b8b2c74046ca22fdcb746dc` | `@no_std` Multiboot2, PVH, UEFI, `--flat`, fixed-address globals, and isolated raw-memory primitives |

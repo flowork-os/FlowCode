@@ -65,7 +65,7 @@ bin/flow_debug                         conservative mark-sweep GC)
 | `compiler_fc/native_x64.flow` | 25,495 | 1,421,031 | Native Linux `x86_64` ELF64 machine-code backend, runtime/GC emitter, optimization passes, execution-budget support, and callback return-type validation. |
 | `compiler_fc/flow_fmt.flow` | 288 | 8,854 | Deterministic 4-space indentation formatter. |
 | `compiler_fc/flow_test.flow` | 267 | 9,840 | Native test runner for `#[test]` and `@test_*` functions. |
-| `compiler_fc/flow_debug.flow` | 3,184 | 232,743 | `.flowc` inspector, disassembler, VM, interactive debugger, and symbolication. |
+| `compiler_fc/flow_debug.flow` | 3,662 | 278,379 | `.flowc` inspector, disassembler, VM, interactive debugger, and symbolication. |
 | `compiler_fc/flow_lsp.flow` | 1,419 | 60,438 | Zero-dependency JSON-RPC 2.0 Language Server over stdio. |
 | `compiler_fc/flow_pkg.flow` | 1,126 | 41,161 | Deterministic `FLPK` v2 packager with SHA-256, crypto-agile signature slot, legacy v1 compatibility, and path guards. |
 | `compiler_fc/flow_freestanding.flow` | 1,696 | 77,555 | Freestanding `@no_std` / `@kernel` compiler for Multiboot2, PVH, UEFI PE32+, raw `--flat`, fixed-address globals, and isolated raw-memory primitives. |
@@ -79,7 +79,7 @@ bin/flow_debug                         conservative mark-sweep GC)
 | `bin/flowc` | 1,429,178 | `9cf3fb2a50d54dc974399779af4b71ca69d5fd3eb4dd13924d0f03a5354bc371` |
 | `bin/flow_fmt` | 17,227 | `9c1a91ff8c708f0356b98e3d61413076552335c79a328933744d8eaae268c405` |
 | `bin/flow_test` | 25,147 | `e6e3926febaacf114d0e71bb4faf0d83918cf5e8ad0e9fe7054acec016568a9e` |
-| `bin/flow_debug` | 146,241 | `651fd35c5d4455e439b63ab67f81179a046b517407b3b293010bab81f41e872a` |
+| `bin/flow_debug` | 152,820 | `52be6a182c0a507af1c4ba322e38dc3ad46ac99cf3da4c4e85fd2152f04b6315` |
 | `bin/flow_lsp` | 60,837 | `0e10ca801f13148055fe570514756a39d65b2b917205b5d0d1465d86190329b0` |
 | `bin/flow_pkg` | 56,753 | `ae9fc66ac8b73a8f834243b7f2a72a689a442326bbeb0cc7902f9872c879b17f` |
 | `bin/flow_freestanding` | 81,687 | `45213593eae65d95b4f84ccb8ba4f9725ec35e818b8b2c74046ca22fdcb746dc` |
@@ -108,7 +108,7 @@ The reusable native host in `examples/phase4/task_counter_host/` uses the Slint 
 ## 3. Compilation Pipeline (Source → Artifact → Native ELF64)
 
 1. **CLI Routing (`bin/flow`):** Parses subcommand, validates argument presence, and invokes the sibling tool inside `bin/`.
-2. **Preprocessing & Module Loading (`flowc`):** Resolves local `.flow` imports relative to the entry project directory, rewrites `use module as alias` references, rejects import cycles and private (`_`-prefixed) member references, and runs the source prepasses. Waves 39–45 lower explicitly typed inline closures and local named reusable callback aliases for `map`, `filter`, `filter_map`, `for_each`, `fold`, `map_err`, and `and_then` to synthetic callback functions. Closure bodies support multi-stage pipeline expressions; typed `move` captures are forwarded as callback arguments, local closure aliases resolve only within their containing function, and later uses of moved capture bindings are rejected. Native `filter_map` and `for_each` code generation validate callback return types (`Option<T>` and `unit`, respectively). This subset does not create runtime function values or escaping closures and does not change the `.flowc` wire format.
+2. **Preprocessing & Module Loading (`flowc`):** Resolves local `.flow` imports relative to the entry project directory, rewrites `use module as alias` references, rejects import cycles and private (`_`-prefixed) member references, and runs the source prepasses. Waves 39–48 lower explicitly typed inline closures and local named reusable callback aliases for `map`, `filter`, `filter_map`, `for_each`, `fold`, `map_err`, and `and_then` to synthetic callback functions. Closure bodies support multi-stage pipeline expressions; typed `move` captures are forwarded as callback arguments, local closure aliases resolve only within their containing function, and later uses of moved capture bindings are rejected. Native `filter_map` and `for_each` code generation validate callback return types (`Option<T>` and `unit`, respectively). This subset does not create runtime function values or escaping closures and does not change the `.flowc` wire format.
 3. **Lexing & Parsing:** Converts UTF-8 source into positioned tokens with significant 4-space indentation blocks (`INDENT`/`DEDENT`), string interpolation segments (`$id`), struct/enum declarations, pipelines (`->`), and `#[test]` attributes.
 4. **Static Checking & Diagnostics:** Validates symbol scopes, immutability, function/stdlib signatures, `#Enum`/`match` exhaustiveness and duplicate-arm absence, and emits non-fatal unused-result warnings (`--no-warnings` suppresses warnings only, never errors).
 5. **Deterministic Bytecode Emission (`FLWC` v1/v2):** Emits `FLWC v1` for enum-free programs and `FLWC v2` (adds `enums` table and opcodes `39..41`) when enums are declared. All counts and tables are ordered deterministically with zero timestamps or host paths.
@@ -129,7 +129,7 @@ All multi-byte integers are **little-endian**. Detailed contract: [doc/RUNTIME_A
   4. `enums` *(v2 only)*: `u32 count`, `(name, variants[(name, field_count)])`.
   5. `functions`: `u32 count`, `(name, param_count, local_count, local_names[], instructions[], spans[])`.
 - **Trailer (8 bytes):** FNV-1a64 checksum (`offset=0xcbf29ce484222325`, `prime=0x0100000001b3`) over bytes `0..end-8` (accidental corruption detection only, not cryptographic authentication).
-- **VM & Debugger Coverage (`bin/flow_debug`):** Executes `FLWC` v1/v2 including arithmetic/control flow, list/struct/enum (`5, 7, 39..41`), `Option`/`Result` (`23..30`), `Propagate` (`31`), `LoopEachInit`/`LoopEachNext` (`20..21`), `text.*`, `math.*`, and `collections.*`, plus interactive `backtrace` and `locals` inspection.
+- **VM & Debugger Coverage (`bin/flow_debug`):** Executes `FLWC` v1/v2 including arithmetic/control flow, list/struct/enum (`5, 7, 39..41`), `Option`/`Result` (`23..30`), `Propagate` (`31`), `LoopEachInit`/`LoopEachNext` (`20..21`), callback opcodes `OptionResultCall`, `FilterCall`, `FilterMapCall`, and `ForEachCall`, `text.*`, `math.*`, and `collections.*`, plus interactive `backtrace` and `locals` inspection.
 
 ---
 

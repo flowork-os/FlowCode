@@ -1433,6 +1433,102 @@ def run_w45_named_closure_checks(td: str):
         )
 
 
+def run_w47_named_closure_wrapper_checks(td: str):
+    example = os.path.join(
+        FLOW_DIR, "examples/phase2/79-wave47-named-closure-option-result.flow"
+    )
+    binary = os.path.join(td, "w47_named_closure_wrapper")
+    build = subprocess.run(
+        [FLOWC, "build", example, "-o", binary, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert build.returncode == 0, (
+        f"w47 named closure wrapper example failed to compile: "
+        f"rc={build.returncode} out={build.stdout!r} err={build.stderr!r}"
+    )
+    run = subprocess.run(
+        [binary], env=ZR_ENV, capture_output=True, text=True, timeout=10
+    )
+    expected = "6\ntrue\ntrue\ntrue\n2\ntrue\n"
+    assert run.returncode == 0 and run.stdout == expected, (
+        f"w47 named closure wrapper output mismatch: "
+        f"rc={run.returncode} out={run.stdout!r} err={run.stderr!r}"
+    )
+    bytecode = os.path.join(td, "w47_named_closure_wrapper.flowc")
+    bytecode_build = subprocess.run(
+        [FLOW, "build", example, "-o", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert bytecode_build.returncode == 0, (
+        f"w47 bytecode build failed: "
+        f"rc={bytecode_build.returncode} out={bytecode_build.stdout!r} "
+        f"err={bytecode_build.stderr!r}"
+    )
+    vm_run = subprocess.run(
+        [FLOW, "debug", "run", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert vm_run.returncode == 0 and vm_run.stdout == expected, (
+        f"w47 VM output mismatch: "
+        f"rc={vm_run.returncode} out={vm_run.stdout!r} err={vm_run.stderr!r}"
+    )
+
+
+def run_w48_named_closure_collection_checks(td: str):
+    example = os.path.join(
+        FLOW_DIR, "examples/phase2/80-wave48-named-closure-collections.flow"
+    )
+    binary = os.path.join(td, "w48_named_closure_collections")
+    build = subprocess.run(
+        [FLOWC, "build", example, "-o", binary, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert build.returncode == 0, (
+        f"w48 named closure collection example failed to compile: "
+        f"rc={build.returncode} out={build.stdout!r} err={build.stderr!r}"
+    )
+    run = subprocess.run(
+        [binary], env=ZR_ENV, capture_output=True, text=True, timeout=10
+    )
+    expected = "[2, 4]\n[2, 4]\n7\n8\n[]\n[]\n"
+    assert run.returncode == 0 and run.stdout == expected, (
+        f"w48 named closure collection output mismatch: "
+        f"rc={run.returncode} out={run.stdout!r} err={run.stderr!r}"
+    )
+    bytecode = os.path.join(td, "w48_named_closure_collections.flowc")
+    bytecode_build = subprocess.run(
+        [FLOW, "build", example, "-o", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert bytecode_build.returncode == 0, (
+        f"w48 bytecode build failed: "
+        f"rc={bytecode_build.returncode} out={bytecode_build.stdout!r} "
+        f"err={bytecode_build.stderr!r}"
+    )
+    vm_run = subprocess.run(
+        [FLOW, "debug", "run", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert vm_run.returncode == 0 and vm_run.stdout == expected, (
+        f"w48 VM output mismatch: "
+        f"rc={vm_run.returncode} out={vm_run.stdout!r} err={vm_run.stderr!r}"
+    )
+
+
 def main():
     use_diff = os.path.isfile(STAGE0) and os.access(STAGE0, os.X_OK)
     with tempfile.TemporaryDirectory(prefix="fc_conf_") as td:
@@ -1464,6 +1560,8 @@ def main():
         run_w43_closure_checks(td)
         run_w44_for_each_unit_checks(td)
         run_w45_named_closure_checks(td)
+        run_w47_named_closure_wrapper_checks(td)
+        run_w48_named_closure_collection_checks(td)
         wh_sz, wc_sz, wh_node = run_wasm_selfhosted_check(td)
         sup_verified = run_supported_138_probes(td)
         m_total, m_sup, m_part, m_def = run_matrix_audit()
@@ -1505,6 +1603,8 @@ def main():
     print("WAVE43_CLOSURES=OK ex77=for_each_side_effect=OK empty=OK neg=1/1 move_capture=OK")
     print("WAVE44_FOR_EACH=OK unit_named=OK neg_named=OK neg_inline=OK")
     print("WAVE45_CLOSURES=OK named_reusable=map_fold neg=3/3 move_capture=OK")
+    print("WAVE47_CLOSURES=OK named_reusable=option_map=result_map_err=and_then")
+    print("WAVE48_CLOSURES=OK named_reusable=filter=filter_map=for_each")
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
     print(f"SUPPORTED_193_CONFORMANCE=OK covered={sup_verified}/193")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")
