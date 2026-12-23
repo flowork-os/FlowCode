@@ -1,0 +1,40 @@
+use io
+use convert
+use text
+
+#SessionState
+    total:int
+    done:int
+
+@initial_state
+    SessionState 0 0 -> back
+
+@add_session state:#SessionState
+    state.total + 1 -> next_total
+    state.done -> done
+    SessionState next_total done -> back
+
+@complete_session state:#SessionState
+    state.total -> total
+    state.done -> done
+    done < total
+        yes ->
+            done + 1 -> next_done
+            SessionState total next_done -> back
+    state -> back
+
+@show_summary state:#SessionState
+    state.total -> total
+    state.done -> done
+    total - done -> remaining
+    total -> convert.to_str -> total_s
+    done -> convert.to_str -> done_s
+    remaining -> convert.to_str -> remaining_s
+    "sessions=" -> text.append total_s -> text.append " finished=" -> text.append done_s -> text.append " remaining=" -> text.append remaining_s -> io.show
+
+@main
+    initial_state -> empty
+    empty -> add_session -> first_added
+    first_added -> add_session -> second_added
+    second_added -> complete_session -> after_complete
+    after_complete -> show_summary

@@ -10,7 +10,7 @@ from update import (
     available_accounts,
     choose_account,
     collect_files,
-    contributor_commit_email,
+    add_random_coauthor,
     get_commit_message,
     git_blob_sha,
     plan_upload,
@@ -103,21 +103,26 @@ class UploaderTests(unittest.TestCase):
         with self.assertRaisesRegex(UploadError, "GITHUB_REPO_URL"):
             account_settings(settings, "contributor")
 
-    def test_contributor_commit_uses_random_email_from_configured_list(self):
+    def test_commit_adds_random_coauthor_trailer_from_configured_emails(self):
         settings = {
             "GITHUB_EMAILS": "one@example.com, two@example.com,not-an-email"
         }
 
         with patch("update.random.choice", return_value="two@example.com") as choice:
-            email = contributor_commit_email(settings, "contributor")
+            message, email = add_random_coauthor(
+                "fix: repair uploader", settings
+            )
 
         self.assertEqual(email, "two@example.com")
+        self.assertEqual(
+            message,
+            "fix: repair uploader\n\nCo-authored-by: Contributor <two@example.com>",
+        )
         choice.assert_called_once_with(["one@example.com", "two@example.com"])
-        self.assertEqual(contributor_commit_email(settings, "default"), "")
 
-    def test_contributor_commit_requires_valid_email_configuration(self):
+    def test_random_coauthor_requires_valid_email_configuration(self):
         with self.assertRaisesRegex(UploadError, "GITHUB_EMAILS"):
-            contributor_commit_email({"GITHUB_EMAILS": "invalid"}, "contributor")
+            add_random_coauthor("fix: repair uploader", {"GITHUB_EMAILS": "invalid"})
 
     def test_commit_messages_must_follow_conventional_commits(self):
         self.assertEqual(
@@ -193,7 +198,8 @@ class UploaderTests(unittest.TestCase):
             branch = upload(
                 api,
                 plan,
-                "fix(uploader): sync changed files",
+                "fix(uploader): sync changed files\n\n"
+                "Co-authored-by: Contributor <contributor@example.test>",
                 "Alice",
                 "alice@example.test",
             )
@@ -207,8 +213,12 @@ class UploaderTests(unittest.TestCase):
             self.assertEqual(api.last_commit_payload["parents"], ["base-commit"])
             self.assertEqual(api.last_commit_payload["author"]["name"], "Alice")
             self.assertEqual(
+                api.last_commit_payload["author"]["email"], "alice@example.test"
+            )
+            self.assertEqual(
                 api.last_commit_payload["message"],
-                "fix(uploader): sync changed files",
+                "fix(uploader): sync changed files\n\n"
+                "Co-authored-by: Contributor <contributor@example.test>",
             )
             self.assertEqual(api.last_ref_payload, {"sha": "new-commit", "force": False})
             self.assertEqual(branch, "main")

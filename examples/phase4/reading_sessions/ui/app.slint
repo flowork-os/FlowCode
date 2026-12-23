@@ -1,0 +1,27 @@
+import { Button } from "std-widgets.slint";
+
+export component ReadingSessionsWindow inherits Window {
+    title: "FlowCode Reading Sessions";
+    in-out property <int> total: 0;
+    in-out property <int> done: 0;
+    in-out property <string> summary: "sessions=0 finished=0 remaining=0";
+    in-out property <string> error: "";
+
+    callback add_task();
+    callback complete_task();
+    callback close_app();
+
+    VerticalLayout {
+        spacing: 8px;
+        padding: 16px;
+        Text { text: "Reading sessions"; font-size: 20px; }
+        Text { text: root.summary; font-size: 16px; }
+        Text { text: root.error; color: #c62828; visible: root.error != ""; }
+        HorizontalLayout {
+            spacing: 8px;
+            Button { text: "Add session"; clicked => { root.add_task(); } }
+            Button { text: "Finish session"; clicked => { root.complete_task(); } }
+            Button { text: "Close"; clicked => { root.close_app(); } }
+        }
+    }
+}
