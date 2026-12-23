@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <fcntl.h>
 #include <sodium.h>
 #ifndef FLOWPKG_NO_OQS
 #include <oqs/oqs.h>
@@ -103,6 +104,27 @@ static int write_file_all(const char *path, const uint8_t *buf, size_t len) {
         return -1;
     }
     return fclose(f) == 0 ? 0 : -1;
+}
+
+static int write_private_file(const char *path, const uint8_t *buf, size_t len) {
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (fd < 0) return -1;
+    FILE *f = fdopen(fd, "wb");
+    if (!f) {
+        close(fd);
+        unlink(path);
+        return -1;
+    }
+    if (len > 0 && fwrite(buf, 1, len, f) != len) {
+        fclose(f);
+        unlink(path);
+        return -1;
+    }
+    if (fclose(f) != 0) {
+        unlink(path);
+        return -1;
+    }
+    return 0;
 }
 
 static int hex_decode(const char *hex, uint8_t *out, size_t out_len) {
@@ -518,6 +540,10 @@ static void key_id_hex(const uint8_t kid[8], char out17[17]) {
  */
 static int cmd_keygen(uint16_t alg_id, const char *priv_path, const char *pub_path) {
     if (sodium_init() < 0) return 1;
+    if (strcmp(priv_path, pub_path) == 0) {
+        fprintf(stderr, "keygen failed: private and public key paths must differ\n");
+        return 1;
+    }
     if (alg_id < 1u || alg_id > 3u) {
         fprintf(stderr, "unsupported sig_alg_id=%u (expected 1, 2, or 3)\n", (unsigned)alg_id);
         return 1;
@@ -577,8 +603,10 @@ static int cmd_keygen(uint16_t alg_id, const char *priv_path, const char *pub_pa
     compute_key_id(ed_pk, pq_pk, pq_pk_len, kid);
     key_id_hex(kid, kid_s);
 
-    int rc = (write_file_all(priv_path, priv, priv_len) == 0 &&
-              write_file_all(pub_path, pub, pub_len) == 0) ? 0 : 1;
+    int private_written = write_private_file(priv_path, priv, priv_len) == 0;
+    int public_written = private_written && write_file_all(pub_path, pub, pub_len) == 0;
+    if (private_written && !public_written) unlink(priv_path);
+    int rc = public_written ? 0 : 1;
     if (rc == 0) printf("KEYGEN_OK alg_id=%u key_id=%s\n", (unsigned)alg_id, kid_s);
 
     sodium_memzero(ed_sk, sizeof(ed_sk));

@@ -4,8 +4,10 @@ set -eu
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/../../.." && pwd)
 flow_bin=${FLOW_BIN:-"$repo_root/bin/flow"}
+package_verifier=${FLOWCODE_PACKAGE_VERIFIER:-"$repo_root/tools/flpk_crypto/flowpkg_ed25519"}
 : "${HOME:?HOME must be set}"
 app_home=${FLOWCODE_APP_HOME:-"$HOME/.local/share/flowcode/apps"}
+trust_db=${FLOWCODE_TRUST_DB:-}
 app_dir=
 stage=
 app_name=
@@ -120,6 +122,15 @@ case "$command" in
   install)
     [ "$#" -eq 1 ] || usage
     [ -x "$flow_bin" ] || fail "FlowCode CLI is not executable: $flow_bin"
+    [ -n "$trust_db" ] || fail "set FLOWCODE_TRUST_DB to a configured package trust database"
+    case "$trust_db" in
+      /*) ;;
+      *) fail "FLOWCODE_TRUST_DB must be an absolute path" ;;
+    esac
+    [ -f "$trust_db" ] && [ -r "$trust_db" ] \
+      || fail "package trust database is missing or unreadable: $trust_db"
+    [ -x "$package_verifier" ] \
+      || fail "FLPK signature verifier is not executable: $package_verifier"
     case "$app_home" in
       /*) ;;
       *) fail "FLOWCODE_APP_HOME must be an absolute path" ;;
@@ -127,8 +138,20 @@ case "$command" in
     [ "$app_home" != "/" ] || fail "refusing to use / as FLOWCODE_APP_HOME"
     mkdir -p "$app_home"
     app_home=$(CDPATH= cd -- "$app_home" && pwd -P)
-    "$flow_bin" pkg verify "$1"
-    package_info=$("$flow_bin" pkg inspect "$1")
+    stage=$(mktemp -d "$app_home/.flowcode-install.XXXXXX")
+    trap cleanup_stage EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    package_copy="$stage/package.flowpkg"
+    unpack_dir="$stage/unpacked"
+    cp -- "$1" "$package_copy" || fail "cannot copy package into private staging area"
+    "$flow_bin" pkg verify "$package_copy" \
+      --trust "$trust_db" --verifier "$package_verifier"
+    package_info=$(
+      "$flow_bin" pkg inspect "$package_copy" \
+        --trust "$trust_db" --verifier "$package_verifier"
+    )
     app_name=$(printf '%s\n' "$package_info" | sed -n 's/^name: //p')
     [ -n "$app_name" ] || fail "package metadata has no app name"
     case "$app_name" in
@@ -143,20 +166,19 @@ case "$command" in
     fi
     printf '%s\n' "$package_info" | grep -Eq '^format: FLPK v[12] .*caps=12\)$' \
       || fail "unsupported_capability:package_caps"
-    stage=$(mktemp -d "$app_home/.$app_name.install.XXXXXX")
-    trap cleanup_stage EXIT
-    trap 'exit 129' HUP
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-    "$flow_bin" pkg unpack "$1" "$stage"
-    app_info=$(validate_app "$stage" "$app_name") \
+    mkdir "$unpack_dir"
+    "$flow_bin" pkg unpack "$package_copy" "$unpack_dir" \
+      --trust "$trust_db" --verifier "$package_verifier"
+    app_info=$(validate_app "$unpack_dir" "$app_name") \
       || fail "package failed manifest or capability validation"
     app_info_ifs=$(printf '\t')
     IFS=$app_info_ifs read -r app_name app_worker app_ui <<EOF
 $app_info
 EOF
-    printf 'flowcode-app-v1\n%s\n' "$app_name" > "$stage/.flowcode-install"
-    mv -- "$stage" "$app_dir"
+    printf 'flowcode-app-v1\n%s\n' "$app_name" > "$unpack_dir/.flowcode-install"
+    mv -- "$unpack_dir" "$app_dir"
+    rm -- "$package_copy"
+    rmdir -- "$stage"
     stage=
     printf 'installed %s -> %s\n' "$app_name" "$app_dir"
     ;;

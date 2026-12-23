@@ -19,15 +19,16 @@ This document lists **only open `[ ]` items**. Completed milestones — includin
 
 ## Application-First Delivery Order
 
-The near-term goal is to let developers create, test, build, and package useful applications with the capabilities FlowCode already supports. The first target is native Linux x86-64. The long-term OS direction is a Linux kernel with FlowCode used for userspace services, system applications, and business logic. Slint is the GUI exception, with C++ limited to its UI host and direct GUI glue; do not introduce Rust. P1 now provides a reusable bridge/controller path demonstrated by two apps, but this is not a general GUI framework.
+The near-term goal is to let developers create, test, build, and package useful applications with the capabilities FlowCode already supports. The first target is native Linux x86-64. The long-term OS direction is a Linux kernel with FlowCode used for userspace services, system applications, and business logic. Slint is the GUI exception, with C++ limited to its UI host and direct GUI glue; do not introduce Rust. P1 provides a reusable bridge/controller path demonstrated by two apps, and P2 requires signed packages from configured trust roots for installation; neither is a general GUI framework or OS sandbox.
 
 **Completed:** P0 — repeatable native CLI workflow, with the FlowCode-only starter and acceptance evidence archived in [DONE.md](./DONE.md) and [TEST_RESULTS.md](./TEST_RESULTS.md).
 
 **Completed:** P1 — the C++20/Slint interpreter host dynamically loads package UIs and runs FlowCode workers through a documented bridge v1; the metadata-driven controller installs, launches, relaunches, and uninstalls both task-counter and reading-sessions apps without Rust. The acceptance result is recorded in [TEST_RESULTS.md](./TEST_RESULTS.md).
 
-1. **P2 — Application distribution readiness:** document the limits of unsigned FLPK packages and capability preflight checks; prioritize a real trust-root-backed package verification and install policy before recommending installation from untrusted publishers. Do not treat the standalone crypto demo harness as shipped package trust.
-2. **P3 — Evidence-driven application gaps:** add language, standard-library, GUI, or platform features only when a concrete starter or sample app demonstrates the missing capability and has positive, negative, and end-to-end acceptance tests. Keep native Linux CLI and the explicitly hosted desktop path as separate targets unless a real shared abstraction is demonstrated.
-3. **After P1–P3:** return to `#025` first among language inventory items, then other deferred batches and remaining security, portability, kernel, and optimization work according to demonstrated application needs and their prerequisites. Do not implement speculative GUI, GPU, distributed, or broad language features solely to reduce the inventory count.
+**Completed:** P2 — the desktop installer now requires an explicit trust database and verifies a private package snapshot before inspection and unpacking; unsigned downgrade, unknown signer, revoked signer, and invalid capability declarations are rejected. The install flow and the limits of publisher authentication/capability preflight are documented. Acceptance evidence is recorded in [TEST_RESULTS.md](./TEST_RESULTS.md).
+
+1. **P3 — Evidence-driven application gaps:** add language, standard-library, GUI, or platform features only when a concrete starter or sample app demonstrates the missing capability and has positive, negative, and end-to-end acceptance tests. Keep native Linux CLI and the explicitly hosted desktop path as separate targets unless a real shared abstraction is demonstrated.
+2. **After P1–P3:** return to `#025` first among language inventory items, then other deferred batches and remaining security, portability, kernel, and optimization work according to demonstrated application needs and their prerequisites. Do not implement speculative GUI, GPU, distributed, or broad language features solely to reduce the inventory count.
 
 ---
 

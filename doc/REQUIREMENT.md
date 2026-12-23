@@ -43,6 +43,7 @@ rustup target list --installed | grep -qx wasm32-unknown-unknown && echo "OK   w
 test -f "$HOME/.local/share/OVMF/OVMF_CODE.fd" && echo "OK   OVMF_CODE.fd         $HOME/.local/share/OVMF/OVMF_CODE.fd" || echo "MISS OVMF_CODE.fd         NOT FOUND"
 test -f "$HOME/.local/share/OVMF/OVMF_VARS.fd" && echo "OK   OVMF_VARS.fd         $HOME/.local/share/OVMF/OVMF_VARS.fd" || echo "MISS OVMF_VARS.fd         NOT FOUND"
 if test -f "$HOME/.local/deps/usr/include/sodium.h"; then echo "OK   libsodium-dev        $HOME/.local/deps/usr/include/sodium.h"; elif test -f /usr/include/sodium.h; then echo "OK   libsodium-dev        /usr/include/sodium.h"; else echo "MISS libsodium-dev        NOT FOUND"; fi
+test -x "tools/flpk_crypto/flowpkg_ed25519" && echo "OK   FLPK Ed25519 verifier" || echo "MISS FLPK Ed25519 verifier (build from tools/flpk_crypto/flowpkg_crypto.c)"
 test -f "$HOME/.local/oqs/lib/liboqs.a" && echo "OK   liboqs 0.17.0        $HOME/.local/oqs/lib/liboqs.a" || echo "MISS liboqs 0.17.0        NOT FOUND"
 if test -f "$HOME/.local/deps/usr/include/openssl/evp.h"; then echo "OK   libssl-dev           $HOME/.local/deps/usr/include/openssl/evp.h"; elif test -f /usr/include/openssl/evp.h; then echo "OK   libssl-dev           /usr/include/openssl/evp.h"; else echo "MISS libssl-dev           NOT FOUND"; fi
 for pkg in libx11-dev libxcursor-dev libxrandr-dev libxi-dev; do
@@ -99,6 +100,7 @@ If any line prints `MISS`, install the missing dependency using Section 3 before
 | Library / Tool | Verified Baseline | Location / Target | Purpose |
 |---|---|---|---|
 | **`libsodium23` + `libsodium-dev`** | `1.0.18-1+deb12u1` | `$HOME/.local/deps/usr/` (`libsodium.so`, `sodium.h`) | Audited **Ed25519**, **X25519**, **ChaCha20-Poly1305**, **Argon2id**, `sodium_memzero`, `sodium_memcmp` (Phase 5 Steps 5.4, 5.6, 5.7) |
+| **FLPK Ed25519 verifier helper** | Built from `tools/flpk_crypto/flowpkg_crypto.c` with `FLOWPKG_NO_OQS` | `tools/flpk_crypto/flowpkg_ed25519` | Audited Ed25519 package signatures and trust-db verification required by the desktop app installer; hybrid PQC modes are not exposed by this package helper |
 | **`liboqs` (Open Quantum Safe)** | `0.17.0` (minimal static build) | `$HOME/.local/oqs/` (`lib/liboqs.a`, `include/oqs/oqs.h`) | Audited NIST **FIPS 203 `ML-KEM-768`**, **FIPS 204 `ML-DSA-65`**, **FIPS 205 `SLH-DSA-pure-SHA2-128s`** (Phase 5 Steps 5.4, 5.6, 5.7) |
 | **`libssl-dev` (OpenSSL headers)** | `3.0.20-1~deb12u2` | `$HOME/.local/deps/usr/include/openssl/` | OpenSSL 3.0 development headers for optional crypto integration |
 | **`cmake`** | `3.31.6` | `$HOME/.local/bin/cmake` (`$HOME/.local/cmake/`) | Builds `liboqs` and C/C++ crypto/PQC dependencies |
@@ -188,6 +190,21 @@ tar -xzf /tmp/dl_deps/liboqs.tar.gz -C /tmp/dl_deps
 "$HOME/.local/bin/cmake" --install /tmp/dl_deps/oqs_build
 rm -rf /tmp/dl_deps
 ```
+
+#### FLPK Ed25519 verifier helper
+
+The desktop app installer uses the repository-local Ed25519 helper. Build it from source after the `libsodium-dev` setup above; `FLOWPKG_NO_OQS` limits this install path to the audited Ed25519 package signatures:
+
+```sh
+gcc -std=c11 -O2 -Wall -Wextra -Wpedantic -DFLOWPKG_NO_OQS \
+  -I"$HOME/.local/deps/usr/include" tools/flpk_crypto/flowpkg_crypto.c \
+  -L"$HOME/.local/deps/usr/lib/x86_64-linux-gnu" \
+  -Wl,-rpath,"$HOME/.local/deps/usr/lib/x86_64-linux-gnu" \
+  -lsodium -o tools/flpk_crypto/flowpkg_ed25519
+tools/flpk_crypto/flowpkg_ed25519 self-test
+```
+
+With system-installed libsodium, the include and library search options are harmless if the user-local paths do not exist; GCC also searches system include/library paths. The package installer requires this executable and an operator-provisioned trust database.
 
 #### `slint-viewer 1.19.1` + bookworm runtime libraries (non-root)
 
@@ -305,7 +322,7 @@ Expected results:
 - QEMU + OVMF UEFI → `FloworkOS` printed on `COM1` followed by clean `EFI_SUCCESS` return to BDS
 - `flpk_crypto/build_and_test.sh` → **`FLPK_CRYPTO_PQC=PASS`** (RFC 8032 Ed25519 KATs, Hybrid Ed25519+ML-DSA-65, Hybrid Ed25519+SLH-DSA, Hybrid X25519+ML-KEM-768, ChaCha20-Poly1305, Argon2id, signed `task_counter.flowpkg` verify & tamper rejection)
 - `slint-viewer --edition 1.19 --check` → exit `0` (zero errors/warnings); `--screenshot` writes a `360x140` RGBA PNG rendering `total=2 done=1 remaining=1` with `Add Task` and `Complete Task` buttons
-- `scripts/check_slint_apps.sh` → builds the C++20 Slint host and verifies two independent app packages, UI callback/worker shutdown, metadata-driven launch/relaunch, and uninstall without Rust
+- `scripts/check_slint_apps.sh` → builds the C++20 Slint host; verifies both apps with a trust-root-backed Ed25519 install policy; rejects unsigned, untrusted, revoked, and invalid-capability packages; and checks UI callback/worker shutdown, metadata-driven launch/relaunch, and uninstall without Rust
 
 ---
 
