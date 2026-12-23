@@ -4133,6 +4133,267 @@ use result
     result -> back
 
 
+@b4c_is_callback_alias line:string alias:string
+    line -> split_outside_quotes " -> " -> arrow_parts
+    arrow_parts -> collections.at 0 | "" -> expression
+    expression -> split_outside_quotes " | " -> pipe_parts
+    pipe_parts -> collections.count -> pipe_count
+    false -> set found
+    0 -> set pipe_idx
+    loop pipe_count
+        pipe_parts -> collections.at pipe_idx | "" -> pipe_part
+        pipe_part -> split_args -> pipe_tokens
+        pipe_tokens -> collections.at 1 | "" -> call_word
+        pipe_tokens -> collections.at 2 | "" -> callback_name
+        call_word == "call"
+            yes ->
+                callback_name == alias
+                    yes ->
+                        true -> found
+        pipe_idx + 1 -> pipe_idx
+    found -> back
+
+
+@b4c_preprocess_named_closures source:string
+    source -> text.split "\n" -> src_lines
+    empty_strs -> set out_lines
+    empty_strs -> set generated_lines
+    empty_strs -> set generated_names
+    empty_str_map -> set closure_aliases
+    empty_strs -> set closure_alias_names
+    empty_strs -> set moved_captures
+    0 -> set closure_seq
+    0 -> set src_line
+    src_lines -> loop raw_line
+        src_line + 1 -> src_line
+        raw_line -> text.trim -> trimmed_line
+        trimmed_line -> text.starts_with "@" -> is_function_header
+        is_function_header
+            yes ->
+                empty_str_map -> set closure_aliases
+                empty_strs -> set closure_alias_names
+                empty_strs -> set moved_captures
+        moved_captures -> loop moved_name
+            raw_line -> b4c_has_ident moved_name -> moved_use
+            moved_use
+                yes ->
+                    src_line -> line_err2 "use of moved closure capture: " moved_name
+        trimmed_line -> text.starts_with "closure " -> is_closure_decl
+        is_closure_decl
+            yes ->
+                raw_line -> split_outside_quotes " -> " -> arrow_parts
+                arrow_parts -> collections.count -> arrow_count
+                arrow_count < 2
+                    yes ->
+                        src_line -> line_err "named closure must bind its name with '-> name'"
+                arrow_count - 1 -> expression_part_count
+                arrow_parts -> b4c_join_arrow_parts expression_part_count -> expression
+                arrow_parts -> collections.last | "" -> closure_name
+                closure_name -> text.trim -> closure_name
+                closure_name -> is_ident -> closure_name_ok
+                closure_name_ok == false
+                    yes ->
+                        src_line -> line_err2 "invalid named closure name: " closure_name
+                closure_aliases -> collections.contains_key closure_name -> closure_alias_exists
+                closure_alias_exists
+                    yes ->
+                        src_line -> line_err2 "duplicate named closure: " closure_name
+                expression -> split_outside_quotes " => " -> lambda_parts
+                lambda_parts -> collections.count -> lambda_count
+                lambda_count != 2
+                    yes ->
+                        src_line -> line_err "named closure requires '=> expression'"
+                lambda_parts -> collections.at 0 | "" -> lambda_header
+                lambda_parts -> collections.at 1 | "" -> closure_body
+                closure_body -> text.trim -> closure_body
+                closure_body -> text.is_empty -> body_empty
+                body_empty
+                    yes ->
+                        src_line -> line_err "named closure body cannot be empty"
+                lambda_header -> split_args -> lambda_tokens
+                lambda_tokens -> collections.count -> lambda_token_count
+                lambda_tokens -> collections.at 0 | "" -> closure_word
+                closure_word != "closure"
+                    yes ->
+                        src_line -> line_err "invalid named closure declaration"
+                empty_strs -> set closure_params
+                empty_strs -> set closure_captures
+                empty_int_map -> set closure_names
+                false -> set saw_move
+                1 -> set tok_idx
+                loop lambda_token_count
+                    tok_idx >= lambda_token_count
+                        yes ->
+                            stop
+                    lambda_tokens -> collections.at tok_idx | "" -> decl
+                    decl == "move"
+                        yes ->
+                            saw_move
+                                yes ->
+                                    src_line -> line_err "duplicate move clause in named closure"
+                            true -> saw_move
+                            tok_idx + 1 -> tok_idx
+                            next
+                    decl -> text.contains ":" -> has_colon
+                    has_colon == false
+                        yes ->
+                            src_line -> line_err2 "closure parameter requires name:type: " decl
+                    decl -> text.split ":" -> decl_parts
+                    decl_parts -> collections.count -> decl_part_count
+                    decl_part_count != 2
+                        yes ->
+                            src_line -> line_err2 "invalid closure parameter: " decl
+                    decl_parts -> collections.at 0 | "" -> text.trim -> decl_name
+                    decl_parts -> collections.at 1 | "" -> text.trim -> decl_type
+                    decl_name -> is_ident -> name_ok
+                    name_ok == false
+                        yes ->
+                            src_line -> line_err2 "invalid closure parameter name: " decl_name
+                    decl_type -> text.is_empty -> type_empty
+                    type_empty
+                        yes ->
+                            src_line -> line_err2 "empty closure parameter type: " decl_name
+                    closure_names -> collections.contains_key decl_name -> name_dup
+                    name_dup
+                        yes ->
+                            src_line -> line_err2 "duplicate closure parameter: " decl_name
+                    closure_names -> collections.put decl_name 1 -> closure_names
+                    saw_move
+                        yes ->
+                            closure_captures -> collections.add decl -> closure_captures
+                        no ->
+                            closure_params -> collections.add decl -> closure_params
+                    tok_idx + 1 -> tok_idx
+                saw_move == false
+                    yes ->
+                        src_line -> line_err "named closure requires an explicit move clause"
+                closure_seq + 1 -> closure_seq
+                closure_seq -> convert.to_str -> closure_seq_text
+                "__flow_closure_" -> text.append closure_seq_text -> closure_fn
+                "@" -> text.append closure_fn -> collision_marker
+                source -> text.contains collision_marker -> name_collision
+                generated_names -> collections.contains closure_fn -> generated_collision
+                name_collision or generated_collision -> has_collision
+                has_collision
+                    yes ->
+                        src_line -> line_err2 "reserved generated closure name: " closure_fn
+                generated_names -> collections.add closure_fn -> generated_names
+                "@" -> text.append closure_fn -> function_header
+                closure_params -> loop param_decl
+                    function_header -> text.append " " -> text.append param_decl -> function_header
+                closure_captures -> loop capture_decl
+                    function_header -> text.append " " -> text.append capture_decl -> function_header
+                generated_lines -> collections.count -> generated_count
+                generated_count == 0
+                    yes ->
+                        generated_lines -> collections.add "" -> generated_lines
+                generated_lines -> collections.add function_header -> generated_lines
+                "    " -> text.append closure_body -> text.append " -> back" -> generated_body
+                generated_lines -> collections.add generated_body -> generated_lines
+                generated_lines -> collections.add "" -> generated_lines
+                closure_fn -> set closure_info
+                closure_captures -> loop capture_decl
+                    capture_decl -> text.split ":" -> capture_parts
+                    capture_parts -> collections.at 0 | "" -> text.trim -> capture_name
+                    closure_info -> text.append "|" -> text.append capture_name -> closure_info
+                    moved_captures -> collections.add capture_name -> moved_captures
+                closure_aliases -> collections.put closure_name closure_info -> closure_aliases
+                closure_alias_names -> collections.add closure_name -> closure_alias_names
+                out_lines -> collections.add "" -> out_lines
+                next
+        closure_alias_names -> loop closure_alias
+            raw_line -> b4c_has_ident closure_alias -> alias_mentioned
+            alias_mentioned
+                yes ->
+                    raw_line -> b4c_is_callback_alias closure_alias -> callback_use
+                    callback_use == false
+                        yes ->
+                            src_line -> line_err2 "named closure alias is only valid as a callback: " closure_alias
+        raw_line -> split_outside_quotes " -> " -> arrow_parts
+        arrow_parts -> collections.count -> arrow_count
+        arrow_count > 1
+            yes ->
+                arrow_count - 1 -> expression_part_count
+                arrow_parts -> b4c_join_arrow_parts expression_part_count -> expression
+                expression -> split_outside_quotes " | " -> pipe_parts
+                pipe_parts -> collections.count -> pipe_count
+                false -> set rewrote_callback
+                "" -> set rebuilt_expression
+                0 -> set pipe_idx
+                loop pipe_count
+                    pipe_parts -> collections.at pipe_idx | "" -> pipe_part
+                    pipe_part -> split_args -> pipe_tokens
+                    pipe_tokens -> collections.count -> pipe_token_count
+                    pipe_tokens -> collections.at 1 | "" -> call_word
+                    pipe_tokens -> collections.at 2 | "" -> callback_name
+                    call_word == "call"
+                        yes ->
+                            closure_aliases -> collections.contains_key callback_name -> is_named_closure
+                            is_named_closure
+                                yes ->
+                                    pipe_tokens -> collections.at 0 | "" -> callback_op
+                                    closure_aliases -> collections.get_or callback_name "" -> closure_info
+                                    closure_info -> text.split "|" -> closure_parts
+                                    closure_parts -> collections.at 0 | "" -> closure_fn
+                                    "call " -> text.append closure_fn -> callback_stage
+                                    pipe_token_count > 3
+                                        yes ->
+                                            callback_op == "fold"
+                                                yes ->
+                                                    pipe_token_count > 4
+                                                        yes ->
+                                                            src_line -> line_err "named fold closure does not accept extra callback arguments"
+                                                    pipe_tokens -> collections.at 3 | "" -> fold_init
+                                                    callback_stage -> text.append " " -> text.append fold_init -> callback_stage
+                                                no ->
+                                                    src_line -> line_err "named closure callback does not accept extra callback arguments"
+                                    1 -> capture_idx
+                                    closure_parts -> collections.count -> closure_part_count
+                                    loop closure_part_count
+                                        capture_idx >= closure_part_count
+                                            yes ->
+                                                stop
+                                        closure_parts -> collections.at capture_idx | "" -> capture_name
+                                        callback_stage -> text.append " " -> text.append capture_name -> callback_stage
+                                        capture_idx + 1 -> capture_idx
+                                    callback_op -> text.append " " -> text.append callback_stage -> rebuilt_part
+                                    true -> rewrote_callback
+                                    rebuilt_expression -> collections.add rebuilt_part -> rebuilt_expression
+                                no ->
+                                    rebuilt_expression -> collections.add pipe_part -> rebuilt_expression
+                        no ->
+                            rebuilt_expression -> collections.add pipe_part -> rebuilt_expression
+                    pipe_idx + 1 -> pipe_idx
+                rewrote_callback
+                    yes ->
+                        "" -> set rewritten_expression
+                        0 -> set rebuilt_idx
+                        loop pipe_count
+                            rebuilt_idx > 0
+                                yes ->
+                                    rewritten_expression -> text.append " | " -> rewritten_expression
+                            rebuilt_expression -> collections.at rebuilt_idx | "" -> rebuilt_part
+                            rewritten_expression -> text.append rebuilt_part -> rewritten_expression
+                            rebuilt_idx + 1 -> rebuilt_idx
+                        arrow_parts -> collections.last | "" -> output_target
+                        rewritten_expression -> text.append " -> " -> text.append output_target -> rewritten_line
+                        out_lines -> collections.add rewritten_line -> out_lines
+                        next
+        out_lines -> collections.add raw_line -> out_lines
+    out_lines -> collections.extend generated_lines -> all_lines
+    "" -> set result
+    0 -> set result_idx
+    all_lines -> collections.count -> result_count
+    loop result_count
+        result_idx > 0
+            yes ->
+                result -> text.append "\n" -> result
+        all_lines -> collections.at result_idx | "" -> result_line
+        result -> text.append result_line -> result
+        result_idx + 1 -> result_idx
+    result -> back
+
+
 @b4c_preprocess_closures source:string
     source -> text.split "\n" -> src_lines
     empty_strs -> set out_lines
@@ -4361,7 +4622,7 @@ use result
 
 
 @compile_source_with_dir raw_source:string base_dir:string
-    raw_source -> b4b_preprocess -> b4c_preprocess_closures -> source
+    raw_source -> b4b_preprocess -> b4c_preprocess_named_closures -> b4c_preprocess_closures -> source
     // Fast path: skip Batch B4a preprocessor when no B4a syntax appears
     source -> text.contains "const " -> has_b4_const
     source -> text.contains "alias " -> has_b4_alias

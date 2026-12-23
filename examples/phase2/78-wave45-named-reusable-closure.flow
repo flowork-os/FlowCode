@@ -1,0 +1,13 @@
+use io
+
+@main
+    3 -> factor
+    closure value:int move factor:int => value * factor -> scale
+    [1, 2] | map call scale -> first
+    [3, 4] | map call scale -> second
+    first -> io.show
+    second -> io.show
+    1 -> offset
+    closure total:int value:int move offset:int => total + value + offset -> accumulate
+    [1, 2, 3] | fold call accumulate 0 -> total
+    total -> io.show

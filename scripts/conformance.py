@@ -1329,6 +1329,78 @@ def run_w44_for_each_unit_checks(td: str):
         )
 
 
+def run_w45_named_closure_checks(td: str):
+    example = os.path.join(
+        FLOW_DIR, "examples/phase2/78-wave45-named-reusable-closure.flow"
+    )
+    binary = os.path.join(td, "w45_named_closure")
+    build = subprocess.run(
+        [FLOWC, "build", example, "-o", binary, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert build.returncode == 0, (
+        f"w45 named closure example failed to compile: "
+        f"rc={build.returncode} out={build.stdout!r} err={build.stderr!r}"
+    )
+    run = subprocess.run(
+        [binary], env=ZR_ENV, capture_output=True, text=True, timeout=10
+    )
+    expected = "[3, 6]\n[9, 12]\n9\n"
+    assert run.returncode == 0 and run.stdout == expected, (
+        f"w45 named closure output mismatch: "
+        f"rc={run.returncode} out={run.stdout!r} err={run.stderr!r}"
+    )
+
+    negative_cases = {
+        "use_after_move": (
+            "use io\n"
+            "@main\n"
+            "    2 -> factor\n"
+            "    closure value:int move factor:int => value + factor -> add_factor\n"
+            "    factor -> io.show\n",
+            "use of moved closure capture: factor",
+        ),
+        "missing_move": (
+            "use io\n"
+            "@main\n"
+            "    closure value:int => value -> identity\n",
+            "named closure requires an explicit move clause",
+        ),
+        "extra_callback_arg": (
+            "use io\n"
+            "@main\n"
+            "    2 -> factor\n"
+            "    closure value:int move factor:int => value + factor -> add_factor\n"
+            "    [1] | map call add_factor 3 -> mapped\n",
+            "named closure callback does not accept extra callback arguments",
+        ),
+        "alias_as_value": (
+            "use io\n"
+            "@main\n"
+            "    closure value:int move => value -> identity\n"
+            "    identity -> io.show\n",
+            "named closure alias is only valid as a callback: identity",
+        ),
+    }
+    for name, (source, expected_error) in negative_cases.items():
+        path = os.path.join(td, f"w45_named_closure_{name}.flow")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(source)
+        check = subprocess.run(
+            [FLOWC, "check", path],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        diagnostic = check.stderr + check.stdout
+        assert check.returncode != 0 and expected_error in diagnostic, (
+            f"w45 named closure accepted {name} or emitted the wrong diagnostic: "
+            f"rc={check.returncode} out={check.stdout!r} err={check.stderr!r}"
+        )
+
+
 def main():
     use_diff = os.path.isfile(STAGE0) and os.access(STAGE0, os.X_OK)
     with tempfile.TemporaryDirectory(prefix="fc_conf_") as td:
@@ -1359,6 +1431,7 @@ def main():
         run_w42_closure_checks(td)
         run_w43_closure_checks(td)
         run_w44_for_each_unit_checks(td)
+        run_w45_named_closure_checks(td)
         wh_sz, wc_sz, wh_node = run_wasm_selfhosted_check(td)
         sup_verified = run_supported_138_probes(td)
         m_total, m_sup, m_part, m_def = run_matrix_audit()
@@ -1398,6 +1471,7 @@ def main():
     print("WAVE42_CLOSURES=OK ex76=filter_map_option_return=OK neg=1/1 move_capture=OK")
     print("WAVE43_CLOSURES=OK ex77=for_each_side_effect=OK empty=OK neg=1/1 move_capture=OK")
     print("WAVE44_FOR_EACH=OK unit_named=OK neg_named=OK neg_inline=OK")
+    print("WAVE45_CLOSURES=OK named_reusable=map_fold neg=3/3 move_capture=OK")
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
     print(f"SUPPORTED_190_CONFORMANCE=OK covered={sup_verified}/190")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")
