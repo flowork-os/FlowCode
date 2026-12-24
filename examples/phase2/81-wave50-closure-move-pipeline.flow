@@ -1,0 +1,9 @@
+use io
+
+@is_gt_three value:int
+    value > 3 -> back
+
+@main
+    3 -> offset
+    [1, 2, 3] | map call closure value:int move offset:int => value + offset | filter call is_gt_three -> values
+    values -> io.show

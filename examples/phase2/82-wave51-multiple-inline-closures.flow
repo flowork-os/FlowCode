@@ -1,0 +1,7 @@
+use io
+
+@main
+    2 -> offset
+    3 -> minimum
+    [1, 2, 3] | map call closure value:int move offset:int => value + offset | filter call closure value:int move minimum:int => value > minimum -> values
+    values -> io.show

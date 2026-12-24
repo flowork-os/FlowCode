@@ -4394,13 +4394,14 @@ use result
     result -> back
 
 
-@b4c_preprocess_closures source:string
+@b4c_preprocess_closures_once source:string
     source -> text.split "\n" -> src_lines
     empty_strs -> set out_lines
     empty_strs -> set generated_lines
     empty_strs -> set generated_names
     empty_strs -> set moved_captures
-    0 -> set closure_seq
+    source -> text.split "__flow_closure_" -> closure_name_parts
+    closure_name_parts -> collections.count -> closure_seq
     0 -> set src_line
     src_lines -> loop raw_line
         src_line + 1 -> src_line
@@ -4428,9 +4429,6 @@ use result
             pipe_tokens -> collections.at 2 | "" -> callback_kind
             callback_kind == "closure"
                 yes ->
-                    closure_found
-                        yes ->
-                            src_line -> line_err "only one inline closure is allowed per statement"
                     true -> closure_found
                     pipe_idx -> closure_pipe_idx
             pipe_idx + 1 -> pipe_idx
@@ -4582,6 +4580,17 @@ use result
                     capture_parts -> collections.at 0 | "" -> text.trim -> capture_name
                     callback_call -> text.append " " -> text.append capture_name -> callback_call
                     moved_captures -> collections.add capture_name -> set moved_captures
+                    closure_pipe_idx + 1 -> set post_move_pipe_idx
+                    loop true
+                        post_move_pipe_idx >= pipe_count
+                            yes ->
+                                stop
+                        pipe_parts -> collections.at post_move_pipe_idx | "" -> post_move_pipe
+                        post_move_pipe -> b4c_has_ident capture_name -> capture_used_after_move
+                        capture_used_after_move
+                            yes ->
+                                src_line -> line_err2 "use of moved closure capture: " capture_name
+                        post_move_pipe_idx + 1 -> post_move_pipe_idx
                 closure_pipe_idx + 1 -> set rebuild_idx
                 "" -> set rebuilt_expression
                 0 -> set rebuild_idx
@@ -4615,6 +4624,57 @@ use result
         result -> text.append result_line -> result
         result_idx + 1 -> result_idx
     result -> back
+
+
+@b4c_inline_closure_passes source:string
+    source -> text.split "\n" -> src_lines
+    0 -> set max_closure_count
+    src_lines -> loop raw_line
+        raw_line -> split_outside_quotes " -> " -> arrow_parts
+        arrow_parts -> collections.count -> arrow_count
+        arrow_count - 1 -> expression_part_count
+        expression_part_count > 0
+            yes ->
+                arrow_parts -> b4c_join_arrow_parts expression_part_count -> expression
+            no ->
+                arrow_parts -> collections.at 0 | "" -> expression
+        expression -> split_outside_quotes " | " -> pipe_parts
+        pipe_parts -> collections.count -> pipe_count
+        0 -> set closure_count
+        0 -> set pipe_idx
+        loop pipe_count
+            pipe_parts -> collections.at pipe_idx | "" -> pipe_part
+            pipe_part -> split_args -> pipe_tokens
+            pipe_tokens -> collections.at 2 | "" -> callback_kind
+            callback_kind == "closure"
+                yes ->
+                    closure_count + 1 -> closure_count
+            pipe_idx + 1 -> pipe_idx
+        closure_count > max_closure_count
+            yes ->
+                closure_count -> set max_closure_count
+    max_closure_count -> back
+
+
+@b4c_preprocess_closures source:string
+    source -> b4c_inline_closure_passes -> pass_count
+    source -> set current_source
+    0 -> set pass_idx
+    loop true
+        pass_idx >= pass_count
+            yes ->
+                current_source -> back
+        current_source -> b4c_preprocess_closures_once -> next_source
+        next_source -> set current_source
+        pass_idx + 1 -> pass_idx
+    current_source -> back
+    source -> set current_source
+    loop true
+        current_source -> b4c_preprocess_closures_once -> next_source
+        next_source == current_source
+            yes ->
+                next_source -> back
+        next_source -> set current_source
 
 
 @compile_source source:string

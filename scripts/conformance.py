@@ -1117,6 +1117,28 @@ def run_w39_closure_checks(td: str):
         f"ex73 failed: rc={run.returncode} out={run.stdout!r} err={run.stderr!r}"
     )
 
+    ex81 = os.path.join(
+        FLOW_DIR, "examples/phase2/81-wave50-closure-move-pipeline.flow"
+    )
+    bin81 = os.path.join(td, "w50_closure_move_pipeline")
+    build81 = subprocess.run(
+        [FLOWC, "build", ex81, "-o", bin81, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert build81.returncode == 0, (
+        f"w50 closure pipeline example failed to compile: "
+        f"rc={build81.returncode} out={build81.stdout!r} err={build81.stderr!r}"
+    )
+    run81 = subprocess.run(
+        [bin81], env=ZR_ENV, capture_output=True, text=True, timeout=10
+    )
+    assert run81.returncode == 0 and run81.stdout == "[4, 5, 6]\n", (
+        f"w50 closure pipeline output mismatch: "
+        f"rc={run81.returncode} out={run81.stdout!r} err={run81.stderr!r}"
+    )
+
     negative_cases = [
         (
             "use_after_move",
@@ -1138,6 +1160,18 @@ def run_w39_closure_checks(td: str):
             "    [1] | map call closure value:int => value -> mapped\n"
             "    mapped -> io.show\n",
             "inline closure requires an explicit move clause",
+        ),
+        (
+            "same_statement_use_after_move",
+            "use io\n"
+            "@add value:int amount:int\n"
+            "    value + amount -> back\n"
+            "@main\n"
+            "    2 -> factor\n"
+            "    [1] | map call closure value:int move factor:int => "
+            "value + factor | map call add factor -> mapped\n"
+            "    mapped -> io.show\n",
+            "use of moved closure capture: factor",
         ),
     ]
     for name, source, expected_error in negative_cases:
@@ -1608,6 +1642,79 @@ def run_w48_named_closure_collection_checks(td: str):
     )
 
 
+def run_w51_multiple_inline_closure_checks(td: str):
+    example = os.path.join(
+        FLOW_DIR, "examples/phase2/82-wave51-multiple-inline-closures.flow"
+    )
+    binary = os.path.join(td, "w51_multiple_inline_closures")
+    build = subprocess.run(
+        [FLOWC, "build", example, "-o", binary, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert build.returncode == 0, (
+        f"w51 multiple inline closure build failed: "
+        f"rc={build.returncode} out={build.stdout!r} err={build.stderr!r}"
+    )
+    native_run = subprocess.run(
+        [binary], env=ZR_ENV, capture_output=True, text=True, timeout=10
+    )
+    assert native_run.returncode == 0 and native_run.stdout == "[4, 5]\n", (
+        f"w51 native output mismatch: "
+        f"rc={native_run.returncode} out={native_run.stdout!r} err={native_run.stderr!r}"
+    )
+
+    bytecode = os.path.join(td, "w51_multiple_inline_closures.flowc")
+    bytecode_build = subprocess.run(
+        [FLOW, "build", example, "-o", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert bytecode_build.returncode == 0, (
+        f"w51 bytecode build failed: "
+        f"rc={bytecode_build.returncode} out={bytecode_build.stdout!r} "
+        f"err={bytecode_build.stderr!r}"
+    )
+    vm_run = subprocess.run(
+        [FLOW, "debug", "run", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert vm_run.returncode == 0 and vm_run.stdout == native_run.stdout, (
+        f"w51 VM output mismatch: "
+        f"rc={vm_run.returncode} native={native_run.stdout!r} "
+        f"vm={vm_run.stdout!r} err={vm_run.stderr!r}"
+    )
+
+    invalid_source = os.path.join(td, "w51_multiple_closure_use_after_move.flow")
+    with open(invalid_source, "w", encoding="utf-8") as fh:
+        fh.write(
+            "use io\n"
+            "@main\n"
+            "    2 -> factor\n"
+            "    [1] | map call closure value:int move factor:int => "
+            "value + factor | filter call closure value:int move factor:int => "
+            "value > factor -> values\n"
+            "    values -> io.show\n"
+        )
+    invalid = subprocess.run(
+        [FLOWC, "check", invalid_source],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert invalid.returncode != 0 and "use of moved closure capture: factor" in (
+        invalid.stderr + invalid.stdout
+    ), (
+        f"w51 allowed a later inline closure to use a previously moved capture: "
+        f"rc={invalid.returncode} out={invalid.stdout!r} err={invalid.stderr!r}"
+    )
+
+
 def main():
     use_diff = os.path.isfile(STAGE0) and os.access(STAGE0, os.X_OK)
     with tempfile.TemporaryDirectory(prefix="fc_conf_") as td:
@@ -1641,6 +1748,7 @@ def main():
         run_w45_named_closure_checks(td)
         run_w47_named_closure_wrapper_checks(td)
         run_w48_named_closure_collection_checks(td)
+        run_w51_multiple_inline_closure_checks(td)
         wh_sz, wc_sz, wh_node = run_wasm_selfhosted_check(td)
         sup_verified = run_supported_138_probes(td)
         m_total, m_sup, m_part, m_def = run_matrix_audit()
@@ -1684,6 +1792,7 @@ def main():
     print("WAVE45_CLOSURES=OK named_reusable=map_fold neg=3/3 move_capture=OK")
     print("WAVE47_CLOSURES=OK named_reusable=option_map=result_map_err=and_then")
     print("WAVE48_CLOSURES=OK named_reusable=filter=filter_map=for_each")
+    print("WAVE51_CLOSURES=OK multiple_inline_pipeline=map=filter native_vm=OK moved_capture_neg=1/1")
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
     print(f"SUPPORTED_193_CONFORMANCE=OK covered={sup_verified}/193")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")
