@@ -29,20 +29,8 @@ These are standing policies rather than backlog tasks:
 
 **Locked v1 defaults:** Linux `x86_64` initial distribution target · strict **default-deny** capability mask (`caps = 0` grants no fs/proc/env/net/ui privileges) · **crypto-agile `FLPK` signature block** (`alg_id` + `version` + variable `sig_len` trailing block, keeping unsigned v1 archives backward-compatible) · security digests = **256-bit cryptographic hash** (`SHA-256` or `BLAKE3`; `FNV-1a64` stays non-security corruption check only) · symmetric data encryption = **256-bit** (`ChaCha20-Poly1305` / `AES-256-GCM`) · **never** hand-roll unverified PQC math in `compiler_fc`.
 
-- [ ] **Step 5.3 — Continuous coverage-guided fuzzing:** `.github/workflows/fuzz.yml` and the four bounded AFL++ QEMU-mode campaigns are implemented and locally verified. Fixed AFL++'s abort on hosted runners with piped `core_pattern`; keep this item open until that fix is published, a hosted run succeeds, and any saved crash or hang is investigated.
+- [ ] **Step 5.3 — Hosted CI coverage-guided fuzzing:** local AFL++ QEMU-mode verification (`4,189` execs, `0` crashes, `0` hangs) is complete and recorded in [DONE.md](./DONE.md). Publish the piped `core_pattern` fix, confirm a hosted `.github/workflows/fuzz.yml` run succeeds, and investigate any saved crash or hang.
 - [ ] **Step 5.2 — Aggregate multi-task memory limits:** add aggregate cross-task memory limits after multi-task concurrency (Batch B7) lands. Keep per-task quotas opt-in until measured self-hosting memory requirements are covered.
-
-## Phase 6 — WebAssembly, C FFI & Portability (Execution Blueprint)
-
-**Locked v1 defaults:** Primary web target = **browser WebAssembly** first (server backend remains native Linux `x86_64`) · unavailable OS/host APIs return structured error code `ERR_UNSUPPORTED_CAP` (`-101`).
-
-GPU/distributed backends remain out of scope until a concrete device target and measurable benchmark fixture are committed; the conditional evaluation was recorded in [DONE.md](./DONE.md).
-
-## Phase 7D — Flowork OS Bare-Metal Kernel Foundation (Execution Blueprint)
-
-**Locked v1 defaults:** Multiboot2 ELF64 at `0x100000` · UEFI PE32+ as Step 7D.3 · zero Linux syscalls (`0x0F 0x05` forbidden) · first boot asserts exact ASCII `"FloworkOS"` on `COM1 (0x3F8)` and VGA (`0xB8000`).
-
-- [ ] **Step 7D.2 — Kernel hardware support:** implement ring-3 preemption and the hardware drivers required by a concrete Flowork OS milestone.
 
 ## Phase 8 — Native Backend Optimization & Performance Parity (Execution Blueprint)
 
@@ -98,7 +86,7 @@ Do **not** implement entries out of dependency order. Always follow these 4 rema
 | **B7 — Concurrency & Networking** | `162–163`, `166–168`, `170–173` | OS threads, channels, and synchronization | Align scheduler & cancellation with **Phase 9** worker lanes and thread-safe GC |
 | **B8 — FFI, Raw & Fatal Recovery** | `026–030`, `217–219` | `async`, FFI syntax, raw bit reinterpretation, `catch_fatal` | Keep raw memory strictly outside Safe Core (confined to `@kernel`/`unsafe`) |
 
-- [ ] `PARTIAL` 025 — Complete move-capture closure support with first-class/escaping closure values, arbitrary callback positions, and full ownership/type semantics.
+- [ ] `PARTIAL` 025 — Complete move-capture closure support with first-class/escaping closure values, arbitrary callback positions, and full ownership/type semantics. *(Wave 52 `flow_debug` VM fix is done in [DONE.md](./DONE.md); `patches/wave52_025_named_closure_and_fastpath.patch` awaits native Linux/CI fixed-point rebuild.)*
 - [ ] `DEFERRED` 026 — Take references inside pattern matching (deferred: pattern ref-binding contract unavailable)
 - [ ] `DEFERRED` 027 — Permit unchecked low-level memory operations (deferred: raw memory is excluded from safe core)
 - [ ] `DEFERRED` 028 — Define and await asynchronous functions (deferred: scheduler/future/cancellation semantics absent)

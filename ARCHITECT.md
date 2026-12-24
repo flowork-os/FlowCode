@@ -46,7 +46,7 @@ bin/flow_debug                         conservative mark-sweep GC)
 ### Design Pillars
 
 1. **Zero runtime dependencies:** Every binary in `bin/` is a static two-segment W^X Linux `x86_64` ELF64 executable (`ET_EXEC`, `EM_X86_64`) with no dynamic linker, no `DT_NEEDED`, and no external libc dependency.
-2. **Self-hosted fixed point:** `bin/flowc` compiles its own merged source (`compiler_fc/flowc.flow`, `2,281,565` B) into a byte-identical binary (`1,432,184` B).
+2. **Self-hosted fixed point:** `bin/flowc` compiles its own merged source (`compiler_fc/flowc.flow`, `2,278,599` B) into a byte-identical binary (`1,430,751` B).
 3. **Explicit capabilities & failure semantics:** Side effects flow through explicit standard-library modules (`io`, `fs`, `sys`, `debug`). Errors and absence are represented explicitly via `Option<T>` and `Result<T, E>` with `| propagate` or lazy fallbacks.
 4. **Strict freestanding isolation:** Hardware intrinsics (`port.*`, `mmio.*`, `cpu.*`) and fixed-address `@global` bindings exist exclusively inside `flow_freestanding`; hosted OS modules and syscalls are rejected at compile time. Global bindings alias caller-selected physical addresses and do not allocate or validate the kernel memory map.
 5. **Deterministic outputs:** `.flowc` (`FLWC` v1/v2), formatted source (`flow_fmt`), and `.flowpkg` (`FLPK` v2 with v1 compatibility) use canonical encoding/order and integrity checks.
@@ -76,7 +76,7 @@ bin/flow_debug                         conservative mark-sweep GC)
 | Binary | Size (B) | SHA-256 |
 |---|---:|---|
 | `bin/flow` | 17,819 | `2f85256b37878a56ba9115fb6cec2878a0cf25b1e7d91d09d06f1333f4733fc3` |
-| `bin/flowc` | 1,432,184 | `6d03ee251e53a2c52b03594c8d0f9385cb97822dbbd04c44a146e64e5089a5b3` |
+| `bin/flowc` | 1,430,751 | `d26e76ec1ab43c11efda3108434d8678d7666f84509f8af6f16d79df4cd4927b` |
 | `bin/flow_fmt` | 17,227 | `9c1a91ff8c708f0356b98e3d61413076552335c79a328933744d8eaae268c405` |
 | `bin/flow_test` | 25,147 | `e6e3926febaacf114d0e71bb4faf0d83918cf5e8ad0e9fe7054acec016568a9e` |
 | `bin/flow_debug` | 164,688 | `1b8c9ceb1bec26906e0b39f9a03fc7e257e159ebfdbeddc5a0241dd6717b54a2` |
@@ -108,7 +108,7 @@ The reusable native host in `examples/phase4/task_counter_host/` uses the Slint 
 ## 3. Compilation Pipeline (Source → Artifact → Native ELF64)
 
 1. **CLI Routing (`bin/flow`):** Parses subcommand, validates argument presence, and invokes the sibling tool inside `bin/`.
-2. **Preprocessing & Module Loading (`flowc`):** Resolves local `.flow` imports relative to the entry project directory, rewrites `use module as alias` references, rejects import cycles and private (`_`-prefixed) member references, and runs the source prepasses. Waves 39–52 lower explicitly typed inline closures and local named reusable callback aliases for `map`, `filter`, `filter_map`, `for_each`, `fold`, `map_err`, and `and_then` to synthetic callback functions; a pipeline statement may contain multiple inline closure stages. Named aliases may also lower into lazy `| call` fallback positions. Closure bodies support multi-stage pipeline expressions; typed `move` captures are forwarded as callback arguments, local closure aliases resolve only within their containing function, and later uses of moved capture bindings are rejected. Native `filter_map` and `for_each` code generation validate callback return types (`Option<T>` and `unit`, respectively). This subset does not create runtime function values or escaping closures and does not change the `.flowc` wire format.
+2. **Preprocessing & Module Loading (`flowc`):** Resolves local `.flow` imports relative to the entry project directory, rewrites `use module as alias` references, rejects import cycles and private (`_`-prefixed) member references, and runs the source prepasses. Waves 39–51 lower explicitly typed inline closures and local named reusable callback aliases for `map`, `filter`, `filter_map`, `for_each`, `fold`, `map_err`, and `and_then` to synthetic callback functions; a pipeline statement may contain multiple inline closure stages. Closure bodies support multi-stage pipeline expressions; typed `move` captures are forwarded as callback arguments, local closure aliases resolve only within their containing function, and later uses of moved capture bindings are rejected. Native `filter_map` and `for_each` code generation validate callback return types (`Option<T>` and `unit`, respectively). This subset does not create runtime function values or escaping closures and does not change the `.flowc` wire format.
 3. **Lexing & Parsing:** Converts UTF-8 source into positioned tokens with significant 4-space indentation blocks (`INDENT`/`DEDENT`), string interpolation segments (`$id`), struct/enum declarations, pipelines (`->`), and `#[test]` attributes.
 4. **Static Checking & Diagnostics:** Validates symbol scopes, immutability, function/stdlib signatures, `#Enum`/`match` exhaustiveness and duplicate-arm absence, and emits non-fatal unused-result warnings (`--no-warnings` suppresses warnings only, never errors).
 5. **Deterministic Bytecode Emission (`FLWC` v1/v2):** Emits `FLWC v1` for enum-free programs and `FLWC v2` (adds `enums` table and opcodes `39..41`) when enums are declared. All counts and tables are ordered deterministically with zero timestamps or host paths.

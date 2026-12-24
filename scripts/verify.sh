@@ -15,7 +15,7 @@ ZR_RUN() {
 }
 
 echo "[1/12] Verifying SHA256SUMS for FLOW-CODE/bin/..."
-sha256sum -c "$BIN_DIR/SHA256SUMS"
+(cd "$ROOT_DIR/FLOW-CODE" && sha256sum -c bin/SHA256SUMS)
 
 echo "[2/12] Checking W^X ELF64 headers (no RWE, no dynamic section)..."
 for name in flow flowc flow_fmt flow_test flow_debug flow_lsp flow_pkg flow_freestanding flow_wasm; do

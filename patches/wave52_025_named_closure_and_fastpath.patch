@@ -1,0 +1,80 @@
+--- a/compiler_fc/main.flow
++++ b/compiler_fc/main.flow
+@@ -4047,7 +4047,13 @@
+ 
+ @b4c_is_callback_alias line:string alias:string
+     line -> split_outside_quotes " -> " -> arrow_parts
+-    arrow_parts -> collections.at 0 | "" -> expression
++    arrow_parts -> collections.count -> arrow_count
++    arrow_count > 1
++        yes ->
++            arrow_count - 1 -> expression_part_count
++            arrow_parts -> b4c_join_arrow_parts expression_part_count -> expression
++        no ->
++            arrow_parts -> collections.at 0 | "" -> expression
+     expression -> split_outside_quotes " | " -> pipe_parts
+     pipe_parts -> collections.count -> pipe_count
+     false -> set found
+@@ -4066,7 +4072,22 @@
+     found -> back
+ 
+ @b4c_preprocess_named_closures source:string
++    source -> text.contains "closure " -> has_closure_word
++    has_closure_word == false
++        yes ->
++            source -> back
+     source -> text.split "\n" -> src_lines
++    false -> set has_closure_decl
++    src_lines -> loop scan_line
++        scan_line -> text.trim -> scan_trimmed
++        scan_trimmed -> text.starts_with "closure " -> line_is_decl
++        line_is_decl
++            yes ->
++                true -> has_closure_decl
++                stop
++    has_closure_decl == false
++        yes ->
++            source -> back
+     empty_strs -> set out_lines
+     empty_strs -> set generated_lines
+     empty_strs -> set generated_names
+@@ -4536,6 +4557,10 @@
+     result -> back
+ 
+ @b4c_inline_closure_passes source:string
++    source -> text.contains "closure " -> has_closure_word
++    has_closure_word == false
++        yes ->
++            0 -> back
+     source -> text.split "\n" -> src_lines
+     0 -> set max_closure_count
+     src_lines -> loop raw_line
+@@ -4565,7 +4590,14 @@
+     max_closure_count -> back
+ 
+ @b4c_preprocess_closures source:string
++    source -> text.contains "closure " -> has_closure_word
++    has_closure_word == false
++        yes ->
++            source -> back
+     source -> b4c_inline_closure_passes -> pass_count
++    pass_count == 0
++        yes ->
++            source -> back
+     source -> set current_source
+     0 -> set pass_idx
+     loop true
+@@ -4576,13 +4608,6 @@
+         next_source -> set current_source
+         pass_idx + 1 -> pass_idx
+     current_source -> back
+-    source -> set current_source
+-    loop true
+-        current_source -> b4c_preprocess_closures_once -> next_source
+-        next_source == current_source
+-            yes ->
+-                next_source -> back
+-        next_source -> set current_source
+ 
+ @compile_source source:string
+     source -> compile_source_with_dir "." -> back

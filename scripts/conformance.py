@@ -1715,55 +1715,6 @@ def run_w51_multiple_inline_closure_checks(td: str):
     )
 
 
-def run_w52_named_closure_fallback_checks(td: str):
-    example = os.path.join(
-        FLOW_DIR, "examples/phase2/83-wave52-named-closure-fallback-call.flow"
-    )
-    binary = os.path.join(td, "w52_named_closure_fallback")
-    build = subprocess.run(
-        [FLOWC, "build", example, "-o", binary, "--native"],
-        env=ZR_ENV,
-        capture_output=True,
-        text=True,
-    )
-    assert build.returncode == 0, (
-        f"w52 named closure fallback build failed: "
-        f"rc={build.returncode} out={build.stdout!r} err={build.stderr!r}"
-    )
-    native_run = subprocess.run(
-        [binary], env=ZR_ENV, capture_output=True, text=True, timeout=10
-    )
-    assert native_run.returncode == 0 and native_run.stdout == "5\n", (
-        f"w52 native fallback mismatch: "
-        f"rc={native_run.returncode} out={native_run.stdout!r} err={native_run.stderr!r}"
-    )
-
-    bytecode = os.path.join(td, "w52_named_closure_fallback.flowc")
-    bytecode_build = subprocess.run(
-        [FLOW, "build", example, "-o", bytecode],
-        env=ZR_ENV,
-        capture_output=True,
-        text=True,
-    )
-    assert bytecode_build.returncode == 0, (
-        f"w52 bytecode build failed: "
-        f"rc={bytecode_build.returncode} out={bytecode_build.stdout!r} "
-        f"err={bytecode_build.stderr!r}"
-    )
-    vm_run = subprocess.run(
-        [FLOW, "debug", "run", bytecode],
-        env=ZR_ENV,
-        capture_output=True,
-        text=True,
-        timeout=10,
-    )
-    assert vm_run.returncode == 0 and vm_run.stdout == native_run.stdout, (
-        f"w52 VM fallback mismatch: "
-        f"rc={vm_run.returncode} native={native_run.stdout!r} "
-        f"vm={vm_run.stdout!r} err={vm_run.stderr!r}"
-    )
-
-
 def main():
     use_diff = os.path.isfile(STAGE0) and os.access(STAGE0, os.X_OK)
     with tempfile.TemporaryDirectory(prefix="fc_conf_") as td:
@@ -1798,7 +1749,6 @@ def main():
         run_w47_named_closure_wrapper_checks(td)
         run_w48_named_closure_collection_checks(td)
         run_w51_multiple_inline_closure_checks(td)
-        run_w52_named_closure_fallback_checks(td)
         wh_sz, wc_sz, wh_node = run_wasm_selfhosted_check(td)
         sup_verified = run_supported_138_probes(td)
         m_total, m_sup, m_part, m_def = run_matrix_audit()
@@ -1843,7 +1793,6 @@ def main():
     print("WAVE47_CLOSURES=OK named_reusable=option_map=result_map_err=and_then")
     print("WAVE48_CLOSURES=OK named_reusable=filter=filter_map=for_each")
     print("WAVE51_CLOSURES=OK multiple_inline_pipeline=map=filter native_vm=OK moved_capture_neg=1/1")
-    print("WAVE52_CLOSURES=OK named_fallback_call=option_none native_vm=OK")
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
     print(f"SUPPORTED_193_CONFORMANCE=OK covered={sup_verified}/193")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")

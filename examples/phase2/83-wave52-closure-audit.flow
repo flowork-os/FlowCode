@@ -1,0 +1,35 @@
+use io
+
+@helper x:int
+    x + 1 -> back
+
+@main
+    2 -> factor
+    3 -> minimum
+    closure value:int move factor:int => value * factor -> scale
+    [1, 2, 3] | map call scale | filter call closure value:int move minimum:int => value > minimum -> mixed_a
+    mixed_a -> io.show
+
+    4 -> mult
+    10 -> ceiling
+    closure value:int move ceiling:int => value < ceiling -> under_ceiling
+    [1, 2, 3] | map call closure value:int move mult:int => value * mult | filter call under_ceiling -> mixed_b
+    mixed_b -> io.show
+
+    2 -> a
+    3 -> b
+    closure value:int move a:int b:int => value * a + b -> affine
+    [1, 2, 3] | map call affine -> aff_out
+    aff_out -> io.show
+
+    "factor is moved" -> io.show
+    5 -> helper -> io.show
+
+    [1, 2, 3] | map call closure value:int move => value * 10 -> no_cap
+    no_cap -> io.show
+
+    true -> flag
+    flag
+        yes ->
+            [1, 2] | map call scale -> branched
+            branched -> io.show

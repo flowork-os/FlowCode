@@ -2552,9 +2552,11 @@ use debug
                                                                 cb_store_k -> collections.count -> cb_map_store_base
                                                                 0 -> set cb_map_store_idx
                                                                 loop od
-                                                                    cb_ak -> collections.at cb_map_store_idx | 0 -> cb_map_store_k
-                                                                    cb_ai -> collections.at cb_map_store_idx | 0 -> cb_map_store_i
-                                                                    cb_as -> collections.at cb_map_store_idx | "" -> cb_map_store_s
+                                                                    od - cb_map_store_idx -> cb_map_rev0
+                                                                    cb_map_rev0 - 1 -> cb_map_rev_idx
+                                                                    cb_ak -> collections.at cb_map_rev_idx | 0 -> cb_map_store_k
+                                                                    cb_ai -> collections.at cb_map_rev_idx | 0 -> cb_map_store_i
+                                                                    cb_as -> collections.at cb_map_rev_idx | "" -> cb_map_store_s
                                                                     cb_store_k -> collections.add cb_map_store_k -> cb_store_k
                                                                     cb_store_i -> collections.add cb_map_store_i -> cb_store_i
                                                                     cb_store_s -> collections.add cb_map_store_s -> cb_store_s
@@ -2587,7 +2589,7 @@ use debug
                                                                         no ->
                                                                             cb_pi <= od
                                                                                 yes ->
-                                                                                    cb_pi - 1 -> cb_capture_idx
+                                                                                    od - cb_pi -> cb_capture_idx
                                                                                     cb_ak -> collections.at cb_capture_idx | 0 -> cb_local_k
                                                                                     cb_ai -> collections.at cb_capture_idx | 0 -> cb_local_i
                                                                                     cb_as -> collections.at cb_capture_idx | "" -> cb_local_s
@@ -2682,7 +2684,7 @@ use debug
                                                                 no ->
                                                                     cb_pi <= oc
                                                                         yes ->
-                                                                            cb_pi - 1 -> cb_capture_idx
+                                                                            oc - cb_pi -> cb_capture_idx
                                                                             cb_ak -> collections.at cb_capture_idx | 0 -> cb_local_k
                                                                             cb_ai -> collections.at cb_capture_idx | 0 -> cb_local_i
                                                                             cb_as -> collections.at cb_capture_idx | "" -> cb_local_s
@@ -2739,9 +2741,11 @@ use debug
                                                         cb_store_k -> collections.count -> fold_cap_base
                                                         0 -> set fold_cap_idx
                                                         loop oc
-                                                            fold_cap_k -> collections.at fold_cap_idx | 0 -> fold_saved_k
-                                                            fold_cap_i -> collections.at fold_cap_idx | 0 -> fold_saved_i
-                                                            fold_cap_s -> collections.at fold_cap_idx | "" -> fold_saved_s
+                                                            oc - fold_cap_idx -> fold_cap_rev0
+                                                            fold_cap_rev0 - 1 -> fold_cap_rev_idx
+                                                            fold_cap_k -> collections.at fold_cap_rev_idx | 0 -> fold_saved_k
+                                                            fold_cap_i -> collections.at fold_cap_rev_idx | 0 -> fold_saved_i
+                                                            fold_cap_s -> collections.at fold_cap_rev_idx | "" -> fold_saved_s
                                                             cb_store_k -> collections.add fold_saved_k -> cb_store_k
                                                             cb_store_i -> collections.add fold_saved_i -> cb_store_i
                                                             cb_store_s -> collections.add fold_saved_s -> cb_store_s
@@ -2765,9 +2769,10 @@ use debug
                                                         loc_i -> collections.add fold_elem_int -> loc_i
                                                         loc_s -> collections.add fold_elem_str -> loc_s
                                                         fn_lcounts -> collections.at ob | 0 -> fold_local_count
-                                                        2 -> set fold_local_idx
-                                                        loop fold_local_idx
-                                                            fold_local_idx - 2 -> fold_saved_idx
+                                                        0 -> set fold_local_idx
+                                                        loop oc
+                                                            oc - fold_local_idx -> fold_saved_rev0
+                                                            fold_saved_rev0 - 1 -> fold_saved_idx
                                                             fold_cap_k -> collections.at fold_saved_idx | 0 -> fold_local_kind
                                                             fold_cap_i -> collections.at fold_saved_idx | 0 -> fold_local_int
                                                             fold_cap_s -> collections.at fold_saved_idx | "" -> fold_local_str
@@ -3358,96 +3363,6 @@ use debug
                                                         st_s -> collections.add vs -> st_s
                                                         true -> did_ret
                                                 true -> op_ok
-
-                                        tag == 32
-                                            yes ->
-                                                // FallbackCall: unwrap success, or call the target for None/Err.
-                                                empty_ints -> set fallback_ak
-                                                empty_ints -> set fallback_ai
-                                                empty_strs -> set fallback_as
-                                                loop oc
-                                                    st_k -> collections.last | 0 -> fallback_akv
-                                                    fallback_ak -> collections.add fallback_akv -> fallback_ak
-                                                    st_i -> collections.last | 0 -> fallback_aiv
-                                                    fallback_ai -> collections.add fallback_aiv -> fallback_ai
-                                                    st_s -> collections.last | "" -> fallback_asv
-                                                    fallback_as -> collections.add fallback_asv -> fallback_as
-                                                    st_k -> collections.remove_last -> st_k
-                                                    st_i -> collections.remove_last -> st_i
-                                                    st_s -> collections.remove_last -> st_s
-                                                st_k -> collections.last | 0 -> fv_k
-                                                st_i -> collections.last | 0 -> fv_i
-                                                st_s -> collections.last | "" -> fv_s
-                                                st_k -> collections.remove_last -> st_k
-                                                st_i -> collections.remove_last -> st_i
-                                                st_s -> collections.remove_last -> st_s
-                                                false -> set fallback_success
-                                                fv_k >= 11 -> fallback_some_lo
-                                                fv_k <= 14 -> fallback_some_hi
-                                                fallback_some_lo and fallback_some_hi -> fallback_is_some
-                                                fallback_is_some
-                                                    yes ->
-                                                        true -> fallback_success
-                                                fv_k >= 20 -> fallback_ok_lo
-                                                fv_k <= 23 -> fallback_ok_hi
-                                                fallback_ok_lo and fallback_ok_hi -> fallback_is_ok
-                                                fallback_is_ok
-                                                    yes ->
-                                                        true -> fallback_success
-                                                fallback_success
-                                                    yes ->
-                                                        0 -> set fallback_payload_kind
-                                                        fallback_is_some
-                                                            yes ->
-                                                                fv_k - 10 -> fallback_payload_kind
-                                                            no ->
-                                                                fv_k - 20 -> fallback_payload_kind
-                                                        st_k -> collections.add fallback_payload_kind -> st_k
-                                                        st_i -> collections.add fv_i -> st_i
-                                                        st_s -> collections.add fv_s -> st_s
-                                                        true -> op_ok
-                                                    no ->
-                                                        empty_ints -> set fallback_nfip
-                                                        0 -> set fallback_fi
-                                                        loop fdepth
-                                                            fallback_fi == top_f
-                                                                yes ->
-                                                                    fallback_nfip -> collections.add next_ip -> fallback_nfip
-                                                                no ->
-                                                                    fr_ip -> collections.at fallback_fi | 0 -> fallback_ov
-                                                                    fallback_nfip -> collections.add fallback_ov -> fallback_nfip
-                                                            fallback_fi + 1 -> fallback_fi
-                                                        fallback_nfip -> fr_ip
-                                                        loc_k -> collections.count -> fallback_new_lb
-                                                        lp_rem -> collections.count -> fallback_new_lpb
-                                                        fr_fn -> collections.add ob -> fr_fn
-                                                        fr_ip -> collections.add 0 -> fr_ip
-                                                        fr_lb -> collections.add fallback_new_lb -> fr_lb
-                                                        fr_lpb -> collections.add fallback_new_lpb -> fr_lpb
-                                                        fr_cbop -> collections.add 0 -> fr_cbop
-                                                        fr_cbwrap -> collections.add 0 -> fr_cbwrap
-                                                        fr_cba -> collections.add 0 -> fr_cba
-                                                        fr_cbi -> collections.add 0 -> fr_cbi
-                                                        fr_cbo -> collections.add 0 -> fr_cbo
-                                                        fr_cbstore -> collections.add 0 -> fr_cbstore
-                                                        fn_lcounts -> collections.at ob | 0 -> fallback_cal_lc
-                                                        0 -> set fallback_pi
-                                                        loop fallback_cal_lc
-                                                            fallback_pi < oc
-                                                                yes ->
-                                                                    oc - 1 - fallback_pi -> fallback_rev
-                                                                    fallback_ak -> collections.at fallback_rev | 0 -> fallback_rk
-                                                                    fallback_ai -> collections.at fallback_rev | 0 -> fallback_ri
-                                                                    fallback_as -> collections.at fallback_rev | "" -> fallback_rs
-                                                                    loc_k -> collections.add fallback_rk -> loc_k
-                                                                    loc_i -> collections.add fallback_ri -> loc_i
-                                                                    loc_s -> collections.add fallback_rs -> loc_s
-                                                                no ->
-                                                                    loc_k -> collections.add 0 -> loc_k
-                                                                    loc_i -> collections.add 0 -> loc_i
-                                                                    loc_s -> collections.add "" -> loc_s
-                                                            fallback_pi + 1 -> fallback_pi
-                                                        true -> op_ok
 
                                         tag == 23
                                             yes ->

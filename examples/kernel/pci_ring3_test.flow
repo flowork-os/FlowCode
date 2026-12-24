@@ -1,0 +1,13 @@
+// FloworkOS PCI & Ring-3 Hardware Isolation Selftest (Phase 7D.2).
+// Verifies PCI config-space host-bridge enumeration (0xCF8/0xCFC) and CPL=3 iretq -> int 0x80
+// transition back to ring-0 via 64-bit TSS with supervisor-only paging restored live in QEMU.
+@no_std
+@kernel
+    cpu.cli
+    port.out_u8 0x3F8 "FloworkOS\n"
+    pic.selftest
+    pit.selftest
+    pci.selftest
+    ring3.selftest
+    port.out_u8 0x3F8 "KERNEL_RING3_PCI_OK\n"
+    cpu.hlt

@@ -1,0 +1,10 @@
+// FloworkOS Hardware Support Selftest (Phase 7D.2).
+// Verifies legacy 8259A PIC remap/IMR readback and 8253/8254 PIT channel 0 countdown live in QEMU.
+@no_std
+@kernel
+    cpu.cli
+    port.out_u8 0x3F8 "FloworkOS\n"
+    pic.selftest
+    pit.selftest
+    port.out_u8 0x3F8 "KERNEL_HW_OK\n"
+    cpu.hlt

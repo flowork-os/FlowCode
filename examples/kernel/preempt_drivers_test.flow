@@ -1,0 +1,22 @@
+// FloworkOS Preemptive Scheduling & Hardware Drivers Selftest (Phase 7D.2).
+// Verifies IRQ0 PIT timer preemption (Task A <-> Task B), i8042 PS/2 controller self-test,
+// MC146818 CMOS RTC driver read, and primary IDE ATA PIO LBA28 sector-0 read live in QEMU.
+@no_std
+@kernel
+    cpu.cli
+    port.out_u8 0x3F8 "FloworkOS\n"
+    idt.selftest
+    pmm.selftest
+    paging.selftest
+    sched.selftest
+    kcap.selftest
+    pic.selftest
+    pit.selftest
+    pci.selftest
+    ring3.selftest
+    preempt.selftest
+    ps2.selftest
+    rtc.selftest
+    ata.selftest
+    port.out_u8 0x3F8 "KERNEL_7D2_COMPLETE_OK\n"
+    cpu.hlt

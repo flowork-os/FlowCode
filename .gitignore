@@ -6,6 +6,7 @@ archive/
 coverage/
 tools/upload/
 scripts/__pycache__/
+dashboard/
 .DS_Store
 *.log
 .env*

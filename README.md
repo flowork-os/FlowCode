@@ -108,15 +108,15 @@ use option
 
 ## Toolchain Overview
 
-All **9 static W^X ELF64 binaries** ship prebuilt in `bin/` (total **`1,956,897` bytes**, verified by `bin/SHA256SUMS`):
+All **9 static W^X ELF64 binaries** ship prebuilt in `bin/` (total **`1,952,066` bytes**, verified by `bin/SHA256SUMS`):
 
 | Binary | Size | Responsibility |
 |---|---:|---|
 | `bin/flow` | 17,819 B | Unified CLI driver (`build`, `run`, `check`, `emit`, `fmt`, `test`, `debug`, `pkg`, `lsp`, `freestanding`, `version`) |
-| `bin/flowc` | 1,432,184 B | Self-hosted compiler, `.flowc` v1/v2 emitter, native x86-64 ELF64 codegen, and conservative mark-sweep GC |
+| `bin/flowc` | 1,430,751 B | Self-hosted compiler, `.flowc` v1/v2 emitter, native x86-64 ELF64 codegen, and conservative mark-sweep GC |
 | `bin/flow_fmt` | 17,227 B | Deterministic 4-space source formatter (`--check`, `--write`, `--stdout`) |
 | `bin/flow_test` | 25,147 B | Native test runner with `#[test]` / `@test_*` discovery, `--flowc`, and `--json` output |
-| `bin/flow_debug` | 168,086 B | Bytecode inspector, disassembler, `FLWC` v1/v2 VM runner (including `FallbackCall`, list `MapCall`, `FoldCall`, `OptionResultCall`, `FilterCall`, `FilterMapCall`, and `ForEachCall`), and interactive debugger (`bt`, `locals`, breakpoints) |
+| `bin/flow_debug` | 164,688 B | Bytecode inspector, disassembler, `FLWC` v1/v2 VM runner (including list `MapCall`, `FoldCall`, `OptionResultCall`, `FilterCall`, `FilterMapCall`, and `ForEachCall`), and interactive debugger (`bt`, `locals`, breakpoints) |
 | `bin/flow_lsp` | 60,837 B | Zero-dependency JSON-RPC 2.0 Language Server over stdio (diagnostics, symbols, hover, definition, completion, formatting) |
 | `bin/flow_pkg` | 56,753 B | Deterministic `FLPK` v2 package tool with SHA-256, signature verification, legacy v1 compatibility, and tamper rejection |
 | `bin/flow_freestanding` | 81,687 B | Bare-metal `@no_std` / `@kernel` compiler emitting Multiboot2 ELF64, UEFI PE32+, raw `--flat` binaries, fixed-address globals, and isolated raw-memory primitives |

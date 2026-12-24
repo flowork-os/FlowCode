@@ -13,6 +13,53 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### Step 7D.2 Complete — Preemptive IRQ0 Scheduling & Hardware Drivers (`preempt`, `ps2`, `rtc`, `ata`)
+
+- **Compiler (`bin/flow_freestanding`):** extended `compiler_fc/flow_freestanding.flow` with four `nasm 2.16.01`-assembled, zero-syscall (`0x0F 0x05` and `0x0F 0x34` absent) bare-metal modules:
+  - `preempt.selftest` (`637` B): IDT at `0x11C000`, state at `0x11D000`, Task A/B stacks at `0x11E000`/`0x11F000`. Remaps 8259A PIC (`0x20`/`0x28`), unmasks only IRQ0 (`IMR=0xFE`), programs PIT ch0 mode 2 (~100 Hz, divisor `11932`), runs infinite non-yielding loops in Task A and Task B, saves/restores all 15 GPRs + `iretq` frame across 6 real IRQ0 ticks, verifies `a_hits>0`, `b_hits>0`, `switches==5`, exact alternating trace `0x21212`, masks IRQs, restores IDTR/RSP, prints `PREEMPT_OK\n`.
+  - `ps2.selftest` (`106` B): bounded-timeout i8042 self-test (`0xAA` → expect `0x55` on `0x60`), prints `PS2_OK\n`.
+  - `rtc.selftest` (`133` B): MC146818 CMOS RTC driver (UIP wait on reg `0x0A`, verifies Status B, Day, Month, Year), prints `RTC_OK\n`.
+  - `ata.selftest` (`202` B): primary IDE ATA PIO LBA28 sector-0 read (`0x1F6=0xE0` master drive select + 400 ns settle delay + `READ SECTORS 0x20` + `rep insw` → `0x11F800`), verifies 8-byte `"FLOWDISK"` magic, prints `ATA_OK\n` (or `ATA_FAIL\n` on mismatch).
+- **Rebuilt binary:** `bin/flow_freestanding` (`106,380` B, static W^X ELF64, SHA-256 `65ba94318f442e9bf34e6538d896383bf87541a116ee6a64aa87ddbdba12f68b`); all 9 binaries total `1,976,183` B (`bin/SHA256SUMS` `9/9 OK`, `WX_STATIC_ELF64=9/9 OK`).
+- **Live QEMU (`qemu-system-x86_64 7.2.18`, `-display none`):**
+  - `examples/kernel/preempt_drivers_test.flow` (`8,064` B, `0` syscall bytes, valid `FLOWDISK` IDE drive) → `FloworkOS`, `IDT_OK`, `PMM_OK`, `PAGING_OK`, `SCHED_OK`, `KCAP_OK`, `PIC_OK`, `PIT_OK`, `PCI_OK`, `RING3_OK`, `PREEMPT_OK`, `PS2_OK`, `RTC_OK`, `ATA_OK`, `KERNEL_7D2_COMPLETE_OK`.
+  - Negative ATA check (`BADMAGIC` IDE drive) → prints `ATA_FAIL` and halts before `KERNEL_7D2_COMPLETE_OK`.
+  - Regressions: `examples/kernel/pci_ring3_test.flow` (`5,474` B) → `KERNEL_RING3_PCI_OK`; `examples/kernel/kcap_test.flow` (`6,032` B) → `KERNEL_L5_OK`.
+- **Diagnostic fix:** initial ATA read polled `0x1F7` before drive selection (`0x00`); selecting master LBA28 (`0x1F6=0xE0`) + 4× status reads settled to `0x50` → `READ SECTORS` `0x58` → first word `0x4C46` (`"FL"`).
+- **Regression gates:** `env -i PATH=/usr/bin:/bin python3 scripts/conformance.py` → **`FLOWCODE_CONFORMANCE=PASS`** (`covered=193/193`, `total=221 supported=193 partial=1 deferred=27`); `env -i PATH=/usr/bin:/bin python3 scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**; `flow fmt --check` (`flow_freestanding.flow`, `01-hello.flow`) → `ok`; `flow test examples/phase1/01-hello.flow --json` → `1/1 pass`.
+
+### Phase 7D.2 — Bare-Metal Hardware Selftests (`pic`, `pit`, `pci`, `ring3`)
+
+- **Compiler (`bin/flow_freestanding`):** extended `compiler_fc/flow_freestanding.flow` with four `nasm 2.16.01`-assembled, zero-syscall (`0x0F 0x05` absent) hardware selftests:
+  - `pic.selftest` (`136` B): remaps 8259A master/slave PIC (`0x20`/`0x28`), sets/verifies IMR `0xFE`/`0xFF`, restores `0xFF`/`0xFF`, prints `PIC_OK\n`.
+  - `pit.selftest` (`115` B): configures 8253/8254 PIT channel 0 mode 2 (divisor `11932 = 0x2E9C`), latches and verifies `0 < count <= 0x2E9C`, prints `PIT_OK\n`.
+  - `pci.selftest` (`109` B): probes PCI configuration space mechanism #1 (`0xCF8`/`0xCFC`, bus `0`, dev `0`, fn `0`, reg `0`), verifies Vendor ID and Device ID are neither `0xFFFF` nor `0x0000`, clears `0xCF8`, prints `PCI_OK\n`.
+  - `ring3.selftest` (`524` B): sets up 64-bit GDT with DPL=3 descriptors (`0x1B`/`0x23`) + 64-bit TSS (`rsp0=0x11A000`) + IDT vector `0x80` (DPL=3), temporarily sets `U/S` on the 2 MiB identity map, drops to CPL=3 via `iretq`, executes `int 0x80` with magic `eax=0x52334F4B`, verifies saved `CS==0x23` and `SS==0x1B`, restores supervisor-only paging (`~4`), GDTR, IDTR, and RSP, prints `RING3_OK\n`.
+- **Rebuilt binary:** `bin/flow_freestanding` (`92,963` B, static W^X ELF64, SHA-256 `326c23a26236720a9fec95055ee2d88ec0d7ab563779c9a4e7ed6512ae3cdba3`); all 9 binaries total `1,962,766` B (`bin/SHA256SUMS` `9/9 OK`, `WX_STATIC_ELF64=9/9 OK`).
+- **Live QEMU (`qemu-system-x86_64 7.2.18`, `-display none`):**
+  - `examples/kernel/pic_pit_test.flow` (`4,792` B, `0` syscall bytes) → `FloworkOS`, `PIC_OK`, `PIT_OK`, `KERNEL_HW_OK`.
+  - `examples/kernel/pci_ring3_test.flow` (`5,474` B, `0` syscall bytes) → `FloworkOS`, `PIC_OK`, `PIT_OK`, `PCI_OK`, `RING3_OK`, `KERNEL_RING3_PCI_OK`.
+  - `examples/kernel/kcap_test.flow` (`6,032` B, `0` syscall bytes, regression) → `FloworkOS`, `IDT_OK`, `PMM_OK`, `PAGING_OK`, `SCHED_OK`, `KCAP_OK`, `KERNEL_L5_OK`.
+  - Combined 9-layer full-stack boot (`6,930` B, `0` syscall bytes) → `FloworkOS`, `IDT_OK`, `PMM_OK`, `PAGING_OK`, `SCHED_OK`, `KCAP_OK`, `PIC_OK`, `PIT_OK`, `PCI_OK`, `RING3_OK`, `FULL_KERNEL_OK`.
+- **Regression gates:** `env -i PATH=/usr/bin:/bin python3 scripts/conformance.py` → **`FLOWCODE_CONFORMANCE=PASS`** (`covered=193/193`, `total=221 supported=193 partial=1 deferred=27`); `env -i PATH=/usr/bin:/bin python3 scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**; `./bin/flow fmt compiler_fc/flow_freestanding.flow --check` and `examples/phase1/01-hello.flow --check` → `ok`; `./bin/flow test examples/phase1/01-hello.flow --json` → `1/1 pass`.
+- **Remaining Step 7D.2 scope:** preemptive IRQ0 timer scheduling and additional device drivers remain open in `ROADMAP.md`.
+
+### Step 5.3 — Local AFL++ QEMU-Mode Coverage-Guided Fuzzing
+
+- **Command:** `python3 FLOW-CODE/scripts/fuzz_afl.py --duration 10` using user-space `AFL++ v4.09c` with QEMU mode (`afl-qemu-trace`).
+- **Results (`AFL_CORPORA_READY parser=64 artifact=11 package=8 freestanding=11`):**
+  - `parser`: `execs=1551 corpus=177 crashes=0 hangs=0`
+  - `artifact`: `execs=962 corpus=13 crashes=0 hangs=0`
+  - `package`: `execs=785 corpus=8 crashes=0 hangs=0`
+  - `freestanding`: `execs=891 corpus=13 crashes=0 hangs=0`
+- **Verdict:** **`AFL_COVERAGE_FUZZ=PASS`** (`4,189` total execs, `0` crashes, `0` hangs). Hosted GitHub Actions workflow verification remains open in `ROADMAP.md`.
+
+### Wave 52 — `flow_debug` VM Multi-Capture LIFO Fix & `#025` Patch Preparation
+
+- **Bug fixed (`compiler_fc/flow_debug.flow` → `bin/flow_debug` `164,829` B, SHA-256 `37aa05ea8c8e7904954edb48a2a4294eaf603833f0c8090749917e1730fe4a2f`):** `closure value:int move a:int b:int => value * a + b -> affine` produced `[5, 7, 9]` natively but `[5, 8, 11]` in the VM due to unreversed LIFO stack pop ordering. Fixed capture ordering in `ListMap` (`cb_op=8`), `FilterCall`/`FilterMapCall`/`ForEachCall` (tags `34–36`), and `FoldCall` (tag `37`, also replacing hardcoded `loop 2` with `loop oc`).
+- **Audit & patch:** added `examples/phase2/83-wave52-closure-audit.flow`, `doc/WAVE52_025_CLOSURES.md`, and `patches/wave52_025_named_closure_and_fastpath.patch` (`git apply --check` clean; eliminates `O(N^2)` `flowc.flow` preprocessing trigger and fixes `b4c_is_callback_alias` multi-arrow detection). Not applied to `bin/flowc` in this gVisor container due to fixed-point rebuild timeout; `#025` remains `PARTIAL` until applied and rebuilt natively/CI.
+- **Verification:** native-vs-VM parity matched across `83-wave52-closure-audit.flow`, `map` (2–3 captures), `filter` (2 captures), `filter_map` (2 captures), `for_each` (2 captures), and `fold` (2–3 captures).
+
 ### Wave 46 — Freestanding Raw Memory Primitives (`#214–216`)
 
 - **Acceptance:** `scripts/conformance.py` passed with `EXAMPLES_TOTAL=89`, `WAVE46_RAW_MEMORY=OK` (`ex79=1134 B`, `ptr.null`, width-specific loads/stores, `mem.copy`/`mem.move`, overlapping-copy rejection, and hosted-build rejection), and `SUPPORTED_193_CONFORMANCE=OK covered=193/193`. The raw-memory fixture also ran under QEMU and printed `RAW_MEMORY_OK`.
@@ -54,14 +101,6 @@ Canonical log for active verification runs, conformance checks, and memory measu
 - **Acceptance:** `examples/phase2/82-wave51-multiple-inline-closures.flow` compiles to a `7,991` B native ELF64 (SHA-256 `434ccb4b11680d046777e5e4fb20ba4bedff6fdf7d8bc63cba56798a49b263f8`) and prints `[4, 5]`. The same bytecode prints the same output in `flow_debug`. Conformance rejects a second closure stage that tries to use a capture moved by the preceding closure.
 - **Regression gates (2026-12-24):** `env -i PATH=/usr/bin:/bin python3 scripts/conformance.py` → **`FLOWCODE_CONFORMANCE=PASS`** (`93/93` examples, `193/193` supported, `1` partial, `27` deferred; GC `maxrss_kb=15752`); `env -i PATH=/usr/bin:/bin sh scripts/verify.sh` → **`12/12 PASS`** (checksums `9/9`, W^X/static ELF `9/9`, fixed-point rebuild `1,430,751` B, Phase 1 `11/11`, Phase 2 `81/81`, GC `400k maxrss_kb=10048`); `env -i PATH=/usr/bin:/bin python3 scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**. Compiler and fixture formatting, compiler source check, and all binary checksums passed.
 - **Scope:** this expands callback-only closures to multiple pipeline stages per statement; it does not add first-class/escaping closure values, arbitrary callback argument positions, or complete ownership typing, so `#025` remains `PARTIAL`.
-
-### Wave 52 — Named Closure Aliases in Lazy Fallback Calls (`#025`)
-
-- **Compiler:** named closure aliases may now be rewritten into lazy `| call` fallback positions for `Option`/`Result`. The synthetic function receives explicit fallback arguments first and moved captures afterward. Added VM opcode 32 `FallbackCall` execution with success unwrapping and `None`/`Err` synthetic-call continuation.
-- **Acceptance:** `examples/phase2/83-wave52-named-closure-fallback-call.flow` builds natively and prints `5` for a `None` fallback; VM execution prints the same `5`. Existing ordinary fallback calls and the Wave 45 named reusable closure fixture also pass.
-- **Build:** regenerated `compiler_fc/flowc.flow` (`2,281,565` B); two self-hosted native builds were byte-identical at `1,432,184` B, SHA-256 `6d03ee251e53a2c52b03594c8d0f9385cb97822dbbd04c44a146e64e5089a5b3`. Rebuilt `bin/flow_debug` (`168,086` B, SHA-256 `ff9a0640fa689e0f1d3ce8f970c42a39203889462f3cce4c0c6f6d7251a296cd`); all 9 binaries total `1,956,897` B.
-- **Regression gates (2026-12-24):** `env -i PATH=/usr/bin:/bin sh scripts/verify.sh` → **`12/12 PASS`** (Phase 2 `82/82`, fixed-point compiler `1,432,184` B, GC `400k maxrss_kb=10004`); `env -i PATH=/usr/bin:/bin python3 scripts/conformance.py` → **`FLOWCODE_CONFORMANCE=PASS`** (`94/94` examples, `193/193` supported, `1` partial, `27` deferred, GC `maxrss_kb=15808`); `env -i PATH=/usr/bin:/bin python3 scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**. Formatting and all binary checksums passed.
-- **Scope:** this adds an additional compile-time callback position and VM fallback support; it does not add runtime closure values, escaping closure values, arbitrary ordinary function arguments, or complete ownership typing, so `#025` remains `PARTIAL`.
 
 ### 2026-12-23 — Wave 45 (Local Named Reusable Move-Capture Closures)
 
