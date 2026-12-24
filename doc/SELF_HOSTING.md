@@ -1,13 +1,13 @@
 # FlowCode Self-Hosting & Fixed-Point Verification Guide
 
-> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `1,952,066` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,430,751` B, SHA-256 `d26e76ec1ab43c11efda3108434d8678d7666f84509f8af6f16d79df4cd4927b`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
+> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `1,956,897` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,432,184` B, SHA-256 `6d03ee251e53a2c52b03594c8d0f9385cb97822dbbd04c44a146e64e5089a5b3`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
 
 ## 1. Self-Hosted Toolchain (`FLOW-CODE/bin/`)
 
 | Binary | Size (bytes) | SHA-256 | Role |
 |---|---:|---|---|
 | `flow` | `17,819` | `2f85256b37878a56ba9115fb6cec2878a0cf25b1e7d91d09d06f1333f4733fc3` | Unified CLI driver |
-| `flowc` | `1,430,751` | `d26e76ec1ab43c11efda3108434d8678d7666f84509f8af6f16d79df4cd4927b` | Self-hosted compiler + ELF64 emitter + mark-sweep GC; Waves 39–51 callback-only closures with move-capture validation and multiple closures per pipeline |
+| `flowc` | `1,432,184` | `6d03ee251e53a2c52b03594c8d0f9385cb97822dbbd04c44a146e64e5089a5b3` | Self-hosted compiler + ELF64 emitter + mark-sweep GC; Waves 39–52 callback-only closures with move-capture validation, multiple closures, and fallback calls |
 | `flow_fmt` | `17,227` | `9c1a91ff8c708f0356b98e3d61413076552335c79a328933744d8eaae268c405` | Deterministic formatter |
 | `flow_test` | `25,147` | `e6e3926febaacf114d0e71bb4faf0d83918cf5e8ad0e9fe7054acec016568a9e` | Native test runner (`#[test]` + `--json`) |
 | `flow_debug` | `164,688` | `1b8c9ceb1bec26906e0b39f9a03fc7e257e159ebfdbeddc5a0241dd6717b54a2` | Bytecode inspector, disassembler, VM with list `MapCall`, `FoldCall`, `OptionResultCall` and collection callback opcodes, debugger, and symbolication |

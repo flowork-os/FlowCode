@@ -4134,9 +4134,7 @@ use result
 
 
 @b4c_is_callback_alias line:string alias:string
-    line -> split_outside_quotes " -> " -> arrow_parts
-    arrow_parts -> collections.at 0 | "" -> expression
-    expression -> split_outside_quotes " | " -> pipe_parts
+    line -> split_outside_quotes " | " -> pipe_parts
     pipe_parts -> collections.count -> pipe_count
     false -> set found
     0 -> set pipe_idx
@@ -4148,6 +4146,13 @@ use result
         call_word == "call"
             yes ->
                 callback_name == alias
+                    yes ->
+                        true -> found
+        pipe_tokens -> collections.at 0 | "" -> direct_call_word
+        pipe_tokens -> collections.at 1 | "" -> direct_alias_name
+        direct_call_word == "call"
+            yes ->
+                direct_alias_name == alias
                     yes ->
                         true -> found
         pipe_idx + 1 -> pipe_idx
@@ -4326,6 +4331,8 @@ use result
                     pipe_tokens -> collections.count -> pipe_token_count
                     pipe_tokens -> collections.at 1 | "" -> call_word
                     pipe_tokens -> collections.at 2 | "" -> callback_name
+                    pipe_tokens -> collections.at 0 | "" -> direct_call_word
+                    pipe_tokens -> collections.at 1 | "" -> direct_alias_name
                     call_word == "call"
                         yes ->
                             closure_aliases -> collections.contains_key callback_name -> is_named_closure
@@ -4360,9 +4367,43 @@ use result
                                     true -> rewrote_callback
                                     rebuilt_expression -> collections.add rebuilt_part -> rebuilt_expression
                                 no ->
-                                    rebuilt_expression -> collections.add pipe_part -> rebuilt_expression
+                                    direct_call_word != "call"
+                                        yes ->
+                                            rebuilt_expression -> collections.add pipe_part -> rebuilt_expression
                         no ->
-                            rebuilt_expression -> collections.add pipe_part -> rebuilt_expression
+                            direct_call_word != "call"
+                                yes ->
+                                    rebuilt_expression -> collections.add pipe_part -> rebuilt_expression
+                    direct_call_word == "call"
+                        yes ->
+                            closure_aliases -> collections.contains_key direct_alias_name -> is_direct_named_closure
+                            is_direct_named_closure
+                                yes ->
+                                    closure_aliases -> collections.get_or direct_alias_name "" -> direct_closure_info
+                                    direct_closure_info -> text.split "|" -> direct_closure_parts
+                                    direct_closure_parts -> collections.at 0 | "" -> direct_closure_fn
+                                    "call " -> text.append direct_closure_fn -> direct_callback_stage
+                                    2 -> direct_arg_idx
+                                    loop pipe_token_count
+                                        direct_arg_idx >= pipe_token_count
+                                            yes ->
+                                                stop
+                                        pipe_tokens -> collections.at direct_arg_idx | "" -> direct_arg
+                                        direct_callback_stage -> text.append " " -> text.append direct_arg -> direct_callback_stage
+                                        direct_arg_idx + 1 -> direct_arg_idx
+                                    1 -> direct_capture_idx
+                                    direct_closure_parts -> collections.count -> direct_closure_part_count
+                                    loop direct_closure_part_count
+                                        direct_capture_idx >= direct_closure_part_count
+                                            yes ->
+                                                stop
+                                        direct_closure_parts -> collections.at direct_capture_idx | "" -> direct_capture_name
+                                        direct_callback_stage -> text.append " " -> text.append direct_capture_name -> direct_callback_stage
+                                        direct_capture_idx + 1 -> direct_capture_idx
+                                    rebuilt_expression -> collections.add direct_callback_stage -> rebuilt_expression
+                                    true -> rewrote_callback
+                                no ->
+                                    rebuilt_expression -> collections.add pipe_part -> rebuilt_expression
                     pipe_idx + 1 -> pipe_idx
                 rewrote_callback
                     yes ->

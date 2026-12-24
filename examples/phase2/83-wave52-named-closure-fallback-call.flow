@@ -1,0 +1,8 @@
+use collections
+use io
+
+@main
+    2 -> offset
+    closure value:int move offset:int => value + offset -> add_offset
+    [5] -> collections.find 9 | call add_offset 3 -> fallback
+    fallback -> io.show
