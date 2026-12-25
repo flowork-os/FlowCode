@@ -52,6 +52,30 @@ use io
     second_list -> collections.at 0 -> option.unwrap -> second_value
     second_value -> io.show
 
+@make_nested_label label:string
+    closure value:int move label:string => [[label]] -> nested_labels
+    nested_labels -> back
+
+@apply_nested_label ignored:int callback:fn(int) -> list<list<string>>
+    [1, 2] | map call callback -> nested_labels
+    nested_labels -> io.show
+
+@make_nested_flag flag:bool
+    closure value:int move flag:bool => [[flag]] -> nested_flags
+    nested_flags -> back
+
+@apply_nested_flag ignored:int callback:fn(int) -> list<list<bool>>
+    [1, 2] | map call callback -> nested_flags
+    nested_flags -> io.show
+
+@make_nested_scaled factor:float
+    closure value:int move factor:float => [[factor]] -> nested_scaled
+    nested_scaled -> back
+
+@apply_nested_scaled ignored:int callback:fn(int) -> list<list<float>>
+    [1, 2] | map call callback -> nested_scaled
+    nested_scaled -> io.show
+
 @make_label_list label:string
     closure value:int move label:string => [label] -> label_list
     label_list -> back
@@ -76,6 +100,14 @@ use io
     [1, 2] | map call callback -> nested_scaled
     nested_scaled -> io.show
 
+@make_nested_list offset:int
+    closure value:int move offset:int => [[offset]] -> nested
+    nested -> back
+
+@apply_nested_list ignored:int callback:fn(int) -> list<list<int>>
+    [1, 2] | map call callback -> nested_lists
+    nested_lists -> io.show
+
 @main
     10 -> make_adder -> add_ten
     2 -> make_multiplier -> times_two
@@ -93,3 +125,11 @@ use io
     0 -> apply_label_list label_list -> done
     true -> make_flag_list -> flag_list
     0 -> apply_flag_list flag_list -> done
+    7 -> make_nested_list -> nested_list
+    0 -> apply_nested_list nested_list -> done
+    "tag" -> make_nested_label -> nested_label
+    0 -> apply_nested_label nested_label -> done
+    true -> make_nested_flag -> nested_flag
+    0 -> apply_nested_flag nested_flag -> done
+    0.5 -> make_nested_scaled -> nested_scale
+    0 -> apply_nested_scaled nested_scale -> done

@@ -271,6 +271,60 @@ use char
             s -> text.remove 0 -> back
     s -> back
 
+@vm_float_pow2 exponent:int
+    exponent < 0 -> is_negative
+    is_negative
+        yes ->
+            0 - exponent -> magnitude
+            magnitude > 1022
+                yes ->
+                    1022 -> convert.int_to_float -> first_exponent
+                    2.0 -> math.pow first_exponent -> first_power
+                    magnitude - 1022 -> convert.int_to_float -> second_exponent
+                    2.0 -> math.pow second_exponent -> second_power
+                    1.0 / first_power -> first_inverse
+                    1.0 / second_power -> second_inverse
+                    first_inverse * second_inverse -> back
+                no ->
+                    magnitude -> convert.int_to_float -> positive_exponent
+                    2.0 -> math.pow positive_exponent -> positive_power
+                    1.0 / positive_power -> back
+    exponent -> convert.int_to_float -> positive_exponent
+    2.0 -> math.pow positive_exponent -> back
+
+@vm_float_from_bits bits:int
+    0 - 9223372036854775807 - 1 -> int_min
+    bits < 0 -> negative
+    bits -> set unsigned_bits
+    negative
+        yes ->
+            bits - int_min -> unsigned_bits
+    unsigned_bits / 4503599627370496 -> exponent
+    unsigned_bits % 4503599627370496 -> fraction
+    exponent == 2047
+        yes ->
+            "non-finite float constants are not supported by flow_debug VM" -> debug.fail
+    negative
+        yes ->
+            unsigned_bits == 0
+                yes ->
+                    "0" -> back
+    0.0 -> set significand
+    0 -> set scale_exponent
+    exponent == 0
+        yes ->
+            fraction -> convert.int_to_float -> significand
+            -1074 -> scale_exponent
+        no ->
+            fraction + 4503599627370496 -> convert.int_to_float -> significand
+            exponent - 1075 -> scale_exponent
+    scale_exponent -> vm_float_pow2 -> scale
+    significand * scale -> decoded
+    negative
+        yes ->
+            0.0 - decoded -> decoded
+    "${decoded}" -> back
+
 @vm_fmt_val vk:int vi:int vs:string dbg:bool depth:int ar_off:list<int> ar_len:list<int> ar_tag:list<int> el_k:list<int> el_i:list<int> el_s:list<string> mp_off:list<int> mp_len:list<int> me_key:list<string> me_k:list<int> me_i:list<int> me_s:list<string> st_names:list<string> st_fstarts:list<int> st_fcounts:list<int> st_fnames:list<string>
     depth > 16
         yes ->
@@ -296,6 +350,9 @@ use char
                     "\"" -> text.append esc_s -> text.append "\"" -> back
                 no ->
                     vs -> back
+    vk == 8
+        yes ->
+            vs -> back
     vk == 4
         yes ->
             ar_off -> collections.at vi | 0 -> f_loff
@@ -400,6 +457,9 @@ use char
     depth > 16
         yes ->
             0 -> back
+    lk == 8 and rk == 8
+        yes ->
+            "float comparison is not supported in flow_debug VM" -> debug.fail
     lk != rk
         yes ->
             lk < rk
@@ -1402,6 +1462,9 @@ use char
                                                                                                 vk == 3
                                                                                                     yes ->
                                                                                                         "\"" -> text.append vs -> text.append "\"" -> vstr
+                                                                                                vk == 8
+                                                                                                    yes ->
+                                                                                                        vs -> vstr
                                                                                                 lnm -> json_escape -> jlnm
                                                                                                 vstr -> json_escape -> jvstr
                                                                                                 lo_out -> text.append "{\"name\":\"" -> text.append jlnm -> text.append "\",\"value\":\"" -> text.append jvstr -> text.append "\"}" -> lo_out
@@ -1432,6 +1495,9 @@ use char
                                                                                                 vk == 3
                                                                                                     yes ->
                                                                                                         "\"" -> text.append vs -> text.append "\"" -> vstr
+                                                                                                vk == 8
+                                                                                                    yes ->
+                                                                                                        vs -> vstr
                                                                                                 "  " -> text.append lnm -> text.append " = " -> text.append vstr -> io.show
                                                                                                 li_d + 1 -> li_d
                                                                             true -> cmd_done
@@ -1484,7 +1550,11 @@ use char
                                                         st_s -> collections.add sv -> st_s
                                                 ck == 2
                                                     yes ->
-                                                        "float constant not yet supported in flow_debug VM" -> debug.fail
+                                                        c_ints -> collections.at oa | 0 -> float_bits
+                                                        float_bits -> vm_float_from_bits -> float_text
+                                                        st_k -> collections.add 8 -> st_k
+                                                        st_i -> collections.add 0 -> st_i
+                                                        st_s -> collections.add float_text -> st_s
                                                 true -> op_ok
 
                                         tag == 2
@@ -1565,6 +1635,9 @@ use char
                                                             fvk == 3
                                                                 yes ->
                                                                     fout -> text.append fvs -> fout
+                                                            fvk == 8
+                                                                yes ->
+                                                                    fout -> text.append fvs -> fout
                                                     fsi + 1 -> fsi
                                                 st_k -> collections.add 3 -> st_k
                                                 st_i -> collections.add 0 -> st_i
@@ -1614,25 +1687,49 @@ use char
                                             yes ->
                                                 st_k -> collections.last | 0 -> vk
                                                 st_i -> collections.last | 0 -> vi
+                                                st_s -> collections.last | "" -> vs
                                                 st_k -> collections.remove_last -> st_k
                                                 st_i -> collections.remove_last -> st_i
                                                 st_s -> collections.remove_last -> st_s
-                                                oa == 0
+                                                vk == 8
                                                     yes ->
-                                                        0 - vi -> nvi
-                                                        st_k -> collections.add 1 -> st_k
-                                                        st_i -> collections.add nvi -> st_i
-                                                        st_s -> collections.add "" -> st_s
-                                                    no ->
-                                                        vi == 0
+                                                        oa != 0
                                                             yes ->
-                                                                st_k -> collections.add 2 -> st_k
-                                                                st_i -> collections.add 1 -> st_i
+                                                                "unsupported float unary operation in flow_debug VM" -> debug.fail
+                                                        vs -> text.starts_with "-" -> has_negative_sign
+                                                        vs == "0" -> is_positive_zero
+                                                        vs == "-0" -> is_negative_zero
+                                                        is_positive_zero or is_negative_zero -> is_zero
+                                                        is_zero
+                                                            yes ->
+                                                                "0" -> negative_text
+                                                            no ->
+                                                                has_negative_sign
+                                                                    yes ->
+                                                                        vs -> text.remove 0 -> removed_sign
+                                                                        removed_sign -> result.expect "invalid float sign in flow_debug VM" -> negative_text
+                                                                    no ->
+                                                                        "-" -> text.append vs -> negative_text
+                                                        st_k -> collections.add 8 -> st_k
+                                                        st_i -> collections.add 0 -> st_i
+                                                        st_s -> collections.add negative_text -> st_s
+                                                    no ->
+                                                        oa == 0
+                                                            yes ->
+                                                                0 - vi -> nvi
+                                                                st_k -> collections.add 1 -> st_k
+                                                                st_i -> collections.add nvi -> st_i
                                                                 st_s -> collections.add "" -> st_s
                                                             no ->
-                                                                st_k -> collections.add 2 -> st_k
-                                                                st_i -> collections.add 0 -> st_i
-                                                                st_s -> collections.add "" -> st_s
+                                                                vi == 0
+                                                                    yes ->
+                                                                        st_k -> collections.add 2 -> st_k
+                                                                        st_i -> collections.add 1 -> st_i
+                                                                        st_s -> collections.add "" -> st_s
+                                                                    no ->
+                                                                        st_k -> collections.add 2 -> st_k
+                                                                        st_i -> collections.add 0 -> st_i
+                                                                        st_s -> collections.add "" -> st_s
                                                 true -> op_ok
 
                                         tag == 9
@@ -1649,6 +1746,12 @@ use char
                                                 st_k -> collections.remove_last -> st_k
                                                 st_i -> collections.remove_last -> st_i
                                                 st_s -> collections.remove_last -> st_s
+                                                lk == 8 -> left_is_float
+                                                rk == 8 -> right_is_float
+                                                left_is_float or right_is_float -> has_float
+                                                has_float
+                                                    yes ->
+                                                        "float arithmetic and comparisons are not supported in flow_debug VM" -> debug.fail
                                                 oa == 0
                                                     yes ->
                                                         li + ri -> res_i
@@ -1973,6 +2076,9 @@ use char
                                                                                                 "true" -> out_s
                                                                                             no ->
                                                                                                 "false" -> out_s
+                                                                                vk == 8
+                                                                                    yes ->
+                                                                                        vs -> set out_s
                                                                                 st_k -> collections.add 3 -> st_k
                                                                                 st_i -> collections.add 0 -> st_i
                                                                                 st_s -> collections.add out_s -> st_s
@@ -4582,6 +4688,9 @@ use char
                                                                                             no ->
                                                                                                 dpfx -> text.append "false" -> io.show_error
                                                                                 vk == 3
+                                                                                    yes ->
+                                                                                        dpfx -> text.append vs -> io.show_error
+                                                                                vk == 8
                                                                                     yes ->
                                                                                         dpfx -> text.append vs -> io.show_error
                                                                                 st_k -> collections.add 0 -> st_k

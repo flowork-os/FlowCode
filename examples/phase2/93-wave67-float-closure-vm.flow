@@ -1,0 +1,33 @@
+use io
+
+@make_float_capture factor:float
+    closure value:int move factor:float => factor -> captured
+    captured -> back
+
+@apply_scalar_float ignored:int callback:fn(int) -> float
+    [1, 2, 3] | map call callback -> scaled_values
+    scaled_values -> io.show
+
+@format_float value:float
+    "formatted=${value}" -> message
+    message -> io.show
+
+@make_float_list factor:float
+    closure value:int move factor:float => [factor] -> scaled_list
+    scaled_list -> back
+
+@apply_list_float ignored:int callback:fn(int) -> list<float>
+    [1, 2] | map call callback -> nested_scaled
+    nested_scaled -> io.show
+
+@main
+    0.5 -> make_float_capture -> half_callback
+    0 -> apply_scalar_float half_callback -> done
+    0.25 -> make_float_list -> quarter_list_callback
+    0 -> apply_list_float quarter_list_callback -> done
+    -0.5 -> make_float_capture -> negative_half_callback
+    0 -> apply_scalar_float negative_half_callback -> done
+    0.5 -> format_float -> done
+    0.1 -> format_float -> done
+    3.141592653589793 -> format_float -> done
+    -0.0 -> format_float -> done

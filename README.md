@@ -44,7 +44,7 @@ Static W^X ELF64 binaries · Conservative Mark-Sweep GC · Deterministic `.flowc
 
 | Capability | What FlowCode Delivers |
 |---|---|
-| **Self-hosted native compiler** | `bin/flowc` compiles itself (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,480,341` B). |
+| **Self-hosted native compiler** | `bin/flowc` compiles itself (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,481,296` B). |
 | **Static W^X ELF64 output** | Two-segment `PF_R\|PF_X` + `PF_R\|PF_W` binaries with direct Linux syscalls — zero dynamic linker, zero external libc. |
 | **Conservative Mark-Sweep GC** | 12 segregated free lists + immediate `munmap` reclamation for large allocations (`> 4096` B) keep RSS flat under heavy churn. |
 | **Readable, explicit syntax** | Significant 4-space indentation, left-to-right data pipelines (`->`), explicit `Option`/`Result` handling, no hidden ambient exceptions. |
@@ -113,10 +113,10 @@ All **9 static W^X ELF64 binaries** ship prebuilt in `bin/` (total **`2,136,426`
 | Binary | Size | Responsibility |
 |---|---:|---|
 | `bin/flow` | 17,819 B | Unified CLI driver (`build`, `run`, `check`, `emit`, `fmt`, `test`, `debug`, `pkg`, `lsp`, `freestanding`, `version`) |
-| `bin/flowc` | 1,480,341 B | Self-hosted compiler, `.flowc` v1/v2 emitter, native x86-64 ELF64 codegen, and conservative mark-sweep GC |
+| `bin/flowc` | 1,481,882 B | Self-hosted compiler, `.flowc` v1/v2 emitter, native x86-64 ELF64 codegen, and conservative mark-sweep GC |
 | `bin/flow_fmt` | 17,227 B | Deterministic 4-space source formatter (`--check`, `--write`, `--stdout`) |
 | `bin/flow_test` | 25,147 B | Native test runner with `#[test]` / `@test_*` discovery, `--flowc`, and `--json` output |
-| `bin/flow_debug` | 275,482 B | Bytecode inspector, disassembler, `FLWC` v1/v2 VM runner (41/41 opcodes; callback ops and `Option<struct>` unwrapping), and interactive debugger (`bt`, `locals`, breakpoints) |
+| `bin/flow_debug` | 279,748 B | Bytecode inspector, disassembler, `FLWC` v1/v2 VM runner (41/41 opcodes; callback ops, `Option<struct>` unwrapping, float closure-value transport and formatting), and interactive debugger (`bt`, `locals`, breakpoints); float arithmetic/comparison remain explicitly unsupported |
 | `bin/flow_lsp` | 60,837 B | Zero-dependency JSON-RPC 2.0 Language Server over stdio (diagnostics, symbols, hover, definition, completion, formatting) |
 | `bin/flow_pkg` | 56,753 B | Deterministic `FLPK` v2 package tool with SHA-256, audited Ed25519 signature verification (`--pubkey`/`--trust`/`--verifier`), legacy v1 compatibility, and tamper rejection |
 | `bin/flow_freestanding` | 106,380 B | Bare-metal `@no_std` / `@kernel` compiler emitting Multiboot2 ELF64, UEFI PE32+, raw `--flat` binaries, fixed-address globals, raw-memory primitives, and full Step 7D.2 selftests (`idt`/`pmm`/`paging`/`sched`/`kcap`/`pic`/`pit`/`pci`/`ring3`/`preempt`/`ps2`/`rtc`/`ata`) |
@@ -285,7 +285,7 @@ FlowCode v1 is **not an OS sandbox for untrusted code**. Native executables enfo
 
 Active development tracks four priorities in [doc/ROADMAP.md](./doc/ROADMAP.md):
 
-1. **28 remaining inventory entries (`1 PARTIAL` · `27 DEFERRED`):** finish `#025` first, then Batches B6–B8 in dependency order. Its verified native/VM subset includes returned/stored closures and structural `fn(Args...) -> Return` callback parameters with input type/arity, scalar return, and `list<int>` return checks; other aggregate returns, ownership, and backend parity remain open.
+1. **28 remaining inventory entries (`1 PARTIAL` · `27 DEFERRED`):** finish `#025` first, then Batches B6–B8 in dependency order. Its verified native/VM subset includes returned/stored closures and structural `fn(Args...) -> Return` callback parameters with input type/arity, scalar and primitive-list return checks through two list levels; deeper nesting, other aggregates, ownership, and backend parity remain open.
 2. **Phase 5:** publish and confirm hosted AFL++ fuzz CI and complete aggregate multi-task memory limits.
 3. **Phase 8:** finish general SSA/LICM, linear-scan register allocation, SoA layouts, and loop auto-vectorization.
 4. **Phase 11 (Polyglot Interop & External Hosts):** keep `compiler_fc/` and `bin/` zero-dependency while expanding C/C++, Rust, Python, Go, Dart/Flutter, and JS/TS/Tauri support via `libflowcode_ffi.so`, Desktop Bridge v1, and `bin/flow_wasm` ([doc/POLYGLOT_INTEROP_ROADMAP.md](./doc/POLYGLOT_INTEROP_ROADMAP.md)).

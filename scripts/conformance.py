@@ -2229,7 +2229,9 @@ def run_structural_closure_callable_checks(td: str):
     expected = (
         "[11, 12, 13]\n[2, 4, 6]\n[a!, b!]\n"
         "[false, true]\n1\n2\n10\n[[tag], [tag]]\n"
-        "[[true], [true]]\n"
+        "[[true], [true]]\n[[[7]], [[7]]]\n"
+        "[[[tag]], [[tag]]]\n[[[true]], [[true]]]\n"
+        "[[[0.5]], [[0.5]]]\n"
     )
     native = os.path.join(td, "structural_closure_callable")
     build = subprocess.run(
@@ -2354,6 +2356,245 @@ def run_structural_closure_callable_checks(td: str):
         f"err={float_list_run.stderr!r}"
     )
 
+    float_closure_example = os.path.join(
+        FLOW_DIR, "examples/phase2/93-wave67-float-closure-vm.flow"
+    )
+    float_closure_expected = (
+        "[0.5, 0.5, 0.5]\n[[0.25], [0.25]]\n"
+        "[-0.5, -0.5, -0.5]\nformatted=0.5\nformatted=0.1\n"
+        "formatted=3.141592654\nformatted=0\n"
+    )
+    float_closure_check = subprocess.run(
+        [FLOWC, "check", float_closure_example],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert float_closure_check.returncode == 0, (
+        f"float closure VM fixture failed to check: "
+        f"rc={float_closure_check.returncode} "
+        f"out={float_closure_check.stdout!r} err={float_closure_check.stderr!r}"
+    )
+    float_closure_native = os.path.join(td, "float_closure_vm_native")
+    float_closure_build = subprocess.run(
+        [
+            FLOWC,
+            "build",
+            float_closure_example,
+            "-o",
+            float_closure_native,
+            "--native",
+        ],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert float_closure_build.returncode == 0, (
+        f"float closure VM fixture failed to build natively: "
+        f"rc={float_closure_build.returncode} "
+        f"out={float_closure_build.stdout!r} err={float_closure_build.stderr!r}"
+    )
+    float_closure_native_run = subprocess.run(
+        [float_closure_native],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert (
+        float_closure_native_run.returncode == 0
+        and float_closure_native_run.stdout == float_closure_expected
+    ), (
+        f"float closure native output mismatch: "
+        f"rc={float_closure_native_run.returncode} "
+        f"out={float_closure_native_run.stdout!r} "
+        f"err={float_closure_native_run.stderr!r}"
+    )
+    float_closure_bytecode = os.path.join(td, "float_closure_vm.flowc")
+    float_closure_bytecode_build = subprocess.run(
+        [FLOWC, "build", float_closure_example, "-o", float_closure_bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert float_closure_bytecode_build.returncode == 0, (
+        f"float closure bytecode build failed: "
+        f"rc={float_closure_bytecode_build.returncode} "
+        f"out={float_closure_bytecode_build.stdout!r} "
+        f"err={float_closure_bytecode_build.stderr!r}"
+    )
+    float_closure_vm_run = subprocess.run(
+        [FLOW, "debug", "run", float_closure_bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert (
+        float_closure_vm_run.returncode == 0
+        and float_closure_vm_run.stdout == float_closure_expected
+    ), (
+        f"float closure VM output mismatch: "
+        f"rc={float_closure_vm_run.returncode} "
+        f"out={float_closure_vm_run.stdout!r} "
+        f"err={float_closure_vm_run.stderr!r}"
+    )
+
+    float_type_mismatch_source = os.path.join(
+        td, "float_closure_scalar_return_mismatch.flow"
+    )
+    with open(float_type_mismatch_source, "w", encoding="utf-8") as fh:
+        fh.write(
+            "use io\n"
+            "@make_float factor:float\n"
+            "    closure value:int move factor:float => factor -> captured\n"
+            "    captured -> back\n"
+            "@apply_int ignored:int callback:fn(int) -> int\n"
+            "    [1] | map call callback -> values\n"
+            "    values -> io.show\n"
+            "@main\n"
+            "    0.5 -> make_float -> float_callback\n"
+            "    0 -> apply_int float_callback -> done\n"
+        )
+    float_type_mismatch = subprocess.run(
+        [FLOWC, "check", float_type_mismatch_source],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert (
+        float_type_mismatch.returncode != 0
+        and "structural callable return type mismatch"
+        in float_type_mismatch.stderr + float_type_mismatch.stdout
+    ), (
+        f"float closure with a mismatched scalar return type was accepted: "
+        f"rc={float_type_mismatch.returncode} "
+        f"out={float_type_mismatch.stdout!r} "
+        f"err={float_type_mismatch.stderr!r}"
+    )
+
+    float_arithmetic_source = os.path.join(
+        td, "float_vm_unsupported_arithmetic.flow"
+    )
+    with open(float_arithmetic_source, "w", encoding="utf-8") as fh:
+        fh.write(
+            "use io\n"
+            "@main\n"
+            "    0.5 + 0.25 -> sum\n"
+            "    sum -> io.show\n"
+        )
+    float_arithmetic_check = subprocess.run(
+        [FLOWC, "check", float_arithmetic_source],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert float_arithmetic_check.returncode == 0, (
+        f"float arithmetic diagnostic fixture failed to check: "
+        f"rc={float_arithmetic_check.returncode} "
+        f"out={float_arithmetic_check.stdout!r} "
+        f"err={float_arithmetic_check.stderr!r}"
+    )
+    float_arithmetic_bytecode = os.path.join(
+        td, "float_vm_unsupported_arithmetic.flowc"
+    )
+    float_arithmetic_build = subprocess.run(
+        [
+            FLOWC,
+            "build",
+            float_arithmetic_source,
+            "-o",
+            float_arithmetic_bytecode,
+        ],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert float_arithmetic_build.returncode == 0, (
+        f"float arithmetic bytecode build failed: "
+        f"rc={float_arithmetic_build.returncode} "
+        f"out={float_arithmetic_build.stdout!r} "
+        f"err={float_arithmetic_build.stderr!r}"
+    )
+    float_arithmetic_vm = subprocess.run(
+        [FLOW, "debug", "run", float_arithmetic_bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert (
+        float_arithmetic_vm.returncode != 0
+        and "float arithmetic and comparisons are not supported in flow_debug VM"
+        in float_arithmetic_vm.stderr + float_arithmetic_vm.stdout
+    ), (
+        f"unsupported float arithmetic did not fail explicitly: "
+        f"rc={float_arithmetic_vm.returncode} "
+        f"out={float_arithmetic_vm.stdout!r} "
+        f"err={float_arithmetic_vm.stderr!r}"
+    )
+
+    float_comparison_source = os.path.join(
+        td, "float_vm_unsupported_comparison.flow"
+    )
+    with open(float_comparison_source, "w", encoding="utf-8") as fh:
+        fh.write(
+            "use io\n"
+            "@main\n"
+            "    0.5 < 0.75 -> is_less\n"
+            "    is_less -> io.show\n"
+        )
+    float_comparison_check = subprocess.run(
+        [FLOWC, "check", float_comparison_source],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert float_comparison_check.returncode == 0, (
+        f"float comparison diagnostic fixture failed to check: "
+        f"rc={float_comparison_check.returncode} "
+        f"out={float_comparison_check.stdout!r} "
+        f"err={float_comparison_check.stderr!r}"
+    )
+    float_comparison_bytecode = os.path.join(
+        td, "float_vm_unsupported_comparison.flowc"
+    )
+    float_comparison_build = subprocess.run(
+        [
+            FLOWC,
+            "build",
+            float_comparison_source,
+            "-o",
+            float_comparison_bytecode,
+        ],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert float_comparison_build.returncode == 0, (
+        f"float comparison bytecode build failed: "
+        f"rc={float_comparison_build.returncode} "
+        f"out={float_comparison_build.stdout!r} "
+        f"err={float_comparison_build.stderr!r}"
+    )
+    float_comparison_vm = subprocess.run(
+        [FLOW, "debug", "run", float_comparison_bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert (
+        float_comparison_vm.returncode != 0
+        and "float arithmetic and comparisons are not supported in flow_debug VM"
+        in float_comparison_vm.stderr + float_comparison_vm.stdout
+    ), (
+        f"unsupported float comparison did not fail explicitly: "
+        f"rc={float_comparison_vm.returncode} "
+        f"out={float_comparison_vm.stdout!r} "
+        f"err={float_comparison_vm.stderr!r}"
+    )
+
     list_mismatch_source = os.path.join(
         td, "structural_closure_list_string_return_mismatch.flow"
     )
@@ -2421,10 +2662,10 @@ def run_structural_closure_callable_checks(td: str):
         f"err={bool_float_mismatch.stderr!r}"
     )
 
-    nested_list_source = os.path.join(
-        td, "structural_closure_nested_list_return_unsupported.flow"
+    nested_list_mismatch_source = os.path.join(
+        td, "structural_closure_nested_list_return_mismatch.flow"
     )
-    with open(nested_list_source, "w", encoding="utf-8") as fh:
+    with open(nested_list_mismatch_source, "w", encoding="utf-8") as fh:
         fh.write(
             "use io\n"
             "@make_int_list offset:int\n"
@@ -2438,20 +2679,108 @@ def run_structural_closure_callable_checks(td: str):
             "    0 -> make_int_list -> list_callback\n"
             "    0 -> apply_nested_list list_callback -> done\n"
         )
-    nested_list = subprocess.run(
-        [FLOWC, "check", nested_list_source],
+    nested_list_mismatch = subprocess.run(
+        [FLOWC, "check", nested_list_mismatch_source],
         env=ZR_ENV,
         capture_output=True,
         text=True,
     )
-    assert nested_list.returncode != 0 and (
-        "unsupported structural callable return type: list<list<int>>"
-        in nested_list.stderr + nested_list.stdout
+    assert nested_list_mismatch.returncode != 0 and (
+        "structural callable return type mismatch"
+        in nested_list_mismatch.stderr + nested_list_mismatch.stdout
     ), (
-        "nested structural callable return signature was not rejected explicitly: "
-        f"rc={nested_list.returncode} out={nested_list.stdout!r} "
-        f"err={nested_list.stderr!r}"
+        "structural list<list<int>> return signature accepted a list<int> callback: "
+        f"rc={nested_list_mismatch.returncode} "
+        f"out={nested_list_mismatch.stdout!r} "
+        f"err={nested_list_mismatch.stderr!r}"
     )
+
+    nested_type_mismatch_cases = (
+        ("string_from_bool", "bool", "true", "list<list<string>>"),
+        ("bool_from_float", "float", "0.5", "list<list<bool>>"),
+        ("float_from_string", "string", '"tag"', "list<list<float>>"),
+    )
+    for label, actual_element_type, capture_value, expected_type in (
+        nested_type_mismatch_cases
+    ):
+        nested_mismatch_source = os.path.join(
+            td, f"structural_closure_nested_{label}_mismatch.flow"
+        )
+        with open(nested_mismatch_source, "w", encoding="utf-8") as fh:
+            fh.write(
+                "use io\n"
+                f"@make_nested_actual captured:{actual_element_type}\n"
+                f"    closure value:int move captured:{actual_element_type} "
+                "=> [[captured]] -> returned\n"
+                "    returned -> back\n"
+                f"@apply_nested_expected ignored:int callback:fn(int) -> "
+                f"{expected_type}\n"
+                "    [1, 2] | map call callback -> mapped\n"
+                "    mapped -> io.show\n"
+                "@main\n"
+                f"    {capture_value} -> make_nested_actual -> nested_callback\n"
+                "    0 -> apply_nested_expected nested_callback -> done\n"
+            )
+        nested_mismatch = subprocess.run(
+            [FLOWC, "check", nested_mismatch_source],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        assert nested_mismatch.returncode != 0 and (
+            "structural callable return type mismatch"
+            in nested_mismatch.stderr + nested_mismatch.stdout
+        ), (
+            f"nested {expected_type} return signature accepted "
+            f"list<list<{actual_element_type}>>: "
+            f"rc={nested_mismatch.returncode} "
+            f"out={nested_mismatch.stdout!r} "
+            f"err={nested_mismatch.stderr!r}"
+        )
+
+    deep_nested_cases = (
+        ("int", "0"),
+        ("string", '"tag"'),
+        ("bool", "true"),
+        ("float", "0.5"),
+    )
+    for element_type, capture_value in deep_nested_cases:
+        deep_return_type = (
+            f"list<list<list<{element_type}>>>"
+        )
+        deep_nested_source = os.path.join(
+            td, f"structural_closure_deep_nested_{element_type}_unsupported.flow"
+        )
+        with open(deep_nested_source, "w", encoding="utf-8") as fh:
+            fh.write(
+                "use io\n"
+                f"@make_deep_nested captured:{element_type}\n"
+                f"    closure value:int move captured:{element_type} "
+                "=> [[[captured]]] -> returned\n"
+                "    returned -> back\n"
+                f"@apply_deep_nested ignored:int callback:fn(int) -> "
+                f"{deep_return_type}\n"
+                "    [1, 2] | map call callback -> mapped\n"
+                "    mapped -> io.show\n"
+                "@main\n"
+                f"    {capture_value} -> make_deep_nested -> nested_callback\n"
+                "    0 -> apply_deep_nested nested_callback -> done\n"
+            )
+        deep_nested = subprocess.run(
+            [FLOWC, "check", deep_nested_source],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        assert deep_nested.returncode != 0 and (
+            f"unsupported structural callable return type: {deep_return_type}"
+            in deep_nested.stderr + deep_nested.stdout
+        ), (
+            "deeper nested structural callable return signature was not "
+            f"rejected explicitly: type={deep_return_type} "
+            f"rc={deep_nested.returncode} out={deep_nested.stdout!r} "
+            f"err={deep_nested.stderr!r}"
+        )
 
     invalid_cases = (
         (
@@ -2740,7 +3069,12 @@ def main():
         "map=map_err=and_then native_vm=OK neg=2/2"
     )
     print("WAVE60_STRUCTURAL_CALLABLES=OK native_vm=OK arg_type=arity negatives=2/2")
-    print("WAVE65_STRUCTURAL_LIST_RETURNS=OK native_vm=OK mismatch_neg=2/2 nested_unsupported=1/1")
+    print("WAVE65_STRUCTURAL_LIST_RETURNS=OK native_vm=OK mismatch_neg=2/2")
+    print("WAVE66_STRUCTURAL_NESTED_LIST_RETURNS=OK native_vm=OK type_mismatch=1/1 deeper_unsupported=1/1")
+    print(
+        "WAVE68_NESTED_PRIMITIVE_LIST_RETURNS=OK native_vm=OK "
+        "mismatch_neg=3/3 depth3_unsupported=4/4"
+    )
     print("WAVE63_CLOSURE_CAPTURES=OK read_only=native_vm=OK mutation_neg=1/1")
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
     print(f"SUPPORTED_193_CONFORMANCE=OK covered={sup_verified}/193")
