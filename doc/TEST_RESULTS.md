@@ -13,6 +13,13 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### Wave 63 — Immutable Move-Capture Verification (`2026-12-25`)
+
+- **Regression:** added `examples/phase2/92-wave63-immutable-move-capture.flow` for repeated native/VM reads of one moved capture. `scripts/conformance.py::run_w63_closure_capture_immutability_checks` rejects `mem.replace` on that capture with the specific mutable-binding diagnostic. The existing immutable parameter lowering required no compiler or `.flowc` change.
+- **Fixed-point:** `scripts/rebuild_flowc.sh` regenerated a byte-identical compiler (`1,480,757` B; generated source `2,380,050` B).
+- **Verification:** `scripts/verify.sh` → **`12/12` PASS** (Phase 1 `11/11`, Phase 2 `92/92`); `scripts/conformance.py` → **`104/104` examples**, **`193/193` supported probes**, `FLOWCODE_CONFORMANCE=PASS`; `scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**; formatting → **OK**; `bin/SHA256SUMS` → **`9/9 OK`**.
+- **Scope:** `#025` remains **PARTIAL**. Other aggregate returns, broader closure storage, differing-payload Result branches, complete ownership/resource semantics, lifecycle integration, and `flow_wasm` support remain open.
+
 ### Wave 62 — Structural Callable `list<int>` Return Checks (`2026-12-25`)
 
 - **Compiler change:** generated structural return markers validate `list<int>` against the specialized closure invoker's inferred type. Other scalar-element list returns (`list<bool>`, `list<string>`, `list<float>`) are explicitly rejected until type identity is validated correctly. Generic-aware header splitting no longer treats the `>` in `->` as a generic close when a callback signature contains a collection type. No `.flowc` wire-format change.

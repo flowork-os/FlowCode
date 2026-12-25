@@ -1,0 +1,10 @@
+use io
+
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@main
+    10 -> make_adder -> add_ten
+    [1, 2, 3] | map call add_ten -> results
+    results -> io.show

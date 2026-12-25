@@ -2393,6 +2393,78 @@ def run_structural_closure_callable_checks(td: str):
         )
 
 
+def run_w63_closure_capture_immutability_checks(td: str):
+    example = os.path.join(
+        FLOW_DIR, "examples/phase2/92-wave63-immutable-move-capture.flow"
+    )
+    expected = "[11, 12, 13]\n"
+    native = os.path.join(td, "w63_immutable_move_capture")
+    build = subprocess.run(
+        [FLOWC, "build", example, "-o", native, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert build.returncode == 0, (
+        f"w63 immutable move-capture failed to compile: "
+        f"rc={build.returncode} out={build.stdout!r} err={build.stderr!r}"
+    )
+    run = subprocess.run(
+        [native], env=ZR_ENV, capture_output=True, text=True, timeout=10
+    )
+    assert run.returncode == 0 and run.stdout == expected, (
+        f"w63 native immutable move-capture mismatch: "
+        f"rc={run.returncode} out={run.stdout!r} err={run.stderr!r}"
+    )
+    bytecode = os.path.join(td, "w63_immutable_move_capture.flowc")
+    bytecode_build = subprocess.run(
+        [FLOW, "build", example, "-o", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert bytecode_build.returncode == 0, (
+        f"w63 immutable move-capture bytecode build failed: "
+        f"rc={bytecode_build.returncode} out={bytecode_build.stdout!r} "
+        f"err={bytecode_build.stderr!r}"
+    )
+    vm_run = subprocess.run(
+        [FLOW, "debug", "run", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert vm_run.returncode == 0 and vm_run.stdout == expected, (
+        f"w63 VM immutable move-capture mismatch: "
+        f"rc={vm_run.returncode} out={vm_run.stdout!r} err={vm_run.stderr!r}"
+    )
+
+    invalid_source = os.path.join(td, "w63_mutated_move_capture.flow")
+    with open(invalid_source, "w", encoding="utf-8") as fh:
+        fh.write(
+            "use mem\n"
+            "@main\n"
+            "    10 -> set offset\n"
+            "    closure value:int move offset:int => "
+            "mem.replace offset value -> back\n"
+        )
+    invalid = subprocess.run(
+        [FLOWC, "check", invalid_source],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    diagnostic = invalid.stderr + invalid.stdout
+    assert (
+        invalid.returncode != 0
+        and "mem.replace requires a mutable binding: offset" in diagnostic
+    ), (
+        f"w63 accepted mutation of a moved closure capture: "
+        f"rc={invalid.returncode} out={invalid.stdout!r} err={invalid.stderr!r}"
+    )
+
+
 def run_native_list_return_type_check(td: str):
     example = os.path.join(
         FLOW_DIR, "examples/phase2/90-native-list-return-type.flow"
@@ -2482,6 +2554,7 @@ def main():
         run_w56_closure_callback_param_ops_checks(td)
         run_w57_closure_callback_param_option_result_checks(td)
         run_structural_closure_callable_checks(td)
+        run_w63_closure_capture_immutability_checks(td)
         run_native_list_return_type_check(td)
         wh_sz, wc_sz, wh_node = run_wasm_selfhosted_check(td)
         sup_verified = run_supported_138_probes(td)
@@ -2544,6 +2617,7 @@ def main():
         "map=map_err=and_then native_vm=OK neg=2/2"
     )
     print("WAVE60_STRUCTURAL_CALLABLES=OK native_vm=OK arg_type=arity negatives=2/2")
+    print("WAVE63_CLOSURE_CAPTURES=OK read_only=native_vm=OK mutation_neg=1/1")
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
     print(f"SUPPORTED_193_CONFORMANCE=OK covered={sup_verified}/193")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")
