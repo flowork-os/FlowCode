@@ -2228,7 +2228,7 @@ def run_structural_closure_callable_checks(td: str):
     )
     expected = (
         "[11, 12, 13]\n[2, 4, 6]\n[a!, b!]\n"
-        "[false, true]\n1\n2\n10\n"
+        "[false, true]\n1\n2\n10\n[[tag], [tag]]\n"
     )
     native = os.path.join(td, "structural_closure_callable")
     build = subprocess.run(
@@ -2298,7 +2298,7 @@ def run_structural_closure_callable_checks(td: str):
         f"err={float_check.stderr!r}"
     )
 
-    for element_type in ("bool", "string", "float"):
+    for element_type in ("bool", "float"):
         list_source = os.path.join(
             td, f"structural_closure_list_{element_type}.flow"
         )
@@ -2329,6 +2329,39 @@ def run_structural_closure_callable_checks(td: str):
             f"rc={list_check.returncode} out={list_check.stdout!r} "
             f"err={list_check.stderr!r}"
         )
+
+    list_mismatch_source = os.path.join(
+        td, "structural_closure_list_string_return_mismatch.flow"
+    )
+    with open(list_mismatch_source, "w", encoding="utf-8") as fh:
+        fh.write(
+            "use io\n"
+            "@make_int_list offset:int\n"
+            "    closure value:int move offset:int => [offset] -> returned\n"
+            "    returned -> back\n"
+            "@apply_string_list ignored:int "
+            "callback:fn(int) -> list<string>\n"
+            "    [1, 2] | map call callback -> mapped\n"
+            "    mapped -> io.show\n"
+            "@main\n"
+            "    0 -> make_int_list -> int_list_callback\n"
+            "    0 -> apply_string_list int_list_callback -> done\n"
+        )
+    list_mismatch = subprocess.run(
+        [FLOWC, "check", list_mismatch_source],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert (
+        list_mismatch.returncode != 0
+        and "structural callable return type mismatch"
+        in list_mismatch.stderr + list_mismatch.stdout
+    ), (
+        f"structural list<string> return signature accepted a list<int> callback: "
+        f"rc={list_mismatch.returncode} out={list_mismatch.stdout!r} "
+        f"err={list_mismatch.stderr!r}"
+    )
 
     invalid_cases = (
         (
@@ -2617,6 +2650,7 @@ def main():
         "map=map_err=and_then native_vm=OK neg=2/2"
     )
     print("WAVE60_STRUCTURAL_CALLABLES=OK native_vm=OK arg_type=arity negatives=2/2")
+    print("WAVE64_STRUCTURAL_LIST_STRING_RETURN=OK native_vm=OK mismatch_neg=1/1")
     print("WAVE63_CLOSURE_CAPTURES=OK read_only=native_vm=OK mutation_neg=1/1")
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
     print(f"SUPPORTED_193_CONFORMANCE=OK covered={sup_verified}/193")

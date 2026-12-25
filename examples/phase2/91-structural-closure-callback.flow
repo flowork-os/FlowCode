@@ -52,6 +52,14 @@ use io
     second_list -> collections.at 0 -> option.unwrap -> second_value
     second_value -> io.show
 
+@make_label_list label:string
+    closure value:int move label:string => [label] -> label_list
+    label_list -> back
+
+@apply_label_list ignored:int callback:fn(int) -> list<string>
+    [1, 2] | map call callback -> nested_labels
+    nested_labels -> io.show
+
 @main
     10 -> make_adder -> add_ten
     2 -> make_multiplier -> times_two
@@ -65,3 +73,5 @@ use io
     0 -> apply_printer printer -> done
     10 -> make_singleton -> singleton
     0 -> apply_list_callback singleton -> done
+    "tag" -> make_label_list -> label_list
+    0 -> apply_label_list label_list -> done

@@ -13,6 +13,14 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### Wave 64 — Structural Callable `list<string>` Return Checks (`2026-12-25`)
+
+- **Compiler change:** generated structural return markers now validate `list<string>` against the specialized closure invoker. The helper returns a string-list literal so type inference establishes the exact element type; it does not rely on an unconstrained parameter that the native pre-pass would infer as `int`. `list<bool>` and `list<float>` signatures remain explicitly unsupported. No `.flowc` format change.
+- **Regression:** `examples/phase2/91-structural-closure-callback.flow` verifies a captured `list<string>` callback through native and VM execution (`[[tag], [tag]]`). `scripts/conformance.py::run_structural_closure_callable_checks` rejects a `list<int>` callback for a `list<string>` signature and verifies the unsupported `list<bool>`/`list<float>` diagnostics.
+- **Fixed-point:** `scripts/rebuild_flowc.sh` generated `2,380,272` B of compiler source and byte-identical stage-1/stage-2 compilers (`1,480,851` B).
+- **Verification:** `scripts/verify.sh` → **`12/12` PASS** (Phase 1 `11/11`, Phase 2 `92/92`); `scripts/conformance.py` → **`104/104` examples**, **`193/193` supported probes**, `FLOWCODE_CONFORMANCE=PASS`; `scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**; `bin/SHA256SUMS` → **`9/9 OK`**. The changed example passes `flow fmt --check`.
+- **Scope:** `#025` remains **PARTIAL**. `list<bool>`, `list<float>`, nested and other aggregate return types, broader storage, differing-payload Result branches, complete ownership/resource semantics, lifecycle integration, and `flow_wasm` support remain open.
+
 ### Wave 63 — Immutable Move-Capture Verification (`2026-12-25`)
 
 - **Regression:** added `examples/phase2/92-wave63-immutable-move-capture.flow` for repeated native/VM reads of one moved capture. `scripts/conformance.py::run_w63_closure_capture_immutability_checks` rejects `mem.replace` on that capture with the specific mutable-binding diagnostic. The existing immutable parameter lowering required no compiler or `.flowc` change.

@@ -5869,6 +5869,9 @@ use result
                                             yes ->
                                                 " __flow_callable_marker:int" -> set return_check_params
                                                 "    [__flow_callable_marker] -> back" -> set return_check_body
+                                        list_return_element_type == "string"
+                                            yes ->
+                                                "    [\"\"] -> back" -> set return_check_body
                                 return_check_body -> text.is_empty -> unsupported_return_type
                                 unsupported_return_type
                                     yes ->
