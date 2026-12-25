@@ -43,12 +43,14 @@
 #define FLWC_FNV_OFFSET 0xcbf29ce484222325ULL
 #define FLWC_FNV_PRIME  0x0100000001b3ULL
 #define MAX_CAPTURE_BYTES (16u * 1024u * 1024u)
+#define MAX_BRIDGE_ARGS_BYTES 65536u
 
 struct FlowEngineHandle {
     uint8_t *artifact;
     size_t artifact_len;
     uint32_t capabilities;
     char *project_root;
+    bool allow_stdin;
     bool allow_stdout;
     bool allow_stderr;
     bool allow_clock;
@@ -83,32 +85,47 @@ static uint64_t fnv1a64(const uint8_t *buf, size_t len) {
     return h;
 }
 
-static bool is_valid_utf8(const char *s) {
-    const uint8_t *p = (const uint8_t *)s;
-    while (*p) {
-        if (p[0] < 0x80u) {
-            p += 1;
-        } else if ((p[0] & 0xE0u) == 0xC0u) {
-            if ((p[1] & 0xC0u) != 0x80u || p[0] < 0xC2u) return false;
-            p += 2;
-        } else if ((p[0] & 0xF0u) == 0xE0u) {
-            if ((p[1] & 0xC0u) != 0x80u || (p[2] & 0xC0u) != 0x80u) return false;
-            uint32_t cp = ((uint32_t)(p[0] & 0x0Fu) << 12) |
-                          ((uint32_t)(p[1] & 0x3Fu) << 6) |
-                          (uint32_t)(p[2] & 0x3Fu);
+static bool is_valid_utf8_len(const uint8_t *p, size_t len) {
+    size_t i = 0;
+    while (i < len) {
+        if (p[i] < 0x80u) {
+            i += 1;
+        } else if ((p[i] & 0xE0u) == 0xC0u) {
+            if (i + 1 >= len || (p[i + 1] & 0xC0u) != 0x80u || p[i] < 0xC2u) return false;
+            i += 2;
+        } else if ((p[i] & 0xF0u) == 0xE0u) {
+            if (i + 2 >= len || (p[i + 1] & 0xC0u) != 0x80u || (p[i + 2] & 0xC0u) != 0x80u) return false;
+            uint32_t cp = ((uint32_t)(p[i] & 0x0Fu) << 12) |
+                          ((uint32_t)(p[i + 1] & 0x3Fu) << 6) |
+                          (uint32_t)(p[i + 2] & 0x3Fu);
             if (cp < 0x800u || (cp >= 0xD800u && cp <= 0xDFFFu)) return false;
-            p += 3;
-        } else if ((p[0] & 0xF8u) == 0xF0u) {
-            if ((p[1] & 0xC0u) != 0x80u || (p[2] & 0xC0u) != 0x80u || (p[3] & 0xC0u) != 0x80u) return false;
-            uint32_t cp = ((uint32_t)(p[0] & 0x07u) << 18) |
-                          ((uint32_t)(p[1] & 0x3Fu) << 12) |
-                          ((uint32_t)(p[2] & 0x3Fu) << 6) |
-                          (uint32_t)(p[3] & 0x3Fu);
+            i += 3;
+        } else if ((p[i] & 0xF8u) == 0xF0u) {
+            if (i + 3 >= len || (p[i + 1] & 0xC0u) != 0x80u || (p[i + 2] & 0xC0u) != 0x80u || (p[i + 3] & 0xC0u) != 0x80u) return false;
+            uint32_t cp = ((uint32_t)(p[i] & 0x07u) << 18) |
+                          ((uint32_t)(p[i + 1] & 0x3Fu) << 12) |
+                          ((uint32_t)(p[i + 2] & 0x3Fu) << 6) |
+                          (uint32_t)(p[i + 3] & 0x3Fu);
             if (cp < 0x10000u || cp > 0x10FFFFu) return false;
-            p += 4;
+            i += 4;
         } else {
             return false;
         }
+    }
+    return true;
+}
+
+static bool is_valid_utf8(const char *s) {
+    return is_valid_utf8_len((const uint8_t *)s, strlen(s));
+}
+
+static bool is_valid_fn_name(const char *s) {
+    if (!s || !s[0]) return false;
+    for (size_t i = 0; s[i]; i++) {
+        char c = s[i];
+        bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' ||
+                  (i > 0 && c >= '0' && c <= '9');
+        if (!ok) return false;
     }
     return true;
 }
@@ -177,10 +194,17 @@ uint32_t flow_ffi_abi_version(void) {
     return FLOW_FFI_ABI_VERSION;
 }
 
-FlowCStatus flow_engine_new_from_artifact(
+static void zero_buf(FlowCBuffer *b) {
+    b->ptr = NULL;
+    b->len = 0;
+    b->cap = 0;
+}
+
+FlowCStatus flow_engine_new_from_artifact_v2(
     const uint8_t *artifact_ptr,
     size_t artifact_len,
     const char *project_root,
+    bool allow_stdin,
     bool allow_stdout,
     bool allow_stderr,
     bool allow_clock,
@@ -234,7 +258,7 @@ FlowCStatus flow_engine_new_from_artifact(
     if ((caps & FLWC_BIT_FILESYSTEM) != 0u && !allow_filesystem) {
         return FLOW_STATUS_CAPABILITY_DENIED;
     }
-    if ((caps & FLWC_BIT_STDIN) != 0u) {
+    if ((caps & FLWC_BIT_STDIN) != 0u && !allow_stdin) {
         return FLOW_STATUS_UNSUPPORTED_CAP;
     }
 
@@ -255,6 +279,7 @@ FlowCStatus flow_engine_new_from_artifact(
         free(h);
         return FLOW_STATUS_RUNTIME_ERROR;
     }
+    h->allow_stdin = allow_stdin;
     h->allow_stdout = allow_stdout;
     h->allow_stderr = allow_stderr;
     h->allow_clock = allow_clock;
@@ -266,20 +291,41 @@ FlowCStatus flow_engine_new_from_artifact(
     return FLOW_STATUS_OK;
 }
 
-FlowCStatus flow_engine_call_main(
+FlowCStatus flow_engine_new_from_artifact(
+    const uint8_t *artifact_ptr,
+    size_t artifact_len,
+    const char *project_root,
+    bool allow_stdout,
+    bool allow_stderr,
+    bool allow_clock,
+    bool allow_filesystem,
+    size_t step_budget,
+    FlowEngineHandle **out_handle
+) {
+    /* ABI v1 keeps stdin disabled (-101 on FLWC_BIT_STDIN) for strict compat. */
+    return flow_engine_new_from_artifact_v2(
+        artifact_ptr,
+        artifact_len,
+        project_root,
+        false,
+        allow_stdout,
+        allow_stderr,
+        allow_clock,
+        allow_filesystem,
+        step_budget,
+        out_handle
+    );
+}
+
+static FlowCStatus run_artifact_with_stdin(
     FlowEngineHandle *handle,
+    const uint8_t *stdin_ptr,
+    size_t stdin_len,
     FlowCBuffer *out_stdout,
     FlowCBuffer *out_stderr
 ) {
-    if (!handle || !out_stdout || !out_stderr) {
-        return FLOW_STATUS_NULL_POINTER;
-    }
-    out_stdout->ptr = NULL;
-    out_stdout->len = 0;
-    out_stdout->cap = 0;
-    out_stderr->ptr = NULL;
-    out_stderr->len = 0;
-    out_stderr->cap = 0;
+    zero_buf(out_stdout);
+    zero_buf(out_stderr);
     handle->last_error[0] = '\0';
 
     char flowc_bin[1024];
@@ -340,9 +386,12 @@ FlowCStatus flow_engine_call_main(
         return FLOW_STATUS_DECODE_ERROR;
     }
 
+    int in_pipe[2] = {-1, -1};
     int out_pipe[2] = {-1, -1};
     int err_pipe[2] = {-1, -1};
-    if (pipe(out_pipe) != 0 || pipe(err_pipe) != 0) {
+    bool use_stdin = (stdin_ptr != NULL && stdin_len > 0u);
+    if ((use_stdin && pipe(in_pipe) != 0) || pipe(out_pipe) != 0 || pipe(err_pipe) != 0) {
+        if (in_pipe[0] >= 0) { close(in_pipe[0]); close(in_pipe[1]); }
         if (out_pipe[0] >= 0) { close(out_pipe[0]); close(out_pipe[1]); }
         if (err_pipe[0] >= 0) { close(err_pipe[0]); close(err_pipe[1]); }
         unlink(tmp_elf);
@@ -352,6 +401,7 @@ FlowCStatus flow_engine_call_main(
 
     pid_t pid = fork();
     if (pid < 0) {
+        if (use_stdin) { close(in_pipe[0]); close(in_pipe[1]); }
         close(out_pipe[0]); close(out_pipe[1]);
         close(err_pipe[0]); close(err_pipe[1]);
         unlink(tmp_elf);
@@ -364,8 +414,13 @@ FlowCStatus flow_engine_call_main(
         dup2(err_pipe[1], STDERR_FILENO);
         close(out_pipe[0]); close(out_pipe[1]);
         close(err_pipe[0]); close(err_pipe[1]);
-        int devnull = open("/dev/null", O_RDONLY);
-        if (devnull >= 0) { dup2(devnull, STDIN_FILENO); close(devnull); }
+        if (use_stdin) {
+            dup2(in_pipe[0], STDIN_FILENO);
+            close(in_pipe[0]); close(in_pipe[1]);
+        } else {
+            int devnull = open("/dev/null", O_RDONLY);
+            if (devnull >= 0) { dup2(devnull, STDIN_FILENO); close(devnull); }
+        }
         if (handle->project_root && chdir(handle->project_root) != 0) {
             _exit(126);
         }
@@ -382,6 +437,16 @@ FlowCStatus flow_engine_call_main(
         _exit(127);
     }
 
+    if (use_stdin) {
+        close(in_pipe[0]);
+        size_t sent = 0;
+        while (sent < stdin_len) {
+            ssize_t w = write(in_pipe[1], stdin_ptr + sent, stdin_len - sent);
+            if (w <= 0) break;
+            sent += (size_t)w;
+        }
+        close(in_pipe[1]);
+    }
     close(out_pipe[1]);
     close(err_pipe[1]);
 
@@ -442,6 +507,119 @@ FlowCStatus flow_engine_call_main(
         return FLOW_STATUS_RUNTIME_ERROR;
     }
 
+    return FLOW_STATUS_OK;
+}
+
+FlowCStatus flow_engine_call_main(
+    FlowEngineHandle *handle,
+    FlowCBuffer *out_stdout,
+    FlowCBuffer *out_stderr
+) {
+    if (!handle || !out_stdout || !out_stderr) {
+        return FLOW_STATUS_NULL_POINTER;
+    }
+    return run_artifact_with_stdin(handle, NULL, 0u, out_stdout, out_stderr);
+}
+
+FlowCStatus flow_engine_call_fn(
+    FlowEngineHandle *handle,
+    const char *fn_name,
+    const uint8_t *args_json_ptr,
+    size_t args_json_len,
+    FlowCBuffer *out_result_json,
+    FlowCBuffer *out_stdout,
+    FlowCBuffer *out_stderr
+) {
+    if (!handle || !fn_name || !out_result_json || !out_stdout || !out_stderr) {
+        return FLOW_STATUS_NULL_POINTER;
+    }
+    zero_buf(out_result_json);
+    zero_buf(out_stdout);
+    zero_buf(out_stderr);
+    handle->last_error[0] = '\0';
+
+    if (!is_valid_fn_name(fn_name)) {
+        set_err(handle, "invalid function name");
+        return FLOW_STATUS_DECODE_ERROR;
+    }
+    if (args_json_len > MAX_BRIDGE_ARGS_BYTES) {
+        set_err(handle, "args_json exceeds 64 KiB limit");
+        return FLOW_STATUS_BUDGET_EXCEEDED;
+    }
+    if (args_json_len > 0u && !args_json_ptr) {
+        return FLOW_STATUS_NULL_POINTER;
+    }
+    if (args_json_len > 0u && !is_valid_utf8_len(args_json_ptr, args_json_len)) {
+        set_err(handle, "args_json is not valid UTF-8");
+        return FLOW_STATUS_INVALID_UTF8;
+    }
+
+    bool is_main = (strcmp(fn_name, "main") == 0);
+    if (is_main) {
+        const uint8_t *in_ptr = (handle->allow_stdin && args_json_len > 0u) ? args_json_ptr : NULL;
+        size_t in_len = in_ptr ? args_json_len : 0u;
+        FlowCStatus st = run_artifact_with_stdin(handle, in_ptr, in_len, out_stdout, out_stderr);
+        if (st != FLOW_STATUS_OK) return st;
+        /* Trim trailing CR/LF into out_result_json */
+        size_t rlen = out_stdout->len;
+        while (rlen > 0 && (out_stdout->ptr[rlen - 1] == '\n' || out_stdout->ptr[rlen - 1] == '\r')) {
+            rlen--;
+        }
+        if (rlen > 0 && !buf_append(out_result_json, out_stdout->ptr, rlen)) {
+            set_err(handle, "result buffer cap exceeded");
+            return FLOW_STATUS_RUNTIME_ERROR;
+        }
+        return FLOW_STATUS_OK;
+    }
+
+    if (!handle->allow_stdin) {
+        set_err(handle, "allow_stdin capability required for named function dispatch");
+        return FLOW_STATUS_CAPABILITY_DENIED;
+    }
+
+    /* Build compact Desktop Bridge v1 NDJSON dispatch + graceful shutdown. */
+    FlowCBuffer req = {0};
+    const char *prefix = "{\"id\":1,\"event\":\"";
+    const char *mid = "\",\"payload\":";
+    const char *suffix = "}\n{\"id\":2,\"event\":\"shutdown\",\"payload\":{}}\n";
+    const uint8_t *payload_ptr = (args_json_len > 0u) ? args_json_ptr : (const uint8_t *)"{}";
+    size_t payload_len = (args_json_len > 0u) ? args_json_len : 2u;
+
+    bool ok = buf_append(&req, (const uint8_t *)prefix, strlen(prefix)) &&
+              buf_append(&req, (const uint8_t *)fn_name, strlen(fn_name)) &&
+              buf_append(&req, (const uint8_t *)mid, strlen(mid)) &&
+              buf_append(&req, payload_ptr, payload_len) &&
+              buf_append(&req, (const uint8_t *)suffix, strlen(suffix));
+    if (!ok) {
+        flow_buffer_free(req);
+        set_err(handle, "failed to allocate NDJSON dispatch frame");
+        return FLOW_STATUS_RUNTIME_ERROR;
+    }
+
+    FlowCStatus st = run_artifact_with_stdin(handle, req.ptr, req.len, out_stdout, out_stderr);
+    flow_buffer_free(req);
+    if (st != FLOW_STATUS_OK) return st;
+
+    if (!out_stdout->ptr || out_stdout->len == 0u) {
+        set_err(handle, "worker returned no response for named function");
+        return FLOW_STATUS_RUNTIME_ERROR;
+    }
+
+    /* Extract first response line (matching id=1). */
+    size_t line_len = 0;
+    while (line_len < out_stdout->len && out_stdout->ptr[line_len] != '\n' && out_stdout->ptr[line_len] != '\r') {
+        line_len++;
+    }
+    if (!buf_append(out_result_json, out_stdout->ptr, line_len)) {
+        set_err(handle, "result buffer cap exceeded");
+        return FLOW_STATUS_RUNTIME_ERROR;
+    }
+
+    /* Propagate structured worker errors (error != null). */
+    if (!strstr((const char *)out_result_json->ptr, "\"error\":null")) {
+        set_err(handle, (const char *)out_result_json->ptr);
+        return FLOW_STATUS_RUNTIME_ERROR;
+    }
     return FLOW_STATUS_OK;
 }
 

@@ -1214,7 +1214,10 @@ use result
                 next
         ch == ">"
             yes ->
-                adepth - 1 -> adepth
+                adepth > 0 -> closes_generic
+                closes_generic
+                    yes ->
+                        adepth - 1 -> adepth
                 cur -> text.append ch -> cur
                 i + 1 -> i
                 next
@@ -4135,7 +4138,13 @@ use result
 
 @b4c_is_callback_alias line:string alias:string
     line -> split_outside_quotes " -> " -> arrow_parts
-    arrow_parts -> collections.at 0 | "" -> expression
+    arrow_parts -> collections.count -> arrow_count
+    arrow_count > 1
+        yes ->
+            arrow_count - 1 -> expression_part_count
+            arrow_parts -> b4c_join_arrow_parts expression_part_count -> expression
+        no ->
+            arrow_parts -> collections.at 0 | "" -> expression
     expression -> split_outside_quotes " | " -> pipe_parts
     pipe_parts -> collections.count -> pipe_count
     false -> set found
@@ -4143,6 +4152,7 @@ use result
     loop pipe_count
         pipe_parts -> collections.at pipe_idx | "" -> pipe_part
         pipe_part -> split_args -> pipe_tokens
+        pipe_tokens -> collections.at 0 | "" -> first_word
         pipe_tokens -> collections.at 1 | "" -> call_word
         pipe_tokens -> collections.at 2 | "" -> callback_name
         call_word == "call"
@@ -4150,18 +4160,241 @@ use result
                 callback_name == alias
                     yes ->
                         true -> found
+        first_word == "call"
+            yes ->
+                call_word == alias
+                    yes ->
+                        true -> found
         pipe_idx + 1 -> pipe_idx
     found -> back
 
 
+@b4c_rewrite_named_callback_body body:string aliases:map<string,string> line_no:int
+    body -> split_outside_quotes " -> " -> arrow_parts
+    arrow_parts -> collections.count -> arrow_count
+    0 -> set arrow_idx
+    "" -> set result
+    loop arrow_count
+        arrow_idx > 0
+            yes ->
+                result -> text.append " -> " -> result
+        arrow_parts -> collections.at arrow_idx | "" -> expression_part
+        expression_part -> split_outside_quotes " | " -> pipe_parts
+        pipe_parts -> collections.count -> pipe_count
+        empty_strs -> set rebuilt_parts
+        0 -> set pipe_idx
+        loop pipe_count
+            pipe_parts -> collections.at pipe_idx | "" -> pipe_part
+            pipe_part -> split_args -> pipe_tokens
+            pipe_tokens -> collections.count -> pipe_token_count
+            pipe_tokens -> collections.at 0 | "" -> first_word
+            pipe_tokens -> collections.at 1 | "" -> call_word
+            pipe_tokens -> collections.at 2 | "" -> callback_name
+            false -> set handled_named_stage
+            call_word == "call"
+                yes ->
+                    aliases -> collections.contains_key callback_name -> is_named_closure
+                    is_named_closure
+                        yes ->
+                            first_word -> set callback_op
+                            aliases -> collections.get_or callback_name "" -> closure_info
+                            closure_info -> text.split "|" -> closure_parts
+                            closure_parts -> collections.at 0 | "" -> closure_fn
+                            "call " -> text.append closure_fn -> callback_stage
+                            pipe_token_count > 3
+                                yes ->
+                                    callback_op == "fold"
+                                        yes ->
+                                            pipe_token_count > 4
+                                                yes ->
+                                                    line_no -> line_err "named fold closure does not accept extra callback arguments"
+                                            pipe_tokens -> collections.at 3 | "" -> fold_init
+                                            callback_stage -> text.append " " -> text.append fold_init -> callback_stage
+                                        no ->
+                                            line_no -> line_err "named closure callback does not accept extra callback arguments"
+                            1 -> capture_idx
+                            closure_parts -> collections.count -> closure_part_count
+                            loop closure_part_count
+                                capture_idx >= closure_part_count
+                                    yes ->
+                                        stop
+                                closure_parts -> collections.at capture_idx | "" -> capture_decl
+                                capture_decl -> text.split ":" -> capture_parts
+                                capture_parts -> collections.at 0 | "" -> text.trim -> capture_name
+                                callback_stage -> text.append " " -> text.append capture_name -> callback_stage
+                                capture_idx + 1 -> capture_idx
+                            callback_op -> text.append " " -> text.append callback_stage -> rebuilt_part
+                            true -> handled_named_stage
+                            rebuilt_parts -> collections.add rebuilt_part -> rebuilt_parts
+            handled_named_stage == false
+                yes ->
+                    first_word == "call"
+                        yes ->
+                            aliases -> collections.contains_key call_word -> is_fallback_closure
+                            is_fallback_closure
+                                yes ->
+                                    aliases -> collections.get_or call_word "" -> closure_info
+                                    closure_info -> text.split "|" -> closure_parts
+                                    closure_parts -> collections.at 0 | "" -> closure_fn
+                                    "call " -> text.append closure_fn -> callback_stage
+                                    2 -> extra_idx
+                                    loop pipe_token_count
+                                        extra_idx >= pipe_token_count
+                                            yes ->
+                                                stop
+                                        pipe_tokens -> collections.at extra_idx | "" -> extra_arg
+                                        callback_stage -> text.append " " -> text.append extra_arg -> callback_stage
+                                        extra_idx + 1 -> extra_idx
+                                    1 -> capture_idx
+                                    closure_parts -> collections.count -> closure_part_count
+                                    loop closure_part_count
+                                        capture_idx >= closure_part_count
+                                            yes ->
+                                                stop
+                                        closure_parts -> collections.at capture_idx | "" -> capture_decl
+                                        capture_decl -> text.split ":" -> capture_parts
+                                        capture_parts -> collections.at 0 | "" -> text.trim -> capture_name
+                                        callback_stage -> text.append " " -> text.append capture_name -> callback_stage
+                                        capture_idx + 1 -> capture_idx
+                                    true -> handled_named_stage
+                                    rebuilt_parts -> collections.add callback_stage -> rebuilt_parts
+            handled_named_stage == false
+                yes ->
+                    rebuilt_parts -> collections.add pipe_part -> rebuilt_parts
+            pipe_idx + 1 -> pipe_idx
+        0 -> set rebuilt_idx
+        loop pipe_count
+            rebuilt_idx > 0
+                yes ->
+                    result -> text.append " | " -> result
+            rebuilt_parts -> collections.at rebuilt_idx | "" -> rebuilt_part
+            result -> text.append rebuilt_part -> result
+            rebuilt_idx + 1 -> rebuilt_idx
+        arrow_idx + 1 -> arrow_idx
+    result -> back
+
+
+@b4c_merge_callable_header_tokens header:string
+    header -> text.trim -> header_trimmed
+    header_trimmed -> text.starts_with "@" -> is_header
+    is_header
+        yes ->
+            header_trimmed -> text.remove 0 | "" -> header_decl
+        no ->
+            header_trimmed -> set header_decl
+    header_decl -> split_args -> raw_tokens
+    raw_tokens -> collections.count -> raw_count
+    empty_strs -> set merged
+    0 -> set idx
+    loop raw_count
+        idx >= raw_count
+            yes ->
+                stop
+        raw_tokens -> collections.at idx | "" -> token
+        token -> text.split ":" -> token_parts
+        token_parts -> collections.count -> token_part_count
+        token_part_count == 2
+            yes ->
+                token_parts -> collections.at 1 | "" -> token_type
+                token_type -> text.starts_with "fn(" -> is_fn_type
+                token_type -> text.contains ")->" -> has_fn_arrow
+                is_fn_type
+                    yes ->
+                        has_fn_arrow == false
+                            yes ->
+                                idx + 2 < raw_count -> has_tail
+                                has_tail
+                                    yes ->
+                                        idx + 1 -> arrow_idx
+                                        idx + 2 -> return_idx
+                                        raw_tokens -> collections.at arrow_idx | "" -> arrow_token
+                                        raw_tokens -> collections.at return_idx | "" -> return_token
+                                        arrow_token == "->"
+                                            yes ->
+                                                token -> text.append "->" -> text.append return_token -> merged_token
+                                                merged -> collections.add merged_token -> merged
+                                                idx + 3 -> idx
+                                                next
+        merged -> collections.add token -> merged
+        idx + 1 -> idx
+    merged -> back
+
+
 @b4c_preprocess_named_closures source:string
+    source -> text.contains "closure " -> has_closure_word
+    source -> text.contains "__FlowClosureEnv_" -> has_closure_type
+    has_closure_word == false
+        yes ->
+            has_closure_type == false
+                yes ->
+                    source -> back
     source -> text.split "\n" -> src_lines
+    false -> set has_closure_decl
+    src_lines -> loop scan_line
+        scan_line -> text.trim -> scan_trimmed
+        scan_trimmed -> text.starts_with "closure " -> line_is_decl
+        line_is_decl
+            yes ->
+                true -> has_closure_decl
+                stop
+    has_closure_decl == false
+        yes ->
+            has_closure_type == false
+                yes ->
+                    source -> back
     empty_strs -> set out_lines
     empty_strs -> set generated_lines
     empty_strs -> set generated_names
     empty_str_map -> set closure_aliases
     empty_strs -> set closure_alias_names
     empty_strs -> set moved_captures
+    empty_str_map -> set closure_types
+    empty_str_map -> set closure_invokers
+    empty_str_map -> set closure_callback_invokers
+    empty_str_map -> set closure_return_types
+    empty_str_map -> set closure_invoker_by_type
+    empty_str_map -> set closure_callback_invoker_by_type
+    empty_str_map -> set function_closure_param_types
+    empty_str_map -> set closure_struct_field_types
+    empty_str_map -> set closure_struct_index_types
+    empty_str_map -> set closure_struct_vars
+    empty_str_map -> set closure_list_vars
+    empty_int_map -> set closure_struct_type_names
+    src_lines -> loop pre_line
+        pre_line -> text.trim -> pre_trimmed
+        pre_trimmed -> text.starts_with "@" -> pre_is_header
+        pre_is_header
+            yes ->
+                pre_trimmed -> b4c_merge_callable_header_tokens -> pre_tokens
+                pre_tokens -> collections.at 0 | "" -> pre_fn_name
+                pre_fn_name -> text.starts_with "__flow_invoke_closure_" -> pre_is_invoke
+                pre_fn_name -> text.starts_with "__flow_callback_closure_" -> pre_is_callback_invoke
+                pre_tokens -> collections.count -> pre_token_count
+                1 -> pre_idx
+                loop pre_token_count
+                    pre_idx >= pre_token_count
+                        yes ->
+                            stop
+                    pre_tokens -> collections.at pre_idx | "" -> pre_param
+                    pre_param -> text.split ":" -> pre_param_parts
+                    pre_param_parts -> collections.count -> pre_param_count
+                    pre_param_count == 2
+                        yes ->
+                            pre_param_parts -> collections.at 1 | "" -> pre_param_type
+                            pre_param_type -> text.starts_with "#__FlowClosureEnv_" -> pre_is_env
+                            pre_is_env
+                                yes ->
+                                    pre_param_type -> text.remove 0 | "" -> pre_env_type
+                                    pre_is_invoke
+                                        yes ->
+                                            closure_invoker_by_type -> collections.put pre_env_type pre_fn_name -> closure_invoker_by_type
+                                    pre_is_callback_invoke
+                                        yes ->
+                                            closure_callback_invoker_by_type -> collections.put pre_env_type pre_fn_name -> closure_callback_invoker_by_type
+                    pre_idx + 1 -> pre_idx
+    "" -> set current_function_name
+    "" -> set current_struct_name
+    0 -> set current_struct_field_idx
     0 -> set closure_seq
     0 -> set src_line
     src_lines -> loop raw_line
@@ -4170,14 +4403,215 @@ use result
         trimmed_line -> text.starts_with "@" -> is_function_header
         is_function_header
             yes ->
+                "" -> set current_struct_name
                 empty_str_map -> set closure_aliases
                 empty_strs -> set closure_alias_names
                 empty_strs -> set moved_captures
+                empty_str_map -> set closure_types
+                empty_str_map -> set closure_invokers
+                empty_str_map -> set closure_callback_invokers
+                empty_str_map -> set closure_struct_vars
+                empty_str_map -> set closure_list_vars
+                trimmed_line -> text.remove 0 | "" -> header_decl
+                trimmed_line -> b4c_merge_callable_header_tokens -> header_tokens
+                header_tokens -> collections.at 0 | "" -> current_function_name
+                header_tokens -> collections.count -> header_token_count
+                1 -> header_token_idx
+                loop header_token_count
+                    header_token_idx >= header_token_count
+                        yes ->
+                            stop
+                    header_tokens -> collections.at header_token_idx | "" -> header_param
+                    header_param -> text.split ":" -> header_param_parts
+                    header_param_parts -> collections.count -> header_param_part_count
+                    header_param_part_count == 2
+                        yes ->
+                            header_param_parts -> collections.at 0 | "" -> header_param_name
+                            header_param_parts -> collections.at 1 | "" -> header_param_type
+                            header_param_type -> text.starts_with "#__FlowClosureEnv_" -> is_closure_type
+                            is_closure_type
+                                yes ->
+                                    header_param_type -> text.remove 0 | "" -> header_closure_type
+                                    closure_types -> collections.put header_param_name header_closure_type -> closure_types
+                                    closure_invoker_by_type -> collections.get_or header_closure_type "" -> header_closure_invoker
+                                    closure_invokers -> collections.put header_param_name header_closure_invoker -> closure_invokers
+                                    closure_callback_invoker_by_type -> collections.get_or header_closure_type "" -> header_callback_invoker
+                                    closure_callback_invokers -> collections.put header_param_name header_callback_invoker -> closure_callback_invokers
+                                    header_token_idx - 1 -> header_param_idx
+                                    header_param_idx -> convert.to_str -> header_param_idx_text
+                                    current_function_name -> text.append "|" -> text.append header_param_idx_text -> closure_param_key
+                                    function_closure_param_types -> collections.put closure_param_key header_closure_type -> function_closure_param_types
+                                no ->
+                                    header_param_type -> text.starts_with "#" -> is_struct_type
+                                    is_struct_type
+                                        yes ->
+                                            header_param_type -> text.remove 0 | "" -> header_struct_type
+                                            closure_struct_vars -> collections.put header_param_name header_struct_type -> closure_struct_vars
+                    header_token_idx + 1 -> header_token_idx
+        is_function_header == false
+            yes ->
+                trimmed_line -> text.starts_with "#" -> is_struct_header
+                is_struct_header
+                    yes ->
+                        trimmed_line -> text.remove 0 | "" -> current_struct_name
+                        closure_struct_type_names -> collections.put current_struct_name 1 -> closure_struct_type_names
+                        0 -> set current_struct_field_idx
+                        "" -> set current_function_name
+                    no ->
+                        current_struct_name -> text.is_empty -> no_current_struct
+                        current_function_name -> text.is_empty -> outside_function
+                        no_current_struct == false
+                            yes ->
+                                outside_function
+                                    yes ->
+                                        trimmed_line -> text.split ":" -> struct_field_parts
+                                        struct_field_parts -> collections.count -> struct_field_part_count
+                                        struct_field_part_count == 2
+                                            yes ->
+                                                struct_field_parts -> collections.at 0 | "" -> text.trim -> struct_field_name
+                                                struct_field_parts -> collections.at 1 | "" -> text.trim -> struct_field_type
+                                                struct_field_type -> text.starts_with "#__FlowClosureEnv_" -> is_closure_field
+                                                is_closure_field
+                                                    yes ->
+                                                        struct_field_type -> text.remove 0 | "" -> field_closure_type
+                                                        current_struct_name -> text.append "|" -> text.append struct_field_name -> struct_field_key
+                                                        closure_struct_field_types -> collections.put struct_field_key field_closure_type -> closure_struct_field_types
+                                                        current_struct_field_idx -> convert.to_str -> struct_field_idx_text
+                                                        current_struct_name -> text.append "|" -> text.append struct_field_idx_text -> struct_field_idx_key
+                                                        closure_struct_index_types -> collections.put struct_field_idx_key field_closure_type -> closure_struct_index_types
+                                                current_struct_field_idx + 1 -> current_struct_field_idx
         moved_captures -> loop moved_name
             raw_line -> b4c_has_ident moved_name -> moved_use
             moved_use
                 yes ->
                     src_line -> line_err2 "use of moved closure capture: " moved_name
+        trimmed_line -> text.starts_with "closure " -> is_closure_decl_line
+        is_closure_decl_line == false
+            yes ->
+                raw_line -> split_outside_quotes " -> " -> value_arrow_parts
+                value_arrow_parts -> collections.count -> value_arrow_count
+                value_arrow_count >= 2
+                    yes ->
+                        value_arrow_count - 1 -> value_expr_part_count
+                        value_arrow_parts -> b4c_join_arrow_parts value_expr_part_count -> value_expr
+                        value_expr -> text.trim -> value_expr
+                        value_arrow_parts -> collections.last | "" -> value_name
+                        value_name -> text.trim -> value_name
+                        value_expr -> split_args -> value_expr_tokens
+                        value_expr_tokens -> collections.at 0 | "" -> value_expr_head
+                        closure_struct_type_names -> collections.contains_key value_expr_head -> is_struct_constructor
+                        is_struct_constructor
+                            yes ->
+                                value_expr_tokens -> collections.count -> value_expr_token_count
+                                1 -> constructor_arg_idx
+                                loop value_expr_token_count
+                                    constructor_arg_idx >= value_expr_token_count
+                                        yes ->
+                                            stop
+                                    constructor_arg_idx - 1 -> constructor_field_idx
+                                    constructor_field_idx -> convert.to_str -> constructor_field_idx_text
+                                    value_expr_head -> text.append "|" -> text.append constructor_field_idx_text -> constructor_field_key
+                                    closure_struct_index_types -> collections.contains_key constructor_field_key -> expects_closure_field
+                                    expects_closure_field
+                                        yes ->
+                                            value_expr_tokens -> collections.at constructor_arg_idx | "" -> constructor_arg_name
+                                            closure_types -> collections.contains_key constructor_arg_name -> is_typed_closure_arg
+                                            is_typed_closure_arg == false
+                                                yes ->
+                                                    src_line -> line_err2 "expected closure value for struct field " constructor_arg_name
+                                            closure_types -> collections.get_or constructor_arg_name "" -> constructor_arg_type
+                                            closure_struct_index_types -> collections.get_or constructor_field_key "" -> expected_field_closure_type
+                                            constructor_arg_type != expected_field_closure_type
+                                                yes ->
+                                                    src_line -> line_err2 "closure type mismatch for struct field " constructor_arg_name
+                                    constructor_arg_idx + 1 -> constructor_arg_idx
+                                closure_struct_vars -> collections.put value_name value_expr_head -> closure_struct_vars
+                        value_expr -> text.starts_with "[" -> is_list_literal
+                        is_list_literal
+                            yes ->
+                                value_expr -> text.remove 0 | "" -> list_literal_open_removed
+                                list_literal_open_removed -> text.remove_last -> list_literal_inner
+                                list_literal_inner -> text.split "," -> list_items
+                                list_items -> collections.count -> list_item_count
+                                false -> set has_closure_list_item
+                                false -> set has_nonclosure_list_item
+                                "" -> set list_closure_type
+                                0 -> set list_item_idx
+                                loop list_item_count
+                                    list_item_idx >= list_item_count
+                                        yes ->
+                                            stop
+                                    list_items -> collections.at list_item_idx | "" -> list_item_name
+                                    list_item_name -> text.trim -> list_item_name
+                                    closure_types -> collections.contains_key list_item_name -> list_item_is_closure
+                                    list_item_is_closure
+                                        yes ->
+                                            has_nonclosure_list_item
+                                                yes ->
+                                                    src_line -> line_err "closure lists cannot mix closure and non-closure values"
+                                            closure_types -> collections.get_or list_item_name "" -> list_item_type
+                                            has_closure_list_item
+                                                yes ->
+                                                    list_item_type != list_closure_type
+                                                        yes ->
+                                                            src_line -> line_err "closure list values must have the same concrete type"
+                                                no ->
+                                                    true -> has_closure_list_item
+                                                    list_item_type -> set list_closure_type
+                                        no ->
+                                            has_closure_list_item
+                                                yes ->
+                                                    src_line -> line_err "closure lists cannot mix closure and non-closure values"
+                                            true -> has_nonclosure_list_item
+                                    list_item_idx + 1 -> list_item_idx
+                                has_closure_list_item
+                                    yes ->
+                                        closure_list_vars -> collections.put value_name list_closure_type -> closure_list_vars
+                        value_arrow_count >= 3
+                            yes ->
+                                value_arrow_parts -> collections.at 0 | "" -> text.trim -> collection_source_name
+                                value_arrow_parts -> collections.at 1 | "" -> text.trim -> collection_access_stage
+                                value_arrow_parts -> collections.at 2 | "" -> text.trim -> collection_unwrap_stage
+                                collection_access_stage -> split_args -> collection_access_tokens
+                                collection_access_tokens -> collections.at 0 | "" -> collection_access_head
+                                collection_access_head == "collections.at" -> is_collections_at
+                                collection_unwrap_stage == "option.unwrap" -> is_option_unwrap
+                                is_collections_at
+                                    yes ->
+                                        is_option_unwrap
+                                            yes ->
+                                                closure_list_vars -> collections.contains_key collection_source_name -> collection_source_is_closure_list
+                                                collection_source_is_closure_list
+                                                    yes ->
+                                                        closure_list_vars -> collections.get_or collection_source_name "" -> extracted_closure_type
+                                                        closure_types -> collections.put value_name extracted_closure_type -> closure_types
+                                                        closure_invoker_by_type -> collections.get_or extracted_closure_type "" -> extracted_closure_invoker
+                                                        closure_invokers -> collections.put value_name extracted_closure_invoker -> closure_invokers
+                                                        closure_callback_invoker_by_type -> collections.get_or extracted_closure_type "" -> extracted_callback_invoker
+                                                        closure_callback_invokers -> collections.put value_name extracted_callback_invoker -> closure_callback_invokers
+                        value_expr -> text.contains "." -> has_field_access
+                        value_expr -> text.contains " -> " -> has_inner_pipeline
+                        has_field_access
+                            yes ->
+                                has_inner_pipeline == false
+                                    yes ->
+                                        value_expr -> text.split "." -> value_field_parts
+                                        value_field_parts -> collections.at 0 | "" -> value_struct_var
+                                        value_field_parts -> collections.at 1 | "" -> value_field_name
+                                        closure_struct_vars -> collections.get_or value_struct_var "" -> value_struct_type
+                                        value_struct_type -> text.is_empty -> unknown_struct_var
+                                        unknown_struct_var == false
+                                            yes ->
+                                                value_struct_type -> text.append "|" -> text.append value_field_name -> value_field_key
+                                                closure_struct_field_types -> collections.contains_key value_field_key -> is_closure_field_value
+                                                is_closure_field_value
+                                                    yes ->
+                                                        closure_struct_field_types -> collections.get_or value_field_key "" -> field_value_type
+                                                        closure_types -> collections.put value_name field_value_type -> closure_types
+                                                        closure_invoker_by_type -> collections.get_or field_value_type "" -> field_value_invoker
+                                                        closure_invokers -> collections.put value_name field_value_invoker -> closure_invokers
+                                                        closure_callback_invoker_by_type -> collections.get_or field_value_type "" -> field_callback_invoker
+                                                        closure_callback_invokers -> collections.put value_name field_callback_invoker -> closure_callback_invokers
         trimmed_line -> text.starts_with "closure " -> is_closure_decl
         is_closure_decl
             yes ->
@@ -4267,8 +4701,33 @@ use result
                 saw_move == false
                     yes ->
                         src_line -> line_err "named closure requires an explicit move clause"
+                closure_alias_names -> loop body_alias
+                    closure_body -> b4c_is_callback_alias body_alias -> body_uses_alias
+                    body_uses_alias
+                        yes ->
+                            closure_aliases -> collections.get_or body_alias "" -> body_closure_info
+                            body_closure_info -> text.split "|" -> body_closure_parts
+                            body_closure_parts -> collections.count -> body_closure_part_count
+                            1 -> body_capture_idx
+                            loop body_closure_part_count
+                                body_capture_idx >= body_closure_part_count
+                                    yes ->
+                                        stop
+                                body_closure_parts -> collections.at body_capture_idx | "" -> body_capture_decl
+                                body_capture_decl -> text.split ":" -> body_capture_parts
+                                body_capture_parts -> collections.at 0 | "" -> text.trim -> body_capture_name
+                                closure_names -> collections.contains_key body_capture_name -> body_capture_exists
+                                body_capture_exists == false
+                                    yes ->
+                                        closure_names -> collections.put body_capture_name 1 -> closure_names
+                                        closure_captures -> collections.add body_capture_decl -> closure_captures
+                                body_capture_idx + 1 -> body_capture_idx
+                closure_body -> b4c_rewrite_named_callback_body closure_aliases src_line -> closure_body
                 closure_seq + 1 -> closure_seq
                 closure_seq -> convert.to_str -> closure_seq_text
+                "__FlowClosureEnv_" -> text.append current_function_name -> text.append "_" -> text.append closure_name -> closure_type_name
+                "__flow_invoke_closure_" -> text.append closure_seq_text -> closure_invoke_name
+                "__flow_callback_closure_" -> text.append closure_seq_text -> closure_callback_invoker_name
                 "__flow_closure_" -> text.append closure_seq_text -> closure_fn
                 "@" -> text.append closure_fn -> collision_marker
                 source -> text.contains collision_marker -> name_collision
@@ -4277,6 +4736,20 @@ use result
                 has_collision
                     yes ->
                         src_line -> line_err2 "reserved generated closure name: " closure_fn
+                "@" -> text.append closure_invoke_name -> invoke_marker
+                source -> text.contains invoke_marker -> invoke_name_collision
+                "@" -> text.append closure_callback_invoker_name -> callback_invoke_marker
+                source -> text.contains callback_invoke_marker -> callback_invoke_name_collision
+                "#" -> text.append closure_type_name -> struct_marker
+                "\n" -> text.append struct_marker -> text.append "\n" -> struct_decl_marker
+                source -> text.contains struct_decl_marker -> struct_name_collision
+                source -> text.starts_with struct_marker -> struct_name_at_start
+                struct_name_at_start or struct_name_collision -> struct_name_collision
+                invoke_name_collision or callback_invoke_name_collision -> has_extra_collision
+                has_extra_collision or struct_name_collision -> has_extra_collision
+                has_extra_collision
+                    yes ->
+                        src_line -> line_err "reserved generated closure type or invoker name"
                 generated_names -> collections.add closure_fn -> generated_names
                 "@" -> text.append closure_fn -> function_header
                 closure_params -> loop param_decl
@@ -4291,26 +4764,232 @@ use result
                 "    " -> text.append closure_body -> text.append " -> back" -> generated_body
                 generated_lines -> collections.add generated_body -> generated_lines
                 generated_lines -> collections.add "" -> generated_lines
+                "@" -> text.append closure_invoke_name -> invoke_header
+                closure_params -> collections.count -> invoke_param_count
+                invoke_param_count == 0
+                    yes ->
+                        invoke_header -> text.append " __flow_env_" -> text.append closure_seq_text -> text.append ":#" -> text.append closure_type_name -> invoke_header
+                    no ->
+                        closure_params -> collections.at 0 | "" -> invoke_first_decl
+                        invoke_first_decl -> text.split ":" -> invoke_first_parts
+                        invoke_first_parts -> collections.at 0 | "" -> text.trim -> invoke_first_name
+                        invoke_header -> text.append " " -> text.append invoke_first_decl -> invoke_header
+                        invoke_header -> text.append " __flow_env_" -> text.append closure_seq_text -> text.append ":#" -> text.append closure_type_name -> invoke_header
+                        closure_params -> collections.count -> invoke_param_total
+                        1 -> invoke_param_idx
+                        loop invoke_param_total
+                            invoke_param_idx >= invoke_param_total
+                                yes ->
+                                    stop
+                            closure_params -> collections.at invoke_param_idx | "" -> invoke_param_decl
+                            invoke_header -> text.append " " -> text.append invoke_param_decl -> invoke_header
+                            invoke_param_idx + 1 -> invoke_param_idx
+                generated_lines -> collections.add invoke_header -> generated_lines
+                "__flow_env_" -> text.append closure_seq_text -> invoke_env_name
+                empty_strs -> set invoke_capture_locals
+                0 -> set invoke_capture_local_idx
+                closure_captures -> loop invoke_capture_decl
+                    invoke_capture_decl -> text.split ":" -> invoke_capture_parts
+                    invoke_capture_parts -> collections.at 0 | "" -> text.trim -> invoke_capture_name
+                    invoke_capture_local_idx -> convert.to_str -> invoke_capture_local_idx_text
+                    "__flow_capture_" -> text.append closure_seq_text -> invoke_capture_local
+                    invoke_capture_local -> text.append "_" -> text.append invoke_capture_local_idx_text -> invoke_capture_local
+                    "    " -> text.append invoke_env_name -> text.append "." -> text.append invoke_capture_name -> text.append " -> " -> text.append invoke_capture_local -> invoke_capture_load
+                    generated_lines -> collections.add invoke_capture_load -> generated_lines
+                    invoke_capture_locals -> collections.add invoke_capture_local -> invoke_capture_locals
+                    invoke_capture_local_idx + 1 -> invoke_capture_local_idx
+                "" -> set invoke_body
+                invoke_param_count > 0
+                    yes ->
+                        invoke_first_parts -> collections.at 0 | "" -> text.trim -> invoke_first_name
+                        "    " -> text.append invoke_first_name -> text.append " -> " -> text.append closure_fn -> invoke_body
+                        1 -> invoke_arg_idx
+                        loop invoke_param_count
+                            invoke_arg_idx >= invoke_param_count
+                                yes ->
+                                    stop
+                            closure_params -> collections.at invoke_arg_idx | "" -> invoke_arg_decl
+                            invoke_arg_decl -> text.split ":" -> invoke_arg_parts
+                            invoke_arg_parts -> collections.at 0 | "" -> text.trim -> invoke_arg_name
+                            invoke_body -> text.append " " -> text.append invoke_arg_name -> invoke_body
+                            invoke_arg_idx + 1 -> invoke_arg_idx
+                    no ->
+                        invoke_capture_locals -> collections.count -> no_param_capture_count
+                        no_param_capture_count > 0
+                            yes ->
+                                invoke_capture_locals -> collections.at 0 | "" -> first_capture_name
+                                "    " -> text.append first_capture_name -> text.append " -> " -> text.append closure_fn -> invoke_body
+                            no ->
+                                "    " -> text.append closure_fn -> invoke_body
+                closure_captures -> collections.count -> invoke_capture_count
+                0 -> invoke_capture_idx
+                invoke_param_count == 0
+                    yes ->
+                        invoke_capture_idx + 1 -> invoke_capture_idx
+                loop invoke_capture_count
+                    invoke_capture_idx >= invoke_capture_count
+                        yes ->
+                            stop
+                    invoke_capture_locals -> collections.at invoke_capture_idx | "" -> invoke_capture_local_name
+                    invoke_body -> text.append " " -> text.append invoke_capture_local_name -> invoke_body
+                    invoke_capture_idx + 1 -> invoke_capture_idx
+                invoke_body -> text.append " -> back" -> invoke_body
+                generated_lines -> collections.add invoke_body -> generated_lines
+                generated_lines -> collections.add "" -> generated_lines
+                "@" -> text.append closure_callback_invoker_name -> callback_invoker_header
+                closure_params -> loop callback_param_decl
+                    callback_invoker_header -> text.append " " -> text.append callback_param_decl -> callback_invoker_header
+                "__flow_callback_env_" -> text.append closure_seq_text -> callback_env_name
+                callback_invoker_header -> text.append " " -> text.append callback_env_name -> text.append ":#" -> text.append closure_type_name -> callback_invoker_header
+                generated_lines -> collections.add callback_invoker_header -> generated_lines
+                invoke_param_count > 0
+                    yes ->
+                        closure_params -> collections.at 0 | "" -> callback_first_decl
+                        callback_first_decl -> text.split ":" -> callback_first_parts
+                        callback_first_parts -> collections.at 0 | "" -> text.trim -> callback_first_name
+                        "    " -> text.append callback_first_name -> text.append " -> " -> text.append closure_invoke_name -> text.append " " -> text.append callback_env_name -> callback_invoker_body
+                        1 -> callback_arg_idx
+                        loop invoke_param_count
+                            callback_arg_idx >= invoke_param_count
+                                yes ->
+                                    stop
+                            closure_params -> collections.at callback_arg_idx | "" -> callback_arg_decl
+                            callback_arg_decl -> text.split ":" -> callback_arg_parts
+                            callback_arg_parts -> collections.at 0 | "" -> text.trim -> callback_arg_name
+                            callback_invoker_body -> text.append " " -> text.append callback_arg_name -> callback_invoker_body
+                            callback_arg_idx + 1 -> callback_arg_idx
+                    no ->
+                        "    " -> text.append callback_env_name -> text.append " -> " -> text.append closure_invoke_name -> callback_invoker_body
+                callback_invoker_body -> text.append " -> back" -> callback_invoker_body
+                generated_lines -> collections.add callback_invoker_body -> generated_lines
+                generated_lines -> collections.add "" -> generated_lines
+                "#" -> text.append closure_type_name -> closure_struct_header
+                generated_lines -> collections.add closure_struct_header -> generated_lines
+                closure_captures -> collections.count -> closure_struct_capture_count
+                closure_struct_capture_count == 0
+                    yes ->
+                        generated_lines -> collections.add "    __flow_empty:int" -> generated_lines
+                    no ->
+                        closure_captures -> loop closure_field_decl
+                            "    " -> text.append closure_field_decl -> closure_field_line
+                            generated_lines -> collections.add closure_field_line -> generated_lines
+                generated_lines -> collections.add "" -> generated_lines
                 closure_fn -> set closure_info
                 closure_captures -> loop capture_decl
                     capture_decl -> text.split ":" -> capture_parts
                     capture_parts -> collections.at 0 | "" -> text.trim -> capture_name
-                    closure_info -> text.append "|" -> text.append capture_name -> closure_info
+                    closure_info -> text.append "|" -> text.append capture_decl -> closure_info
                     moved_captures -> collections.add capture_name -> moved_captures
                 closure_aliases -> collections.put closure_name closure_info -> closure_aliases
                 closure_alias_names -> collections.add closure_name -> closure_alias_names
-                out_lines -> collections.add "" -> out_lines
+                closure_types -> collections.put closure_name closure_type_name -> closure_types
+                closure_invokers -> collections.put closure_name closure_invoke_name -> closure_invokers
+                closure_callback_invokers -> collections.put closure_name closure_callback_invoker_name -> closure_callback_invokers
+                closure_invoker_by_type -> collections.put closure_type_name closure_invoke_name -> closure_invoker_by_type
+                closure_callback_invoker_by_type -> collections.put closure_type_name closure_callback_invoker_name -> closure_callback_invoker_by_type
+                closure_type_name -> text.append " " -> closure_binding
+                closure_captures -> collections.count -> closure_capture_count
+                closure_capture_count == 0
+                    yes ->
+                        closure_binding -> text.append "0" -> closure_binding
+                    no ->
+                        closure_captures -> loop capture_decl
+                            capture_decl -> text.split ":" -> capture_parts
+                            capture_parts -> collections.at 0 | "" -> text.trim -> capture_name
+                            closure_binding -> text.append capture_name -> closure_binding
+                            closure_binding -> text.append " " -> closure_binding
+                closure_binding -> text.append " -> " -> text.append closure_name -> out_line
+                out_lines -> collections.add out_line -> out_lines
                 next
-        closure_alias_names -> loop closure_alias
-            raw_line -> b4c_has_ident closure_alias -> alias_mentioned
-            alias_mentioned
-                yes ->
-                    raw_line -> b4c_is_callback_alias closure_alias -> callback_use
-                    callback_use == false
-                        yes ->
-                            src_line -> line_err2 "named closure alias is only valid as a callback: " closure_alias
         raw_line -> split_outside_quotes " -> " -> arrow_parts
         arrow_parts -> collections.count -> arrow_count
+        arrow_count >= 2
+            yes ->
+                arrow_parts -> collections.last | "" -> last_stage
+                last_stage -> text.trim -> last_stage
+                last_stage == "back"
+                    yes ->
+                        arrow_count - 2 -> return_expr_idx
+                        arrow_parts -> collections.at return_expr_idx | "" -> return_expr
+                        return_expr -> split_args -> return_tokens
+                        return_tokens -> collections.at 0 | "" -> return_name
+                        closure_types -> collections.contains_key return_name -> returns_closure
+                        returns_closure
+                            yes ->
+                                closure_types -> collections.get_or return_name "" -> return_type
+                                closure_return_types -> collections.put current_function_name return_type -> closure_return_types
+                    no ->
+                        arrow_count - 2 -> call_expr_idx
+                        arrow_parts -> collections.at call_expr_idx | "" -> call_expr
+                        call_expr -> split_args -> call_tokens
+                        call_tokens -> collections.at 0 | "" -> called_name
+                        call_tokens -> collections.count -> call_token_count
+                        1 -> call_arg_idx
+                        loop call_token_count
+                            call_arg_idx >= call_token_count
+                                yes ->
+                                    stop
+                            call_arg_idx -> convert.to_str -> call_arg_idx_text
+                            called_name -> text.append "|" -> text.append call_arg_idx_text -> call_param_key
+                            function_closure_param_types -> collections.contains_key call_param_key -> expects_closure_arg
+                            expects_closure_arg
+                                yes ->
+                                    call_tokens -> collections.at call_arg_idx | "" -> call_arg_name
+                                    closure_types -> collections.contains_key call_arg_name -> is_closure_arg
+                                    is_closure_arg == false
+                                        yes ->
+                                            src_line -> line_err2 "expected closure value argument for " called_name
+                                    closure_types -> collections.get_or call_arg_name "" -> actual_closure_type
+                                    function_closure_param_types -> collections.get_or call_param_key "" -> expected_closure_type
+                                    actual_closure_type != expected_closure_type
+                                        yes ->
+                                            src_line -> line_err2 "closure argument type mismatch for " called_name
+                            call_arg_idx + 1 -> call_arg_idx
+                        closure_return_types -> collections.contains_key called_name -> call_returns_closure
+                        call_returns_closure
+                            yes ->
+                                closure_return_types -> collections.get_or called_name "" -> return_type
+                                arrow_parts -> collections.last | "" -> closure_result_name
+                                closure_result_name -> text.trim -> closure_result_name
+                                closure_types -> collections.put closure_result_name return_type -> closure_types
+                                closure_invoker_by_type -> collections.get_or return_type "" -> return_invoker
+                                closure_invokers -> collections.put closure_result_name return_invoker -> closure_invokers
+                                closure_callback_invoker_by_type -> collections.get_or return_type "" -> return_callback_invoker
+                                closure_callback_invokers -> collections.put closure_result_name return_callback_invoker -> closure_callback_invokers
+        arrow_count >= 3
+            yes ->
+                arrow_count - 2 -> closure_call_idx
+                arrow_parts -> collections.at closure_call_idx | "" -> closure_call_stage
+                closure_call_stage -> split_args -> closure_call_tokens
+                closure_call_tokens -> collections.count -> closure_call_token_count
+                closure_call_tokens -> collections.at 0 | "" -> closure_call_name
+                closure_types -> collections.contains_key closure_call_name -> is_closure_value
+                is_closure_value
+                    yes ->
+                        closure_invokers -> collections.get_or closure_call_name "" -> closure_invoker
+                        closure_invoker -> set rewritten_call
+                        rewritten_call -> text.append " " -> text.append closure_call_name -> rewritten_call
+                        1 -> closure_arg_idx
+                        loop closure_call_token_count
+                            closure_arg_idx >= closure_call_token_count
+                                yes ->
+                                    stop
+                            closure_call_tokens -> collections.at closure_arg_idx | "" -> closure_arg
+                            rewritten_call -> text.append " " -> text.append closure_arg -> rewritten_call
+                            closure_arg_idx + 1 -> closure_arg_idx
+                        empty_strs -> set rewritten_parts
+                        0 -> rewritten_idx
+                        loop arrow_count
+                            rewritten_idx == closure_call_idx
+                                yes ->
+                                    rewritten_parts -> collections.add rewritten_call -> rewritten_parts
+                                no ->
+                                    arrow_parts -> collections.at rewritten_idx | "" -> original_part
+                                    rewritten_parts -> collections.add original_part -> rewritten_parts
+                            rewritten_idx + 1 -> rewritten_idx
+                        rewritten_parts -> b4c_join_arrow_parts arrow_count -> rewritten_line
+                        out_lines -> collections.add rewritten_line -> out_lines
+                        next
         arrow_count > 1
             yes ->
                 arrow_count - 1 -> expression_part_count
@@ -4324,14 +5003,16 @@ use result
                     pipe_parts -> collections.at pipe_idx | "" -> pipe_part
                     pipe_part -> split_args -> pipe_tokens
                     pipe_tokens -> collections.count -> pipe_token_count
+                    pipe_tokens -> collections.at 0 | "" -> first_word
                     pipe_tokens -> collections.at 1 | "" -> call_word
                     pipe_tokens -> collections.at 2 | "" -> callback_name
+                    false -> set handled_named_stage
                     call_word == "call"
                         yes ->
                             closure_aliases -> collections.contains_key callback_name -> is_named_closure
                             is_named_closure
                                 yes ->
-                                    pipe_tokens -> collections.at 0 | "" -> callback_op
+                                    first_word -> set callback_op
                                     closure_aliases -> collections.get_or callback_name "" -> closure_info
                                     closure_info -> text.split "|" -> closure_parts
                                     closure_parts -> collections.at 0 | "" -> closure_fn
@@ -4353,15 +5034,80 @@ use result
                                         capture_idx >= closure_part_count
                                             yes ->
                                                 stop
-                                        closure_parts -> collections.at capture_idx | "" -> capture_name
+                                        closure_parts -> collections.at capture_idx | "" -> capture_decl
+                                        capture_decl -> text.split ":" -> capture_parts
+                                        capture_parts -> collections.at 0 | "" -> text.trim -> capture_name
                                         callback_stage -> text.append " " -> text.append capture_name -> callback_stage
                                         capture_idx + 1 -> capture_idx
                                     callback_op -> text.append " " -> text.append callback_stage -> rebuilt_part
                                     true -> rewrote_callback
+                                    true -> handled_named_stage
                                     rebuilt_expression -> collections.add rebuilt_part -> rebuilt_expression
-                                no ->
-                                    rebuilt_expression -> collections.add pipe_part -> rebuilt_expression
-                        no ->
+                    handled_named_stage == false
+                        yes ->
+                            call_word == "call"
+                                yes ->
+                                    closure_types -> collections.contains_key callback_name -> is_closure_value
+                                    is_closure_value
+                                        yes ->
+                                            closure_callback_invokers -> collections.get_or callback_name "" -> callback_invoker
+                                            callback_invoker -> text.is_empty -> missing_callback_invoker
+                                            missing_callback_invoker
+                                                yes ->
+                                                    src_line -> line_err "closure callback has no generated invoker"
+                                            first_word -> set callback_op
+                                            "call " -> text.append callback_invoker -> callback_stage
+                                            pipe_token_count > 3
+                                                yes ->
+                                                    callback_op == "fold"
+                                                        yes ->
+                                                            pipe_token_count > 4
+                                                                yes ->
+                                                                    src_line -> line_err "closure fold callback does not accept extra callback arguments"
+                                                            pipe_tokens -> collections.at 3 | "" -> fold_init
+                                                            callback_stage -> text.append " " -> text.append fold_init -> callback_stage
+                                                        no ->
+                                                            src_line -> line_err "closure callback does not accept extra callback arguments"
+                                            callback_stage -> text.append " " -> text.append callback_name -> callback_stage
+                                            callback_op -> text.append " " -> text.append callback_stage -> rebuilt_part
+                                            true -> rewrote_callback
+                                            true -> handled_named_stage
+                                            rebuilt_expression -> collections.add rebuilt_part -> rebuilt_expression
+                    handled_named_stage == false
+                        yes ->
+                            first_word == "call"
+                                yes ->
+                                    closure_aliases -> collections.contains_key call_word -> is_fallback_closure
+                                    is_fallback_closure
+                                        yes ->
+                                            closure_aliases -> collections.get_or call_word "" -> closure_info
+                                            closure_info -> text.split "|" -> closure_parts
+                                            closure_parts -> collections.at 0 | "" -> closure_fn
+                                            "call " -> text.append closure_fn -> callback_stage
+                                            2 -> extra_idx
+                                            loop pipe_token_count
+                                                extra_idx >= pipe_token_count
+                                                    yes ->
+                                                        stop
+                                                pipe_tokens -> collections.at extra_idx | "" -> extra_arg
+                                                callback_stage -> text.append " " -> text.append extra_arg -> callback_stage
+                                                extra_idx + 1 -> extra_idx
+                                            1 -> capture_idx
+                                            closure_parts -> collections.count -> closure_part_count
+                                            loop closure_part_count
+                                                capture_idx >= closure_part_count
+                                                    yes ->
+                                                        stop
+                                                closure_parts -> collections.at capture_idx | "" -> capture_decl
+                                                capture_decl -> text.split ":" -> capture_parts
+                                                capture_parts -> collections.at 0 | "" -> text.trim -> capture_name
+                                                callback_stage -> text.append " " -> text.append capture_name -> callback_stage
+                                                capture_idx + 1 -> capture_idx
+                                            true -> rewrote_callback
+                                            true -> handled_named_stage
+                                            rebuilt_expression -> collections.add callback_stage -> rebuilt_expression
+                    handled_named_stage == false
+                        yes ->
                             rebuilt_expression -> collections.add pipe_part -> rebuilt_expression
                     pipe_idx + 1 -> pipe_idx
                 rewrote_callback
@@ -4627,6 +5373,10 @@ use result
 
 
 @b4c_inline_closure_passes source:string
+    source -> text.contains "closure " -> has_closure_word
+    has_closure_word == false
+        yes ->
+            0 -> back
     source -> text.split "\n" -> src_lines
     0 -> set max_closure_count
     src_lines -> loop raw_line
@@ -4657,7 +5407,14 @@ use result
 
 
 @b4c_preprocess_closures source:string
+    source -> text.contains "closure " -> has_closure_word
+    has_closure_word == false
+        yes ->
+            source -> back
     source -> b4c_inline_closure_passes -> pass_count
+    pass_count == 0
+        yes ->
+            source -> back
     source -> set current_source
     0 -> set pass_idx
     loop true
@@ -4668,21 +5425,564 @@ use result
         next_source -> set current_source
         pass_idx + 1 -> pass_idx
     current_source -> back
-    source -> set current_source
-    loop true
-        current_source -> b4c_preprocess_closures_once -> next_source
-        next_source == current_source
+
+
+@b4c_preprocess_structural_callables source:string
+    source -> text.contains "fn(" -> has_callable_type
+    has_callable_type == false
+        yes ->
+            source -> back
+    source -> text.split "\n" -> src_lines
+    empty_str_map -> set template_headers
+    empty_str_map -> set template_bodies
+    empty_str_map -> set template_param_names
+    empty_str_map -> set template_signatures
+    empty_int_map -> set template_param_indexes
+    "" -> set current_template_name
+    "" -> set current_template_header
+    "" -> set current_template_body
+    "" -> set current_template_param
+    "" -> set current_template_signature
+    0 -> set current_template_param_index
+    false -> set current_template_has_callable
+    0 -> set src_idx
+    loop src_lines
+        src_lines -> collections.count -> src_count
+        src_idx >= src_count
             yes ->
-                next_source -> back
-        next_source -> set current_source
+                stop
+        src_lines -> collections.at src_idx | "" -> raw_line
+        raw_line -> text.starts_with "@" -> is_top_header
+        raw_line -> text.starts_with "#" -> is_top_type
+        is_top_header or is_top_type -> is_top_declaration
+        is_top_declaration
+            yes ->
+                current_template_has_callable
+                    yes ->
+                        template_headers -> collections.put current_template_name current_template_header -> template_headers
+                        template_bodies -> collections.put current_template_name current_template_body -> template_bodies
+                        template_param_names -> collections.put current_template_name current_template_param -> template_param_names
+                        template_signatures -> collections.put current_template_name current_template_signature -> template_signatures
+                        template_param_indexes -> collections.put current_template_name current_template_param_index -> template_param_indexes
+                "" -> set current_template_name
+                "" -> set current_template_header
+                "" -> set current_template_body
+                "" -> set current_template_param
+                "" -> set current_template_signature
+                0 -> set current_template_param_index
+                false -> set current_template_has_callable
+                is_top_header
+                    yes ->
+                        raw_line -> b4c_merge_callable_header_tokens -> scan_tokens
+                        scan_tokens -> collections.at 0 | "" -> scan_fn_name
+                        scan_tokens -> collections.count -> scan_token_count
+                        1 -> scan_token_idx
+                        0 -> set scan_callable_count
+                        loop scan_token_count
+                            scan_token_idx >= scan_token_count
+                                yes ->
+                                    stop
+                            scan_tokens -> collections.at scan_token_idx | "" -> scan_token
+                            scan_token -> text.split ":" -> scan_param_parts
+                            scan_param_parts -> collections.count -> scan_param_count
+                            scan_param_count == 2
+                                yes ->
+                                    scan_param_parts -> collections.at 1 | "" -> scan_param_type
+                                    scan_param_type -> text.starts_with "fn(" -> scan_is_callable
+                                    scan_is_callable
+                                        yes ->
+                                            scan_callable_count + 1 -> scan_callable_count
+                                            scan_token_idx - 1 -> current_template_param_index
+                                            scan_param_parts -> collections.at 0 | "" -> current_template_param
+                                            scan_param_type -> set current_template_signature
+                            scan_token_idx + 1 -> scan_token_idx
+                        scan_callable_count > 1
+                            yes ->
+                                1 -> line_err "a function may have only one structural callable parameter"
+                        scan_callable_count == 1
+                            yes ->
+                                scan_tokens -> collections.at 0 | "" -> current_template_name
+                                raw_line -> set current_template_header
+                                true -> set current_template_has_callable
+        current_template_has_callable
+            yes ->
+                is_top_declaration == false
+                    yes ->
+                        current_template_body -> text.append "\n" -> text.append raw_line -> current_template_body
+        src_idx + 1 -> src_idx
+    current_template_has_callable
+        yes ->
+            template_headers -> collections.put current_template_name current_template_header -> template_headers
+            template_bodies -> collections.put current_template_name current_template_body -> template_bodies
+            template_param_names -> collections.put current_template_name current_template_param -> template_param_names
+            template_signatures -> collections.put current_template_name current_template_signature -> template_signatures
+            template_param_indexes -> collections.put current_template_name current_template_param_index -> template_param_indexes
+    template_headers -> collections.count -> template_count
+    template_count == 0
+        yes ->
+            source -> back
+    empty_str_map -> set closure_arg_types
+    empty_str_map -> set closure_invoker_names
+    src_lines -> loop invoker_line
+        invoker_line -> text.trim -> invoker_trimmed
+        invoker_trimmed -> text.starts_with "@" -> is_header_line
+        is_header_line
+            yes ->
+                invoker_trimmed -> b4c_merge_callable_header_tokens -> invoker_tokens
+                invoker_tokens -> collections.at 0 | "" -> invoker_fn
+                invoker_fn -> text.starts_with "__flow_invoke_closure_" -> is_invoker_fn
+                is_invoker_fn
+                    yes ->
+                        invoker_tokens -> collections.count -> invoker_token_count
+                        "" -> set invoker_env_type
+                        "" -> set invoker_arg_types
+                        1 -> invoker_idx
+                        loop invoker_token_count
+                            invoker_idx >= invoker_token_count
+                                yes ->
+                                    stop
+                            invoker_tokens -> collections.at invoker_idx | "" -> invoker_param
+                            invoker_param -> text.split ":" -> invoker_param_parts
+                            invoker_param_parts -> collections.count -> invoker_param_count
+                            invoker_param_count == 2
+                                yes ->
+                                    invoker_param_parts -> collections.at 1 | "" -> invoker_param_type
+                                    invoker_param_type -> text.starts_with "#__FlowClosureEnv_" -> is_env_param
+                                    is_env_param
+                                        yes ->
+                                            invoker_param_type -> text.remove 0 | "" -> invoker_env_type
+                                        no ->
+                                            invoker_arg_types -> text.is_empty -> first_invoker_arg
+                                            first_invoker_arg == false
+                                                yes ->
+                                                    invoker_arg_types -> text.append "|" -> invoker_arg_types
+                                            invoker_arg_types -> text.append invoker_param_type -> invoker_arg_types
+                            invoker_idx + 1 -> invoker_idx
+                        invoker_env_type -> text.is_empty -> missing_invoker_env
+                        missing_invoker_env == false
+                            yes ->
+                                closure_arg_types -> collections.put invoker_env_type invoker_arg_types -> closure_arg_types
+                                closure_invoker_names -> collections.put invoker_env_type invoker_fn -> closure_invoker_names
+    empty_str_map -> set function_return_closure_types
+    0 -> set infer_pass
+    loop 3
+        infer_pass >= 3
+            yes ->
+                stop
+        "" -> set current_fn
+        empty_str_map -> set local_closure_types
+        0 -> set infer_idx
+        loop src_lines
+            infer_idx >= src_count
+                yes ->
+                    stop
+            src_lines -> collections.at infer_idx | "" -> infer_line
+            infer_line -> text.trim -> infer_trimmed
+            infer_line -> text.starts_with "@" -> infer_header
+            infer_header
+                yes ->
+                    infer_trimmed -> b4c_merge_callable_header_tokens -> infer_tokens
+                    infer_tokens -> collections.at 0 | "" -> current_fn
+                    empty_str_map -> set local_closure_types
+                    infer_tokens -> collections.count -> infer_token_count
+                    1 -> infer_param_idx
+                    loop infer_token_count
+                        infer_param_idx >= infer_token_count
+                            yes ->
+                                stop
+                        infer_tokens -> collections.at infer_param_idx | "" -> infer_param
+                        infer_param -> text.split ":" -> infer_param_parts
+                        infer_param_parts -> collections.count -> infer_param_count
+                        infer_param_count == 2
+                            yes ->
+                                infer_param_parts -> collections.at 0 | "" -> infer_param_name
+                                infer_param_parts -> collections.at 1 | "" -> infer_param_type
+                                infer_param_type -> text.starts_with "#__FlowClosureEnv_" -> infer_is_env
+                                infer_is_env
+                                    yes ->
+                                        infer_param_type -> text.remove 0 | "" -> infer_env_type
+                                        local_closure_types -> collections.put infer_param_name infer_env_type -> local_closure_types
+                        infer_param_idx + 1 -> infer_param_idx
+            infer_header == false
+                yes ->
+                    infer_line -> split_outside_quotes " -> " -> infer_arrow_parts
+                    infer_arrow_parts -> collections.count -> infer_arrow_count
+                    infer_arrow_count >= 2
+                        yes ->
+                            infer_arrow_parts -> collections.at 0 | "" -> infer_first_stage
+                            infer_first_stage -> split_args -> infer_first_tokens
+                            infer_first_tokens -> collections.at 0 | "" -> infer_first_word
+                            infer_first_word -> text.starts_with "__FlowClosureEnv_" -> infer_is_closure_ctor
+                            infer_is_closure_ctor
+                                yes ->
+                                    infer_first_word -> set infer_ctor_type
+                                    infer_arrow_parts -> collections.last | "" -> infer_alias_name
+                                    infer_alias_name -> text.trim -> infer_alias_name
+                                    infer_alias_name != "back"
+                                        yes ->
+                                            local_closure_types -> collections.put infer_alias_name infer_ctor_type -> local_closure_types
+                            infer_arrow_parts -> collections.last | "" -> infer_last_stage
+                            infer_last_stage -> text.trim -> infer_last_stage
+                            infer_last_stage == "back" -> infer_returns
+                            infer_returns
+                                yes ->
+                                    infer_arrow_count - 2 -> infer_return_idx
+                                    infer_arrow_parts -> collections.at infer_return_idx | "" -> infer_return_expr
+                                    infer_return_expr -> split_args -> infer_return_tokens
+                                    infer_return_tokens -> collections.at 0 | "" -> infer_return_name
+                                    local_closure_types -> collections.contains_key infer_return_name -> infer_return_closure
+                                    infer_return_closure
+                                        yes ->
+                                            local_closure_types -> collections.get_or infer_return_name "" -> infer_return_type
+                                            function_return_closure_types -> collections.put current_fn infer_return_type -> function_return_closure_types
+                                no ->
+                                    infer_arrow_count - 2 -> infer_call_idx
+                                    infer_arrow_parts -> collections.at infer_call_idx | "" -> infer_call_expr
+                                    infer_call_expr -> split_args -> infer_call_tokens
+                                    infer_call_tokens -> collections.at 0 | "" -> infer_called_fn
+                                    function_return_closure_types -> collections.contains_key infer_called_fn -> infer_call_returns_closure
+                                    infer_call_returns_closure
+                                        yes ->
+                                            function_return_closure_types -> collections.get_or infer_called_fn "" -> infer_call_type
+                                            infer_arrow_parts -> collections.last | "" -> infer_call_result
+                                            infer_call_result -> text.trim -> infer_call_result
+                                            infer_call_result != "back"
+                                                yes ->
+                                                    local_closure_types -> collections.put infer_call_result infer_call_type -> local_closure_types
+            infer_idx + 1 -> infer_idx
+        infer_pass + 1 -> infer_pass
+    empty_str_map -> set specialized_names
+    empty_strs -> set generated_specializations
+    empty_strs -> set generated_return_checks
+    empty_strs -> set out_lines
+    empty_str_map -> set local_closure_types
+    "" -> set current_fn
+    false -> set skipping_template
+    0 -> set specialization_seq
+    0 -> set source_line
+    src_lines -> loop rewrite_line
+        source_line + 1 -> source_line
+        rewrite_line -> text.starts_with "@" -> rewrite_header
+        rewrite_line -> text.starts_with "#" -> rewrite_type_header
+        rewrite_header or rewrite_type_header -> rewrite_top_declaration
+        rewrite_header
+            yes ->
+                rewrite_line -> b4c_merge_callable_header_tokens -> rewrite_tokens
+                rewrite_tokens -> collections.at 0 | "" -> current_fn
+                template_headers -> collections.contains_key current_fn -> is_template
+                is_template
+                    yes ->
+                        true -> set skipping_template
+                    no ->
+                        false -> set skipping_template
+                        empty_str_map -> set local_closure_types
+                        rewrite_tokens -> collections.count -> rewrite_token_count
+                        1 -> rewrite_token_idx
+                        loop rewrite_token_count
+                            rewrite_token_idx >= rewrite_token_count
+                                yes ->
+                                    stop
+                            rewrite_tokens -> collections.at rewrite_token_idx | "" -> rewrite_param
+                            rewrite_param -> text.split ":" -> rewrite_param_parts
+                            rewrite_param_parts -> collections.count -> rewrite_param_count
+                            rewrite_param_count == 2
+                                yes ->
+                                    rewrite_param_parts -> collections.at 0 | "" -> rewrite_param_name
+                                    rewrite_param_parts -> collections.at 1 | "" -> rewrite_param_type
+                                    rewrite_param_type -> text.starts_with "#__FlowClosureEnv_" -> rewrite_is_env
+                                    rewrite_is_env
+                                        yes ->
+                                            rewrite_param_type -> text.remove 0 | "" -> rewrite_env_type
+                                            local_closure_types -> collections.put rewrite_param_name rewrite_env_type -> local_closure_types
+                            rewrite_token_idx + 1 -> rewrite_token_idx
+                        out_lines -> collections.add rewrite_line -> out_lines
+                next
+        skipping_template
+            yes ->
+                rewrite_top_declaration == false
+                    yes ->
+                        next
+        rewrite_type_header
+            yes ->
+                out_lines -> collections.add rewrite_line -> out_lines
+                next
+        "" -> set rewritten_line
+        rewrite_line -> set rewritten_line
+        rewrite_line -> split_outside_quotes " -> " -> rewrite_arrow_parts
+        rewrite_arrow_parts -> collections.count -> rewrite_arrow_count
+        rewrite_arrow_count >= 2
+            yes ->
+                rewrite_arrow_count - 2 -> rewrite_call_idx
+                rewrite_arrow_parts -> collections.at rewrite_call_idx | "" -> rewrite_call_expr
+                rewrite_call_expr -> split_args -> rewrite_call_tokens
+                rewrite_call_tokens -> collections.at 0 | "" -> rewrite_called_fn
+                template_param_indexes -> collections.contains_key rewrite_called_fn -> is_structural_call
+                is_structural_call
+                    yes ->
+                        template_param_indexes -> collections.get_or rewrite_called_fn 0 -> structural_param_idx
+                        structural_param_idx == 0 -> callable_is_pipeline_input
+                        callable_is_pipeline_input
+                            yes ->
+                                rewrite_call_idx > 0
+                                    yes ->
+                                        rewrite_call_idx - 1 -> structural_input_idx
+                                        rewrite_arrow_parts -> collections.at structural_input_idx | "" -> structural_arg_name
+                                        structural_arg_name -> text.trim -> structural_arg_name
+                                    no ->
+                                        source_line -> line_err "first callable parameter must be the pipeline input"
+                            no ->
+                                rewrite_call_tokens -> collections.at structural_param_idx | "" -> structural_arg_name
+                        local_closure_types -> collections.contains_key structural_arg_name -> has_structural_arg
+                        has_structural_arg == false
+                            yes ->
+                                source_line -> line_err2 "expected closure value argument for " rewrite_called_fn
+                        local_closure_types -> collections.get_or structural_arg_name "" -> structural_env_type
+                        closure_arg_types -> collections.contains_key structural_env_type -> has_signature_metadata
+                        has_signature_metadata == false
+                            yes ->
+                                source_line -> line_err "missing generated callable signature metadata"
+                        template_signatures -> collections.get_or rewrite_called_fn "" -> structural_signature
+                        structural_signature -> text.split "(" -> signature_head_parts
+                        signature_head_parts -> collections.at 1 | "" -> signature_tail
+                        signature_tail -> text.split ")->" -> signature_parts
+                        signature_parts -> collections.at 0 | "" -> expected_arg_types
+                        signature_parts -> collections.count -> signature_part_count
+                        signature_part_count != 2
+                            yes ->
+                                source_line -> line_err2 "structural callable signature must include a return type: " structural_signature
+                        signature_parts -> collections.at 1 | "" -> expected_return_type
+                        expected_return_type -> text.trim -> expected_return_type
+                        closure_arg_types -> collections.get_or structural_env_type "" -> actual_arg_types
+                        expected_arg_types -> text.is_empty -> expects_no_args
+                        expects_no_args
+                            yes ->
+                                actual_arg_types -> text.is_empty -> has_no_actual_args
+                                has_no_actual_args == false
+                                    yes ->
+                                        source_line -> line_err2 "callable argument count mismatch for " rewrite_called_fn
+                        expects_no_args == false
+                            yes ->
+                                expected_arg_types -> text.split "," -> expected_arg_list
+                                expected_arg_list -> collections.count -> expected_arg_count
+                                actual_arg_types -> text.split "|" -> actual_arg_list
+                                actual_arg_list -> collections.count -> actual_arg_count
+                                expected_arg_count != actual_arg_count
+                                    yes ->
+                                        source_line -> line_err2 "callable argument count mismatch for " rewrite_called_fn
+                                0 -> set sig_arg_idx
+                                loop expected_arg_count
+                                    sig_arg_idx >= expected_arg_count
+                                        yes ->
+                                            stop
+                                    expected_arg_list -> collections.at sig_arg_idx | "" -> expected_arg_type
+                                    expected_arg_type -> text.trim -> expected_arg_type
+                                    actual_arg_list -> collections.at sig_arg_idx | "" -> actual_arg_type
+                                    expected_arg_type != actual_arg_type
+                                        yes ->
+                                            source_line -> line_err2 "callable argument type mismatch for " rewrite_called_fn
+                                    sig_arg_idx + 1 -> sig_arg_idx
+                        rewrite_called_fn -> text.append "|" -> text.append structural_env_type -> specialization_key
+                        specialized_names -> collections.contains_key specialization_key -> has_specialization
+                        has_specialization
+                            yes ->
+                                specialized_names -> collections.get_or specialization_key "" -> specialization_name
+                            no ->
+                                specialization_seq + 1 -> specialization_seq
+                                specialization_seq -> convert.to_str -> specialization_seq_text
+                                "__flow_callable_spec_" -> text.append rewrite_called_fn -> text.append "_" -> text.append specialization_seq_text -> specialization_name
+                                specialized_names -> collections.put specialization_key specialization_name -> specialized_names
+                                template_headers -> collections.get_or rewrite_called_fn "" -> template_header
+                                template_headers -> collections.get_or rewrite_called_fn "" -> template_header_tokens_source
+                                template_header_tokens_source -> b4c_merge_callable_header_tokens -> template_header_tokens
+                                empty_strs -> set specialized_header_tokens
+                                0 -> set specialization_token_idx
+                                loop template_header_tokens
+                                    template_header_tokens -> collections.count -> template_token_count
+                                    specialization_token_idx >= template_token_count
+                                        yes ->
+                                            stop
+                                    template_header_tokens -> collections.at specialization_token_idx | "" -> template_token
+                                    specialization_token_idx == 0
+                                        yes ->
+                                            specialized_header_tokens -> collections.add specialization_name -> specialized_header_tokens
+                                        no ->
+                                            template_param_names -> collections.get_or rewrite_called_fn "" -> template_param_name
+                                            template_param_indexes -> collections.get_or rewrite_called_fn 0 -> template_param_index
+                                            specialization_token_idx - 1 == template_param_index
+                                                yes ->
+                                                    template_param_name -> text.append ":#" -> text.append structural_env_type -> concrete_param
+                                                    specialized_header_tokens -> collections.add concrete_param -> specialized_header_tokens
+                                                no ->
+                                                    specialized_header_tokens -> collections.add template_token -> specialized_header_tokens
+                                    specialization_token_idx + 1 -> specialization_token_idx
+                                "@" -> set specialized_header
+                                0 -> set specialized_join_idx
+                                loop specialized_header_tokens
+                                    specialized_header_tokens -> collections.count -> specialized_header_count
+                                    specialized_join_idx >= specialized_header_count
+                                        yes ->
+                                            stop
+                                    specialized_join_idx > 0
+                                        yes ->
+                                            specialized_header -> text.append " " -> specialized_header
+                                    specialized_header_tokens -> collections.at specialized_join_idx | "" -> specialized_header_token
+                                    specialized_header -> text.append specialized_header_token -> specialized_header
+                                    specialized_join_idx + 1 -> specialized_join_idx
+                                template_bodies -> collections.get_or rewrite_called_fn "" -> specialized_body
+                                specialized_header -> text.append specialized_body -> specialized_source
+                                generated_specializations -> collections.add specialized_source -> generated_specializations
+                                closure_invoker_names -> collections.get_or structural_env_type "" -> structural_invoker_name
+                                structural_invoker_name -> text.split "__flow_invoke_closure_" -> invoker_name_parts
+                                invoker_name_parts -> collections.at 1 | "" -> invoker_name_suffix
+                                invoker_name_suffix -> text.is_empty -> missing_invoker_suffix
+                                missing_invoker_suffix
+                                    yes ->
+                                        source_line -> line_err "missing generated callable invoker name"
+                                "__flow_callable_retcheck_" -> text.append invoker_name_suffix -> text.append "_" -> text.append specialization_seq_text -> return_check_name
+                                "\n@" -> text.append return_check_name -> return_check_header
+                                source -> text.contains return_check_header -> return_check_collision
+                                return_check_collision
+                                    yes ->
+                                        source_line -> line_err2 "reserved generated callable return-check name: " return_check_name
+                                "" -> set return_check_params
+                                "" -> set return_check_body
+                                expected_return_type == "int"
+                                    yes ->
+                                        "    0 -> back" -> set return_check_body
+                                expected_return_type == "bool"
+                                    yes ->
+                                        "    true -> back" -> set return_check_body
+                                expected_return_type == "string"
+                                    yes ->
+                                        "    \"\" -> back" -> set return_check_body
+                                expected_return_type == "float"
+                                    yes ->
+                                        "    0.0 -> back" -> set return_check_body
+                                expected_return_type == "unit"
+                                    yes ->
+                                        "    0 -> set __flow_unit_marker" -> set return_check_body
+                                expected_return_type -> text.starts_with "list<" -> is_list_return
+                                is_list_return
+                                    yes ->
+                                        expected_return_type -> text.replace "list<" "" -> text.replace ">" "" -> text.trim -> list_return_element_type
+                                        list_return_element_type == "int"
+                                            yes ->
+                                                " __flow_callable_marker:int" -> set return_check_params
+                                                "    [__flow_callable_marker] -> back" -> set return_check_body
+                                return_check_body -> text.is_empty -> unsupported_return_type
+                                unsupported_return_type
+                                    yes ->
+                                        source_line -> line_err2 "unsupported structural callable return type: " expected_return_type
+                                "@" -> text.append return_check_name -> text.append return_check_params -> text.append "\n" -> text.append return_check_body -> return_check
+                                generated_return_checks -> collections.add return_check -> generated_return_checks
+                        rewrite_call_tokens -> collections.count -> rewrite_call_token_count
+                        empty_strs -> set rebuilt_call_tokens
+                        0 -> set rewrite_call_token_idx
+                        loop rewrite_call_token_count
+                            rewrite_call_token_idx >= rewrite_call_token_count
+                                yes ->
+                                    stop
+                            rewrite_call_token_idx == 0
+                                yes ->
+                                    rebuilt_call_tokens -> collections.add specialization_name -> rebuilt_call_tokens
+                                no ->
+                                    rewrite_call_tokens -> collections.at rewrite_call_token_idx | "" -> unchanged_call_token
+                                    rebuilt_call_tokens -> collections.add unchanged_call_token -> rebuilt_call_tokens
+                            rewrite_call_token_idx + 1 -> rewrite_call_token_idx
+                        "" -> set rewritten_call_expr
+                        0 -> set rebuilt_call_idx
+                        loop rebuilt_call_tokens
+                            rebuilt_call_tokens -> collections.count -> rebuilt_call_count
+                            rebuilt_call_idx >= rebuilt_call_count
+                                yes ->
+                                    stop
+                            rebuilt_call_idx > 0
+                                yes ->
+                                    rewritten_call_expr -> text.append " " -> rewritten_call_expr
+                            rebuilt_call_tokens -> collections.at rebuilt_call_idx | "" -> rebuilt_call_token
+                            rewritten_call_expr -> text.append rebuilt_call_token -> rewritten_call_expr
+                            rebuilt_call_idx + 1 -> rebuilt_call_idx
+                        empty_strs -> set rebuilt_arrow_parts
+                        0 -> set rebuilt_arrow_idx
+                        loop rewrite_arrow_count
+                            rebuilt_arrow_idx == rewrite_call_idx
+                                yes ->
+                                    rebuilt_arrow_parts -> collections.add rewritten_call_expr -> rebuilt_arrow_parts
+                                no ->
+                                    rewrite_arrow_parts -> collections.at rebuilt_arrow_idx | "" -> old_arrow_part
+                                    rebuilt_arrow_parts -> collections.add old_arrow_part -> rebuilt_arrow_parts
+                            rebuilt_arrow_idx + 1 -> rebuilt_arrow_idx
+                        rebuilt_arrow_parts -> b4c_join_arrow_parts rewrite_arrow_count -> rewritten_line
+                rewrite_arrow_count >= 2
+                    yes ->
+                        rewrite_arrow_parts -> collections.at 0 | "" -> type_first_stage
+                        type_first_stage -> split_args -> type_first_tokens
+                        type_first_tokens -> collections.at 0 | "" -> type_first_word
+                        type_first_word -> text.starts_with "__FlowClosureEnv_" -> type_is_ctor
+                        type_is_ctor
+                            yes ->
+                                type_first_word -> set type_env
+                                rewrite_arrow_parts -> collections.last | "" -> type_alias
+                                type_alias -> text.trim -> type_alias
+                                local_closure_types -> collections.put type_alias type_env -> local_closure_types
+                        rewrite_arrow_count - 2 -> type_call_idx
+                        rewrite_arrow_parts -> collections.at type_call_idx | "" -> type_call_expr
+                        type_call_expr -> split_args -> type_call_tokens
+                        type_call_tokens -> collections.at 0 | "" -> type_called_fn
+                        function_return_closure_types -> collections.contains_key type_called_fn -> type_returns_closure
+                        type_returns_closure
+                            yes ->
+                                function_return_closure_types -> collections.get_or type_called_fn "" -> type_return
+                                rewrite_arrow_parts -> collections.last | "" -> type_result
+                                type_result -> text.trim -> type_result
+                                type_result != "back"
+                                    yes ->
+                                        local_closure_types -> collections.put type_result type_return -> local_closure_types
+        skipping_template == false
+            yes ->
+                out_lines -> collections.add rewritten_line -> out_lines
+        source_line + 1 -> source_line
+    generated_specializations -> collections.count -> generated_count
+    generated_count > 0
+        yes ->
+            out_lines -> collections.add "" -> out_lines
+            generated_specializations -> loop generated_specialization
+                out_lines -> collections.add generated_specialization -> out_lines
+                out_lines -> collections.add "" -> out_lines
+            generated_return_checks -> loop generated_return_check
+                out_lines -> collections.add generated_return_check -> out_lines
+                out_lines -> collections.add "" -> out_lines
+    "" -> set result
+    out_lines -> collections.count -> out_count
+    0 -> set out_idx
+    loop out_count
+        out_idx > 0
+            yes ->
+                result -> text.append "\n" -> result
+        out_lines -> collections.at out_idx | "" -> result_line
+        result -> text.append result_line -> result
+        out_idx + 1 -> out_idx
+    result -> back
 
 
 @compile_source source:string
     source -> compile_source_with_dir "." -> back
 
 
+@b4_is_false value:bool
+    value == false -> back
+
+
 @compile_source_with_dir raw_source:string base_dir:string
-    raw_source -> b4b_preprocess -> b4c_preprocess_named_closures -> b4c_preprocess_closures -> source
+    raw_source -> b4b_preprocess -> b4c_preprocess_named_closures -> closure_source
+    closure_source -> b4c_preprocess_structural_callables -> structural_source
+    structural_source == closure_source -> structural_unchanged
+    structural_unchanged
+        yes ->
+            structural_source -> set source
+        no ->
+            structural_source -> b4c_preprocess_named_closures -> source
+    source -> b4c_preprocess_closures -> source
     // Fast path: skip Batch B4a preprocessor when no B4a syntax appears
     source -> text.contains "const " -> has_b4_const
     source -> text.contains "alias " -> has_b4_alias
@@ -4697,7 +5997,8 @@ use result
     raw_lines -> collections.count -> raw_count
     empty_strs -> set lines
     empty_ints -> set src_line_nos
-    b4_active == false
+    b4_active -> b4_is_false -> b4_inactive
+    b4_inactive
         yes ->
             raw_lines -> lines
             1 -> set lni
@@ -11445,10 +12746,32 @@ use result
                                                     yes ->
                                                         line_no -> line_err2 "unknown callback " fbc_fn
                                                 fn_ids -> collections.get_or fbc_fn 0 -> fbc_fid
+                                                fbc_toks -> collections.count -> fbc_token_count
+                                                fbc_token_count - 3 -> fbc_extra_count
+                                                fn_pcounts -> collections.at fbc_fid | 0 -> fbc_param_count
+                                                fbc_param_count != fbc_extra_count + 1
+                                                    yes ->
+                                                        line_no -> line_err2 "callback argument count mismatch for " fbc_fn
+                                                3 -> set fbc_extra_idx
+                                                loop fbc_extra_count
+                                                    fbc_toks -> collections.at fbc_extra_idx | "" -> fbc_extra_name
+                                                    local_slots -> collections.contains_key fbc_extra_name -> fbc_extra_is_local
+                                                    fbc_extra_is_local == false
+                                                        yes ->
+                                                            line_no -> line_err2 "callback extra argument must be a local value: " fbc_extra_name
+                                                    local_slots -> collections.get_or fbc_extra_name 0 -> fbc_extra_slot
+                                                    all_op_k -> collections.add 2 -> all_op_k
+                                                    all_op_a -> collections.add fbc_extra_slot -> all_op_a
+                                                    all_op_b -> collections.add 0 -> all_op_b
+                                                    all_op_c -> collections.add 0 -> all_op_c
+                                                    all_op_d -> collections.add 0 -> all_op_d
+                                                    all_op_ln -> collections.add line_no -> all_op_ln
+                                                    all_op_col -> collections.add cur_col -> all_op_col
+                                                    fbc_extra_idx + 1 -> fbc_extra_idx
                                                 all_op_k -> collections.add fbc_okind -> all_op_k
                                                 all_op_a -> collections.add fbc_sub -> all_op_a
                                                 all_op_b -> collections.add fbc_fid -> all_op_b
-                                                all_op_c -> collections.add 0 -> all_op_c
+                                                all_op_c -> collections.add fbc_extra_count -> all_op_c
                                                 all_op_d -> collections.add 0 -> all_op_d
                                                 all_op_ln -> collections.add line_no -> all_op_ln
                                                 all_op_col -> collections.add cur_col -> all_op_col
@@ -12563,6 +13886,36 @@ use result
     sb -> collections.count -> slen
     bytes_eq_range a a_start a_len sb 0 slen -> out
     out -> back
+
+
+@parse_name_suffix data:list<int> start:int len:int prefix:string prefix_len:int
+    len < prefix_len
+        yes ->
+            -1 -> back
+    bytes_eq_str data start prefix_len prefix -> has_prefix
+    has_prefix == false
+        yes ->
+            -1 -> back
+    prefix_len -> set idx
+    0 -> set suffix
+    false -> set has_digit
+    loop len
+        idx >= len
+            yes ->
+                stop
+        start + idx -> byte_idx
+        data -> collections.at byte_idx | 0 -> char_code
+        char_code >= 48 and char_code <= 57
+            yes ->
+                suffix * 10 + char_code - 48 -> suffix
+                true -> set has_digit
+                idx + 1 -> idx
+            no ->
+                stop
+    has_digit
+        yes ->
+            suffix -> back
+    -1 -> back
 
 // ----- Fixup patching over emitted code bytes (O(P log P + N) packed list) -----
 
@@ -18337,12 +19690,14 @@ use result
     0 - 48 -> m48
     0 - 56 -> m56
     0 - 64 -> m64
+    0 - 72 -> m72
     empty_ints -> set c
     empty_ints -> set lp
-    emit_prologue c 80 -> c
+    emit_prologue c 88 -> c
     c -> push_u8 72 -> push_u8 137 -> push_u8 189 -> push_i32 m8 -> c
     c -> push_u8 72 -> push_u8 137 -> push_u8 181 -> push_i32 m16 -> c
     c -> push_u8 72 -> push_u8 137 -> push_u8 149 -> push_i32 m24 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 141 -> push_i32 m72 -> c
     // base = ty & 15 -> rax
     c -> push_u8 72 -> push_u8 137 -> push_u8 240 -> c
     c -> push_u8 72 -> push_u8 131 -> push_u8 224 -> push_u8 15 -> c
@@ -18483,6 +19838,8 @@ use result
     c -> push_u8 72 -> push_u8 139 -> push_u8 60 -> push_u8 193 -> c
     c -> push_u8 72 -> push_u8 139 -> push_u8 181 -> push_i32 m64 -> c
     c -> push_u8 72 -> push_u8 139 -> push_u8 149 -> push_i32 m24 -> c
+    emit_load_rbp c m72 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 193 -> c
     c -> push_u8 232 -> c
     c -> collections.count -> cp_lrec
     c -> push_u32 0 -> c
@@ -18576,6 +19933,8 @@ use result
     c -> push_u8 72 -> push_u8 139 -> push_u8 181 -> push_i32 m16 -> c
     c -> push_u8 72 -> push_u8 193 -> push_u8 238 -> push_u8 4 -> c
     c -> push_u8 72 -> push_u8 139 -> push_u8 149 -> push_i32 m24 -> c
+    emit_load_rbp c m72 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 193 -> c
     c -> push_u8 232 -> c
     c -> collections.count -> cp_orrec
     c -> push_u32 0 -> c
@@ -18625,7 +19984,8 @@ use result
     emit_store_rbp c m32 -> c
     c -> push_u8 72 -> push_u8 139 -> push_u8 141 -> push_i32 m8 -> c
     c -> push_u8 72 -> push_u8 139 -> push_u8 121 -> push_u8 8 -> c
-    emit_mov_rsi_imm64 c 6 -> c
+    emit_load_rbp c m72 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 198 -> c
     c -> push_u8 72 -> push_u8 139 -> push_u8 149 -> push_i32 m24 -> c
     c -> push_u8 232 -> c
     c -> collections.count -> cp_erec
@@ -24600,6 +25960,8 @@ use result
     // Decode functions & flat opcodes
     read_u32 data off -> fn_cnt
     off + 4 -> off
+    empty_ints -> set fn_name_starts
+    empty_ints -> set fn_name_lens
     empty_ints -> set fn_pcounts
     empty_ints -> set fn_lcounts
     empty_ints -> set fn_op_starts
@@ -24622,7 +25984,10 @@ use result
 
     loop fn_cnt
         read_u32 data off -> nlen
-        off + 4 + nlen -> off
+        off + 4 -> off
+        fn_name_starts -> collections.add off -> fn_name_starts
+        fn_name_lens -> collections.add nlen -> fn_name_lens
+        off + nlen -> off
         read_u32 data off -> pc
         off + 4 -> off
         read_u32 data off -> lc
@@ -25149,7 +26514,8 @@ use result
     empty_ints -> set fuel_ctr_fix_pos
     empty_ints -> set fh_exit_call_pos
 
-    // Pre-pass (2 rounds): populate st_field_tys, en_field_tys, and fn_ret_tys across ALL functions
+    // Pre-pass (3 rounds): propagate generated closure body types through invokers and callback adapters.
+    // so forward-referenced match/callback helpers and struct descriptors know exact types.
     // so forward-referenced match/callback helpers and struct descriptors know exact types.
     empty_int_map -> set st_field_tys
     st_field_tys -> collections.put "0:0" 3 -> st_field_tys
@@ -25165,9 +26531,10 @@ use result
     empty_int_map -> set fn_param_tys
     empty_int_map -> set fn_ret_explicit
     empty_ints -> set fn_ret_tys
+    empty_int_map -> set fn_ret_err_tys
     loop fn_cnt
         fn_ret_tys -> collections.add 1 -> fn_ret_tys
-    loop 2
+    loop 3
         0 -> set pfi
         loop fn_cnt
             fn_pcounts -> collections.at pfi | 0 -> ppc
@@ -25176,6 +26543,7 @@ use result
             fn_op_counts -> collections.at pfi | 0 -> pf_c
             empty_ints -> set p_ts
             empty_ints -> set p_lt
+            6 -> set p_last_err_ty
             0 -> set pli0
             loop plc
                 1 -> set plpt
@@ -25350,6 +26718,10 @@ use result
                                     pcr + 1 -> pcr
                                 fn_ret_tys -> collections.at pob | 1 -> prt
                                 p_ts -> collections.add prt -> p_ts
+                                prt % 16 == 9
+                                    yes ->
+                                        pob -> convert.to_str -> p_call_err_key
+                                        fn_ret_err_tys -> collections.get_or p_call_err_key 6 -> p_last_err_ty
                         poa == 2
                             yes ->
                                 str_starts -> collections.at pob | 0 -> pmst
@@ -25458,6 +26830,7 @@ use result
                                 bytes_eq_str data pms2 pml2 "pow" -> pis_pw
                                 bytes_eq_str data pms2 pml2 "float_to_int" -> pis_f2i
                                 bytes_eq_str data pms2 pml2 "int_to_float" -> pis_i2f
+                                bytes_eq_str data pms2 pml2 "to_str" -> pis_tstr
                                 bytes_eq_str data pms2 pml2 "unwrap_or_default_int" -> pis_uodi
                                 bytes_eq_str data pms2 pml2 "unwrap_or_default_bool" -> pis_uodb
                                 bytes_eq_str data pms2 pml2 "unwrap_or_default_float" -> pis_uodf
@@ -25472,6 +26845,12 @@ use result
                                 bytes_eq_str data pms2 pml2 "digit_value" -> pis_dgv
                                 bytes_eq_str data pms2 pml2 "upper" -> pis_upr
                                 bytes_eq_str data pms2 pml2 "lower" -> pis_lwr
+                                bytes_eq_str data pms2 pml2 "append" -> pis_tappend
+                                bytes_eq_str data pms2 pml2 "trim" -> pis_ttrim
+                                bytes_eq_str data pms2 pml2 "replace" -> pis_treplace
+                                bytes_eq_str data pms2 pml2 "contains" -> pis_tcontains
+                                bytes_eq_str data pms2 pml2 "starts_with" -> pis_tstarts
+                                bytes_eq_str data pms2 pml2 "ends_with" -> pis_tends
                                 bytes_eq_str data pms2 pml2 "last" -> pis_lst
                                 bytes_eq_str data pms2 pml2 "expect" -> pis_exp
                                 bytes_eq_str data pms2 pml2 "print" -> pis_prn
@@ -25585,6 +26964,9 @@ use result
                                 pis_cv and pis_f2i
                                     yes ->
                                         25 -> pr_t
+                                pis_cv and pis_tstr
+                                    yes ->
+                                        3 -> pr_t
                                 pis_opt or pis_res -> pis_uor
                                 pis_uor and pis_uodi
                                     yes ->
@@ -25634,6 +27016,24 @@ use result
                                 pis_tx and pis_tcsj
                                     yes ->
                                         3 -> pr_t
+                                pis_tx and pis_tappend
+                                    yes ->
+                                        3 -> pr_t
+                                pis_tx and pis_ttrim
+                                    yes ->
+                                        3 -> pr_t
+                                pis_tx and pis_treplace
+                                    yes ->
+                                        3 -> pr_t
+                                pis_tx and pis_tcontains
+                                    yes ->
+                                        2 -> pr_t
+                                pis_tx and pis_tstarts
+                                    yes ->
+                                        2 -> pr_t
+                                pis_tx and pis_tends
+                                    yes ->
+                                        2 -> pr_t
                                 pis_tx and pis_ins
                                     yes ->
                                         53 -> pr_t
@@ -26064,6 +27464,10 @@ use result
                     yes ->
                         p_ts -> collections.last | 0 -> pret
                         p_ts -> collections.remove_last -> p_ts
+                        pret % 16 == 9
+                            yes ->
+                                pfi -> convert.to_str -> p_return_err_key
+                                fn_ret_err_tys -> collections.put p_return_err_key p_last_err_ty -> fn_ret_err_tys
                         empty_ints -> set p_nrt
                         0 -> set rfi
                         loop fn_cnt
@@ -26192,6 +27596,9 @@ use result
                             yes ->
                                 fn_param_tys -> collections.put p33_k0 p33_el -> fn_param_tys
                         fn_ret_tys -> collections.at poc | 1 -> p33_rt
+                        poa == 1
+                            yes ->
+                                p33_rt -> p_last_err_ty
                         p33_rt -> set p33_out
                         poa == 0
                             yes ->
@@ -26368,6 +27775,54 @@ use result
                         p_ts -> collections.add 1 -> p_ts
                 pip + 1 -> pip
             pfi + 1 -> pfi
+
+    // Structural callable markers encode the expected result type in their return value.
+    "__flow_invoke_closure_" -> set callable_invoker_prefix
+    "__flow_callable_retcheck_" -> set callable_retcheck_prefix
+    empty_ints -> set callable_invoker_suffixes
+    empty_ints -> set callable_invoker_ids
+    0 -> set callable_name_idx
+    loop fn_cnt
+        fn_name_starts -> collections.at callable_name_idx | 0 -> callable_name_start
+        fn_name_lens -> collections.at callable_name_idx | 0 -> callable_name_len
+        parse_name_suffix data callable_name_start callable_name_len callable_invoker_prefix 22 -> callable_invoker_suffix
+        callable_invoker_suffix >= 0
+            yes ->
+                callable_invoker_suffixes -> collections.add callable_invoker_suffix -> callable_invoker_suffixes
+                callable_invoker_ids -> collections.add callable_name_idx -> callable_invoker_ids
+        callable_name_idx + 1 -> callable_name_idx
+    0 -> set callable_name_idx
+    loop fn_cnt
+        fn_name_starts -> collections.at callable_name_idx | 0 -> callable_name_start
+        fn_name_lens -> collections.at callable_name_idx | 0 -> callable_name_len
+        parse_name_suffix data callable_name_start callable_name_len callable_retcheck_prefix 25 -> callable_retcheck_suffix
+        callable_retcheck_suffix >= 0
+            yes ->
+                -1 -> set callable_invoker_idx
+                0 -> set callable_invoker_search_idx
+                loop callable_invoker_suffixes
+                    callable_invoker_suffixes -> collections.count -> callable_invoker_count
+                    callable_invoker_search_idx >= callable_invoker_count
+                        yes ->
+                            stop
+                    callable_invoker_suffixes -> collections.at callable_invoker_search_idx | -1 -> candidate_suffix
+                    candidate_suffix == callable_retcheck_suffix
+                        yes ->
+                            callable_invoker_ids -> collections.at callable_invoker_search_idx | -1 -> callable_invoker_idx
+                            stop
+                    callable_invoker_search_idx + 1 -> callable_invoker_search_idx
+                callable_invoker_idx >= 0
+                    yes ->
+                        fn_ret_tys -> collections.at callable_name_idx | 1 -> expected_callable_return
+                        fn_ret_tys -> collections.at callable_invoker_idx | 1 -> actual_callable_return
+                        expected_callable_return != actual_callable_return
+                            yes ->
+                                expected_callable_return -> convert.to_str -> expected_callable_return_text
+                                actual_callable_return -> convert.to_str -> actual_callable_return_text
+                                "structural callable return type mismatch: expected " -> text.append expected_callable_return_text -> text.append ", got " -> text.append actual_callable_return_text -> debug.fail
+                    no ->
+                        "missing structural callable invoker for return-type check" -> debug.fail
+        callable_name_idx + 1 -> callable_name_idx
 
     // Phase 10 Step 10.5: per-seed Fisher-Yates shuffled micro-VM opcode table (29 logical ops -> 0..255)
     empty_ints -> set vm_op_enc
@@ -29912,7 +31367,13 @@ use result
                                             od * 8 -> pop_bytes
                                             code -> push_u8 72 -> push_u8 129 -> push_u8 196 -> push_i32 pop_bytes -> code
                                     code -> push_u8 80 -> code
-                                    ty_stack -> collections.add 1 -> ty_stack
+                                    fn_ret_tys -> collections.at ob | 1 -> call_ret_ty
+                                    ty_stack -> collections.add call_ret_ty -> ty_stack
+                                    call_ret_ty % 16 == 9
+                                        yes ->
+                                            ob -> convert.to_str -> call_ret_err_key
+                                            fn_ret_err_tys -> collections.get_or call_ret_err_key 6 -> call_ret_err_ty
+                                            call_ret_err_ty -> last_res_err_ty
                     // StructCtor(struct_id=ob)
                     oa == 1
                         yes ->
@@ -30308,6 +31769,7 @@ use result
                                         yes ->
                                             emit_mov_rsi_imm64 code aty -> code
                                             emit_mov_rdx_imm64 code 0 -> code
+                                            emit_mov_rcx_imm64 code last_res_err_ty -> code
                                             code -> push_u8 232 -> code
                                             code -> collections.count -> cp_fv
                                             code -> push_u32 0 -> code
@@ -32531,6 +33993,7 @@ use result
                                         yes ->
                                             emit_mov_rsi_imm64 code dp_ty -> code
                                             emit_mov_rdx_imm64 code 0 -> code
+                                            emit_mov_rcx_imm64 code last_res_err_ty -> code
                                             code -> push_u8 232 -> code
                                             code -> collections.count -> cp_dfv
                                             code -> push_u32 0 -> code
@@ -32574,6 +34037,7 @@ use result
                                     code -> push_u8 95 -> code
                                     emit_mov_rsi_imm64 code df_ty -> code
                                     emit_mov_rdx_imm64 code 1 -> code
+                                    emit_mov_rcx_imm64 code last_res_err_ty -> code
                                     code -> push_u8 232 -> code
                                     code -> collections.count -> cp
                                     code -> push_u32 0 -> code
@@ -34730,6 +36194,11 @@ use result
             // Return
             ok == 16
                 yes ->
+                    fn_ret_tys -> collections.at fi | 1 -> ret_ty
+                    ret_ty % 16 == 9
+                        yes ->
+                            fi -> convert.to_str -> ret_err_key
+                            fn_ret_err_tys -> collections.put ret_err_key last_res_err_ty -> fn_ret_err_tys
                     ty_stack -> collections.remove_last -> ty_stack
                     // pop rax; optional @const_time zeroize; mov rsp, rbp; pop rbp; ret
                     code -> push_u8 88 -> code
@@ -38212,7 +39681,16 @@ use result
         yes ->
             "empty input file: " -> text.append in_path -> debug.fail
     in_path -> dir_of_path -> base_dir
-    src -> compile_source_with_dir base_dir -> back
+    src -> compile_source_with_dir base_dir -> bc
+    src -> flowc_validate_structural_callable_returns bc -> checked
+    bc -> back
+
+@flowc_validate_structural_callable_returns src:string bc:list<int>
+    src -> text.contains "fn(" -> has_callable_signature
+    has_callable_signature
+        yes ->
+            bc -> compile_flowc_to_elf64 -> checked_native_artifact
+    true -> back
 
 @flowc_emit_and_write bc:list<int> out_path:string src_label:string
     bc -> flowc_emit_and_write_ex out_path src_label 0 0 0 "" ""
@@ -38415,6 +39893,9 @@ use result
                                                     seed_arg -> parse_u64_arg -> sh_seed
                                     in_path -> dir_of_path -> base_dir
                                     raw_src -> compile_source_with_dir base_dir -> bc
+                                    native_mode == false
+                                        yes ->
+                                            raw_src -> flowc_validate_structural_callable_returns bc -> checked
                                     native_mode
                                         yes ->
                                             in_path -> path_basename -> src_lbl

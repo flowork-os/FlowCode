@@ -13,6 +13,138 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### Wave 62 — Structural Callable `list<int>` Return Checks (`2026-12-25`)
+
+- **Compiler change:** generated structural return markers validate `list<int>` against the specialized closure invoker's inferred type. Other scalar-element list returns (`list<bool>`, `list<string>`, `list<float>`) are explicitly rejected until type identity is validated correctly. Generic-aware header splitting no longer treats the `>` in `->` as a generic close when a callback signature contains a collection type. No `.flowc` wire-format change.
+- **Regression:** `examples/phase2/91-structural-closure-callback.flow` exercises a captured `list<int>` return through native and VM map callback execution. `scripts/conformance.py::run_structural_closure_callable_checks` checks that unsupported scalar-element list signatures fail explicitly, as well as scalar type/arity negatives.
+- **Fixed-point:** `scripts/rebuild_flowc.sh` produced byte-identical stage-1/stage-2 compilers (`1,480,757` B); generated source is `2,380,050` B.
+- **Verification:** `scripts/verify.sh` → **`12/12` PASS** (Phase 1 `11/11`, Phase 2 `91/91`; fixed-point byte-identical); `scripts/conformance.py` → **`103/103` examples**, **`193/193` supported probes**, `FLOWCODE_CONFORMANCE=PASS`; `scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**; `sha256sum -c bin/SHA256SUMS` → **`9/9 OK`**.
+- **Scope:** `#025` remains **PARTIAL**. Nested and other aggregate returns, broader storage, differing-payload Result branches, complete ownership/resource semantics, lifecycle integration, and `flow_wasm` support remain open.
+
+### Wave 61 — Structural Callable Return-Type Checks
+
+- **Compiler change:** generated typed markers now preserve supported scalar return types for structural `fn(Args...) -> Return` signatures. The native prepass maps each marker to its concrete closure invoker and rejects a declared/actual return-type mismatch; CLI `check` and bytecode compilation run this preflight, while native builds validate during ELF emission. No `.flowc` format change is introduced.
+- **Regression:** `examples/phase2/91-structural-closure-callback.flow` now checks native/VM parity for `int`, `string`, `bool`, and `unit` returns. `run_structural_closure_callable_checks` rejects an `int` callback declared as `string` and accepts a positive `float` return signature through `flowc check`; float VM execution is not claimed.
+- **Fixed-point and gates:** stage-1/stage-2 compilers were byte-identical (**`1,480,341` B**; generated source **`2,379,135` B**), static W^X and checksums (**`9/9 OK`**), `scripts/verify.sh` (**`12/12`**, Phase 1 **`11/11`**, Phase 2 **`91/91`**), and full conformance (**`103/103`** examples; **`193/193`** supported probes; `FLOWCODE_CONFORMANCE=PASS`).
+- **Scope:** `#025` remains **PARTIAL**. Aggregate/compound callable return types, broader storage, differing-payload Result branches, complete ownership/resource semantics, lifecycle coverage, and `flow_wasm` support remain open.
+
+### Wave 60 — Structural Callable Callback Parameters (Argument/Arity Subset)
+
+- **Compiler change:** structural `fn(Args...) -> Return` callback parameters now specialize to a generated concrete-environment function per closure environment. The pass supports closures supplied as the pipeline input or as a later function argument and validates callback argument types and arity; it does not yet validate the declared return type.
+- **Regression:** `examples/phase2/91-structural-closure-callback.flow` checks native/VM parity for two different closure environments sharing `fn(int) -> int` (`[11, 12, 13]` and `[2, 4, 6]`). `run_structural_closure_callable_checks` rejects a callback with a `string` input and a two-argument callback where one argument is required (`2/2` negatives).
+- **Fixed-point and gates:** `sh scripts/rebuild_flowc.sh` passed with byte-identical stage-1/stage-2 compilers (**`1,474,776` B** each; generated source **`2,369,180` B**), static W^X and checksums (**`9/9 OK`**), `scripts/verify.sh` (**`12/12`**, Phase 1 **`11/11`**, Phase 2 **`91/91`**), and full conformance (**`103/103`** examples; **`193/193`** supported probes; `FLOWCODE_CONFORMANCE=PASS`).
+
+### Wave 59 — Result Error-Type Propagation Across a Return Boundary
+
+- **Compiler change:** native prepass and code generation record the active Result error payload type when emitting a Result-returning function and restore that metadata at Result-returning calls, including forward references.
+- **Regression:** extended `examples/phase2/89-closure-callback-parameter-option-result.flow` so a function returns the `Result` from a string-returning `map_err` closure and its caller formats it. Native/VM parity includes direct and forward-call results (`Err("returned: ")`, `Err("forwarded: ")`) and both branches of a same-payload return (`Err("first branch: ")`, `Err("second branch: ")`); the original direct case crashed while formatting.
+- **Fixed-point and gates:** `sh scripts/rebuild_flowc.sh` passed with byte-identical stage-1/stage-2 compilers (**`1,456,768` B** each; generated source **`2,332,527` B**), static W^X and checksums (**`9/9 OK`**), `scripts/verify.sh` (**`12/12`**, Phase 1 **`11/11`**, Phase 2 **`90/90`**), and full conformance (**`102/102`** examples; **`193/193`** supported probes; `FLOWCODE_CONFORMANCE=PASS`).
+- **Scope:** Result branches with differing payload types and full `#025` callable semantics remain open.
+
+### Wave 58 — Native User-Function Return-Type Propagation
+
+- **Compiler change:** native code generation now uses the prepass-inferred return type for each non-inlined user-function call, rather than assigning the generic integer type to every result. This carries aggregate/list return types through forwarding calls so downstream formatters receive the correct type.
+- **Regression:** `examples/phase2/90-native-list-return-type.flow` returns a list from one user function and forwards it through another. `run_native_list_return_type_check` verifies exact native and VM output: `[4, 8, 15, 16, 23, 42]`.
+- **Fixed-point and gates:** `sh scripts/rebuild_flowc.sh` passed with byte-identical stage-1/stage-2 compilers (**`1,456,045` B** each; generated source **`2,331,091` B**), static W^X and checksums (**`9/9 OK`**), `scripts/verify.sh` (**`12/12`**, Phase 1 **`11/11`**, Phase 2 **`90/90`**), and full conformance (**`102/102`** examples; **`193/193`** supported probes; `FLOWCODE_CONFORMANCE=PASS`).
+- **Scope:** this closes native list-return formatting, not the remaining `#025` gaps: structural callable types, broader closure storage, Result error-type propagation across function-return boundaries (partially covered by Wave 59), ownership/resource semantics, and `flow_wasm` parity.
+
+### Wave 57 — `#025` Typed Closure Parameters for Option/Result Callbacks
+
+- **Compiler change:** closure-typed function parameters used by `Option.map`, `Result.map_err`, and `Result.and_then` now pass their concrete environment through the generated callback adapter. Extra callback arguments are checked against the generated callback signature. The native formatter now receives the active Result error-payload type so a string-valued `map_err` closure result formats correctly within its containing function.
+- **Regression:** `examples/phase2/89-closure-callback-parameter-option-result.flow` exercises all three operations. Native and VM output match exactly: `Some(12)`, `Err("mapped error: ")`, and `3` from the `and_then` recovery closure. `run_w57_closure_callback_param_option_result_checks` also rejects a non-closure argument and an extra callback argument.
+- **Fixed-point and gates:** `sh scripts/rebuild_flowc.sh` passed with byte-identical stage-1/stage-2 compilers (**`1,455,965` B** each), generated compiler source (**`2,330,994` B**), `scripts/verify.sh` (**`12/12`**), all phase examples (**`101/101`**), checksums (**`9/9 OK`**), and full conformance (**`193/193`** supported probes; `FLOWCODE_CONFORMANCE=PASS`).
+- **Scope:** `#025` remains **PARTIAL**. Structural callable types, broader storage, Result error-type propagation across function-return boundaries, full ownership/resource semantics, and `flow_wasm` closure support remain open.
+
+### Wave 56 — `#025` Typed Closure Parameters Across List Callback Operations
+
+- **Compiler change:** extended concrete closure-typed parameter lowering from `map` to `filter`, `filter_map`, `for_each`, and `fold`. The fold stage now places its initial accumulator before the closure environment, preserving the callback ABI and correct native result typing.
+- **Regression:** `examples/phase2/88-closure-callback-parameter-ops.flow` checks native and VM parity for captured closure parameters used by `filter`, `filter_map`, `for_each`, and `fold`; an additional no-capture closure fold verifies the empty-environment edge case. Exact output includes `[12, 23]`, `[2, 4]`, the three `for_each` lines, and fold results `36` (captured) and `6` (no captures).
+- **Fixed-point and gates:** `sh scripts/rebuild_flowc.sh` passed with byte-identical stage-1/stage-2 compilers (**`1,454,609` B** each), generated compiler source (**`2,328,264` B**), `scripts/verify.sh` (**`12/12`**), all phase examples (**`100/100`**), checksums (**`9/9 OK`**), and full conformance (**`193/193`** supported probes; `FLOWCODE_CONFORMANCE=PASS`). After adding the no-capture regression, the native/VM fixture and full conformance were rerun and passed.
+- **Scope:** `#025` remains **PARTIAL**. Structural callable types/signature checking, broader storage, native list-return parity, complete ownership/resource semantics, and `flow_wasm` closure support remain open.
+
+### Wave 55 — `#025` Typed Closure Parameter as `map` Callback
+
+- **Compiler change:** `b4c_preprocess_named_closures` now recognizes a concrete closure-typed parameter in a `map call` stage and rewrites it through the generated invocation helper, passing the closure environment as the helper's extra argument.
+- **Regression:** `examples/phase2/87-closure-callback-parameter.flow` returns a captured closure from a maker, passes it through a typed wrapper parameter, and uses it to map `[1, 2, 3]` to `[11, 12, 13]`. The wrapper displays the list itself; this avoids conflating callback support with native user-function list-return typing. Native and VM output match exactly. `run_w55_closure_callback_param_checks` also rejects a non-closure argument for the concrete closure parameter.
+- **Fixed-point and gates:** `sh scripts/rebuild_flowc.sh` passed with byte-identical stage-1/stage-2 compilers (**`1,452,572` B** each), generated compiler source (**`2,323,766` B**), `scripts/verify.sh` (**`12/12`**), all phase examples (**`99/99`**), and full conformance (**`193/193`** supported probes; `FLOWCODE_CONFORMANCE=PASS`).
+- **Known gaps:** structural callable types, closure parameters in callback positions other than the tested `map` case, broader collection storage, complete ownership/resource semantics, and WASM parity remain open. A native probe also showed that returning a `list<int>` from an ordinary user function causes `io.show` to print the list pointer; the same occurs without closures, so it remains a separate native type-propagation gap. `#025` stays **PARTIAL**.
+
+### Wave 54 — `#025` Returned Closure Subset
+
+- **Compiler change:** `compiler_fc/main.flow` lowers named closures into generated concrete environment structs and invocation helpers. Returned closures can be stored locally, in a matching user-struct field, or in a homogeneous list of one concrete environment type; they can be extracted, invoked after the maker returns, and passed through explicitly typed function parameters. Parameter/field/list mismatches and moved-capture source use are rejected. `compiler_fc/flow_debug.flow` now unwraps `Option<struct>` values, needed for VM extraction from closure lists.
+- **Regression:** `examples/phase2/86-closure-return-invoke.flow` covers closure return, invocation, ordinary-parameter passing, struct/list storage and extraction, multiple captured values and arguments, plus a captured list read after 10,000 list allocations. Native and VM output match exactly: `7`, `7`, `7`, `9`, `21`, `13`. `run_w54_escaping_closure_value_checks` also verifies use-after-move and parameter, struct-field, and list-type mismatch negatives.
+- **Fixed-point and gates:** the Wave 54 baseline passed with byte-identical stage-1/stage-2 compilers (**`1,451,594` B** each), generated compiler source (**`2,321,304` B**), static W^X/checksums (**`9/9 OK`**), `scripts/verify.sh` (**`12/12`**), all phase examples (**`98/98`**), supported probes (**`193/193`**), and `FLOWCODE_CONFORMANCE=PASS`.
+- **Known gaps at Wave 54:** `./bin/flow_wasm examples/phase2/86-closure-return-invoke.flow /tmp/w54-escape.wasm` rejects the closure declaration as an unsupported WASM expression. The Wave 55 callback-parameter case is now supported for `map`; list return typing from an ordinary function remains a distinct native issue (documented under Wave 55). Structural callable types, callback positions beyond tested cases, general collection storage beyond homogeneous lists of one concrete type, full ownership/resource semantics, and WASM parity remain open; `#025` stays **PARTIAL**.
+
+### Wave 53 — `#025` Nested Named-Closure Alias Forwarding (`2026-12-24`)
+
+- **Compiler change:** `b4c_preprocess_named_closures` now preserves capture declarations in alias metadata, forwards typed captures used through an earlier named closure, and rewrites nested callback calls in the generated closure body.
+- **Regression:** `examples/phase2/85-nested-named-closure-alias.flow` exercises a wrapper closure invoking a previously declared closure with a moved capture. `scripts/conformance.py::run_w53_nested_named_closure_alias_checks` verifies exact native and VM output (`[[3], [5]]`) and rejects reusing an already moved capture name.
+- **Fixed-point and gates:** `sh scripts/rebuild_flowc.sh` regenerated `compiler_fc/flowc.flow` (**`2,290,819` B**), produced byte-identical stage-1/stage-2 compilers (**`1,437,647` B** each), verified static W^X ELF64 and checksums (**`9/9 OK`**), and passed `scripts/verify.sh` (**`12/12`**). Full conformance passed with **`EXAMPLES_TOTAL=97 RC_STDOUT_OK=97`**, **`SUPPORTED_193_CONFORMANCE=OK covered=193/193`**, **`FEATURE_MATRIX total=221 supported=193 partial=1 deferred=27`**, and **`FLOWCODE_CONFORMANCE=PASS`**.
+- **Scope:** this fixes nested named-alias callback forwarding, not inventory `#025`; closure values remain compile-time aliases and are not first-class or escaping.
+
+### Wave 52 — `#025` Closure Fixed-Point & String Return Type Regression (`2026-12-24`)
+
+- **Compiler rebuild:** `sh scripts/rebuild_flowc.sh` regenerated `compiler_fc/flowc.flow` (**`2,282,324` B**), built stage 1 and stage 2 (**`1,432,805` B** each), verified byte-identical fixed-point output, static W^X ELF64, updated `bin/SHA256SUMS` (**`9/9 OK`**), and passed `scripts/verify.sh` (**`12/12`**).
+- **Regression:** `examples/phase2/84-closure-map-string.flow` verifies native and VM mapping through both a named function and a move-capture closure that return `string`; `debug.format` asserts the values are strings rather than integer-looking pointers. `scripts/conformance.py::run_w52_closure_return_type_checks` passes.
+- **Full conformance:** `env -i PATH=/usr/bin:/bin python3 scripts/conformance.py` → **`EXAMPLES_TOTAL=96 RC_STDOUT_OK=96`**, all closure suites including the new string-return test passed, **`SUPPORTED_193_CONFORMANCE=OK covered=193/193`**, **`FEATURE_MATRIX total=221 supported=193 partial=1 deferred=27`**, and **`FLOWCODE_CONFORMANCE=PASS`**.
+- **Scope:** this closes the native fixed-point rebuild and string-return type inference gap, not inventory `#025`; closure aliases still are not first-class or escaping values.
+
+### Phase 11 — `PI-2` C Embedding ABI v2 (`flow_engine_call_fn`, `libflowcode_ffi.so.1.1.0`) (`2026-12-24`)
+
+- **Command:** `bash tools/ffi_runtime/build_and_test.sh && bash scripts/check_interop.sh && sha256sum -c bin/SHA256SUMS`
+- **C ABI v2 (`doc/ffi-c/flowcode_ffi.h`, `tools/ffi_runtime/flowcode_ffi.c`, `Makefile`):** `FLOW_FFI_ABI_VERSION = 2u`, `libflowcode_ffi.so.1.1.0` (`.so.1` soname retained), backward-compatible `flow_engine_new_from_artifact_v2(..., allow_stdin, ...)` and `flow_engine_call_fn(...)` (`"main"` direct execution + `allow_stdin`-gated Desktop Bridge v1 NDJSON event dispatch).
+- **ASan/UBSan & dynamic `.so` suite:** `FFI_ABI_VERSION=OK`, `FFI_NULL_CHECKS=OK`, `FFI_INVALID_UTF8=OK`, `FFI_DECODE_ERROR=OK`, `FFI_CAP_DENY=OK`, `FFI_EXEC_V1=OK`, `FFI_EXEC_V2=OK`, `FFI_V2_CALL_FN=OK`, **`FLOWCODE_FFI_EMBED=PASS`**, **`FLOWCODE_FFI_SHARED_SO=PASS`**.
+- **Polyglot starter suite (`scripts/check_interop.sh`):**
+  - **`INTEROP_C11=PASS`**
+  - **`INTEROP_PYTHON=PASS ctypes_v1=OK ctypes_v2=OK call_fn=OK neg=3/3 sidecar=OK`**
+  - **`INTEROP_NODE=PASS bridge=OK neg=2/2 frame_guard=OK runaway_exit=98`**
+  - **`FLOWCODE_PI1_INTEROP=PASS`**
+- **Core binaries:** `bin/SHA256SUMS` **`9/9 OK`** (zero changes to `compiler_fc/` or `bin/`).
+
+### Phase 11 — `PI-1` Runnable Polyglot Starter Bindings (`2026-12-24`)
+
+- **Command:** `bash scripts/check_interop.sh`
+- **C11 host (`examples/interop/c/`):** links versioned `libflowcode_ffi.so.1.0.0` (dynamic) and compiles `host.c` + `flowcode_ffi.c` under `-fsanitize=address,undefined`; executes real FLWC v1 (`01-hello.flow`) and FLWC v2 (`01-enum-match.flow` → `27`) with `FLOW_BIN_DIR` → **`INTEROP_C11=PASS`**.
+- **Python 3 (`examples/interop/python/`):** `flowcode_py.py` (`ctypes` `FlowEngine` + `DesktopBridgeClient`) executes real FLWC v1/v2, rejects missing stdout capability (`CAPABILITY_DENIED`) and corrupt bytes (`DECODE_ERROR`), and runs `task_counter/worker.flow` NDJSON sidecar (`invalid_json`, `unknown_event`, clean `shutdown` exit `0`) → **`INTEROP_PYTHON=PASS ctypes_v1=OK ctypes_v2=OK neg=2/2 sidecar=OK`**.
+- **Node/TS (`examples/interop/node/`):** `desktop_bridge.mjs` + `.d.ts` runs `task_counter/worker.flow` NDJSON sidecar, handles `invalid_json`/`unknown_event`, blocks oversized `> 64 KiB` requests, shuts down exit `0`, and confirms runaway worker exits `98` → **`INTEROP_NODE=PASS bridge=OK neg=2/2 frame_guard=OK runaway_exit=98`**.
+- **Overall:** **`FLOWCODE_PI1_INTEROP=PASS`**; `bin/SHA256SUMS` **`9/9 OK`** (zero changes to core binaries).
+
+### Wave 52 Follow-Up — `flow_debug` VM Parity Expansion (`2026-12-24`)
+
+- **VM (`bin/flow_debug`):** added recursive `@vm_fmt_val` (`debug.format`, structs/fields, lists, maps, `Option`/`Result`), recursive `@vm_cmp_val` (byte-by-byte UTF-8 string compare via `text.bytes` avoiding prebuilt `native_x64.flow` pointer-comparison codegen for `ls < rs`, plus list/struct lexicographic compare and `Option`/`Result` compare wired into `Binary` `oa 5..10` and `collections.sort`), `collections.contains` + 14 list helpers (`list_with_capacity`, `prepend`, `remove_first`, `insert`, `swap_remove`, `extend`, `sort`, `dedup`, `flatten`, `chunks`, `windows`, `split_at`, `binary_search`, `fill`), `text.*` (`upper`, `lower`, `clear`, `find`, `insert`, `remove`, `last`, `remove_last`, `bytes`, `split`, `join`), `char.*`, `math.*` checked/saturating/wrapping/`pow`, `convert.to_int` (`Result`), `result.expect`, widened `result.*` tags `20..27`/`30..37`, and `ForEachCall` implicit `ReturnUnit` continuation fix.
+- **Rebuilt binary:** `bin/flow_debug` **`275,438` B**, static W^X ELF64 (`LOAD R E`, `LOAD RW`, no dynamic section), SHA-256 `db6bfbb0cfc3a2d5334caa52457ba3569f918139e2e2754c763f509713871978`; total `bin/` **`2,086,792` B** (`sha256sum -c bin/SHA256SUMS` → **`9/9 OK`**).
+- **Phase 1+2 native-vs-VM parity sweep:** **`58/93`** exact `rc=0` stdout matches + **`5/93`** matching error exits (**`63/93`** total match, up from `51/93`; includes `03-integer-overflow`, `05-collections`, `08-queues`, `17-option-result-custom-errors`, `26-debug-format`, `27-list-algorithms`, `28-value-copy`, `29-human-display`, `31-struct-ordering`, `35-list-flatten`, `37-list-concatenate`, `46-list-for-each`).
+- **Remaining 30 non-matching fixtures:** `02-character.flow` & `04-text.flow` (ASCII matches; `bytes_to_str` maps non-ASCII bytes `>= 128` to `"?"`), `01-math`, `21-option-result-combinators`, `49-numeric-conversions` (VM float constants), `24` OS/FS/sys/net/mem/set/pq/`fmt_int_spec` fixtures, and `83-wave52-named-closure-fallback-call.flow` (source fix already applied in `compiler_fc/main.flow` & `flowc.flow`; prebuilt `bin/flowc` requires double fixed-point rebuild via `scripts/rebuild_flowc.sh` outside gVisor).
+- **Regression gates:** `env -C FlowCode env -i PATH=/usr/bin:/bin python3 scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**; `sh scripts/check_cli_starter.sh` → **`CLI_STARTER_E2E=PASS`**; `bash scripts/check_interop.sh` → **`FLOWCODE_PI1_INTEROP=PASS`**; `env -i PATH=/usr/bin:/bin python3 scripts/conformance.py` → **`SUPPORTED_193_CONFORMANCE=OK covered=193/193`**, **`WASM_SELFHOSTED=OK`**, **`DEBUG_VM_PARITY=OK lines=15 extra_suites=6 interactive_bt_locals=OK`** (only failure remains un-rebuilt `bin/flowc` fixture `phase2/83-wave52-named-closure-fallback-call.flow`).
+
+### Phase 11 — `FT-0` (Shared Desktop Bridge v1, `libflowcode_ffi.so`, Conformance Harness) & `FT-T3.1` (WASM Host Adapter) (`2026-12-24`)
+
+- **`FT-0.1` / `FT-0.2` (Spec & `host` manifest field):** added `doc/DESKTOP_BRIDGE_V1.md`, set `host = "slint"` in `examples/phase4/task_counter/flowapp.toml` and `examples/phase4/reading_sessions/flowapp.toml`, and added optional `host` validation (`"slint" | "flutter" | "tauri"`, default `"slint"`, Slint launcher rejects non-`"slint"`) in `examples/phase4/task_counter_host/appctl.sh` (`sh -n` OK; `APPCTL_MANIFEST_{SLINT_OK,OMITTED_OK,TAURI_REJECT,FLUTTER_REJECT,INVALID_REJECT}=OK`).
+- **`FT-0.3` (Versioned C Embedding Library):** added `tools/ffi_runtime/Makefile` (`libflowcode_ffi.a`, `libflowcode_ffi.so.1.0.0`, soname `.so.1`, symlink `.so`) and updated `tools/ffi_runtime/build_and_test.sh` to auto-detect `FlowCode/` vs `FLOW-CODE/`. Verified: `FLOWCODE_FFI_EMBED=PASS` (ASan/UBSan, ABI v1, null/UTF-8/decode/cap-deny, real FLWC v1+v2) and `FLOWCODE_FFI_SHARED_SO=PASS` (runtime dynamic link against `libflowcode_ffi.so`).
+- **`FT-0.4` (Shared NDJSON Conformance Harness):** added `scripts/check_desktop_bridge.py` (`chmod +x`; compact JSON framing per spec). Verified:
+  - `DESKTOP_BRIDGE_APP=OK name=task_counter host=slint exit=0 runaway_exit=98 runaway_ms=63.0`
+  - `DESKTOP_BRIDGE_APP=OK name=reading_sessions host=slint exit=0 runaway_exit=98 runaway_ms=61.2`
+  - `DESKTOP_BRIDGE_V1_CONFORMANCE=PASS`
+- **`FT-T3.1` (Reusable ESM/TS WASM Adapter):** added `tools/wasm_adapter/flowcode_wasm.mjs`, `flowcode_wasm.d.ts`, and `test_adapter.mjs`. Verified against real `bin/flow_wasm` output in Node: `WASM_ADAPTER_TEST=PASS hello=OK cap_deny=-101 strict_throw=OK`.
+- **Regression gates:** `bin/SHA256SUMS` `9/9 OK`; `node examples/phase4/task_counter/bridge.mjs` → `TASK_COUNTER_IPC_BRIDGE=OK exit=0 summary=total=2 done=1 remaining=1 runaway_exit=98 ui_ticks=11 max_hb_ms=6.3`; `conformance.py` → `SUPPORTED_193_CONFORMANCE=OK covered=193/193`; `check_cli_starter.sh` → `CLI_STARTER_E2E=PASS`.
+
+### Wave 52 Follow-Up — `flow_debug` VM Collection Helpers & `Ok(list..map)` Unwrap Parity (`2026-12-24`)
+
+- **VM (`bin/flow_debug`):** added 12 pure `collections.*` helpers (`list_new`, `clear` for list/map, `sum`, `product`, `min`, `max`, `index_of`, `take`, `skip`, `any`, `all`, `reverse`) and widened `Ok(...)` kind checks (`tags 23–25`: `IsSuccess`, `IsOk`, `UnwrapSuccess`) from `<= 23` to `<= 27` (`Ok(list)`–`Ok(map)`).
+- **Parity fix caught during testing:** initial empty-list `collections.sum` / `product` returned `None`; inspecting `compiler_fc/native_x64.flow` confirmed native returns `Some(0)` / `Some(1)`. Aligned `flow_debug.flow` to match byte-for-byte.
+- **Rebuilt binary:** `bin/flow_debug` **`201,413` B**, static W^X ELF64 (`LOAD R E`, `LOAD RW`, no dynamic section), SHA-256 `bb2f8d72e773f9076e1a455f2589f53e2c6a13d8d5d643958914fb281216e862`; total `bin/` **`2,012,767` B** (`sha256sum -c bin/SHA256SUMS` → **`9/9 OK`**).
+- **Native-vs-VM parity (`6/6` targets + edge cases):**
+  - `examples/phase2/10-take-skip.flow` → `[1, 2, 3]\n[3, 4, 5]\n`
+  - `examples/phase2/11-reductions.flow` → `10\n24\n`
+  - `examples/phase2/12-min-max.flow` → `-1\n9\n`
+  - `examples/phase2/13-search.flow` → `7\n1\n0\n`
+  - `examples/phase2/14-any-all.flow` → `true\nfalse\nfalse\ntrue\n`
+  - `examples/phase2/15-reverse-iteration.flow` → `4\n3\n2\n1\n`
+  - Edge cases: `take_neg` (`[9]`), `skip_neg` (`[9]`), `take_skip_clamp` (`[1, 2, 3]\n[]`), `empty_reductions` (`0\n1\n-3\n-4\n-5\nfalse\ntrue`), `map_clear` (`0`), `bool_any_all` (`true\nfalse\ntrue\nfalse`), and VM-only `index_of_miss_and_clear` (`-1\ntrue\ntrue\ntrue`, `collections.clear` on list not yet in `native_x64.flow` Slice 4).
+- **Phase 1+2 VM sweep:** **`48/93`** (up from `42/93`).
+- **Regression gates:** `conformance.py` → `SUPPORTED_193_CONFORMANCE=OK covered=193/193`, `WASM_SELFHOSTED=OK`, `FEATURE_MATRIX total=221 supported=193 partial=1 deferred=27` (only failure remains un-rebuilt `bin/flowc` fixture `phase2/83-wave52-named-closure-fallback-call.flow`); `fuzz_smoke.py` → `FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`; `check_cli_starter.sh` → `CLI_STARTER_E2E=PASS`.
+
 ### Step 7D.2 Complete — Preemptive IRQ0 Scheduling & Hardware Drivers (`preempt`, `ps2`, `rtc`, `ata`)
 
 - **Compiler (`bin/flow_freestanding`):** extended `compiler_fc/flow_freestanding.flow` with four `nasm 2.16.01`-assembled, zero-syscall (`0x0F 0x05` and `0x0F 0x34` absent) bare-metal modules:
@@ -1226,3 +1358,64 @@ Canonical log for active verification runs, conformance checks, and memory measu
   - `python3 FLOW-CODE/scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**.
   - `./FLOW-CODE/bin/flow fmt FLOW-CODE/examples/phase1/01-hello.flow --check` → `ok`; `./FLOW-CODE/bin/flow test FLOW-CODE/examples/phase1/01-hello.flow --json` → `passed=1 failed=0`.
 - **Untested / Host Limits:** `qemu-system-x86_64`, `rustc`/`cargo` (`task_counter_host`), `cmake`/`liboqs`, `valgrind`, and `AFL++` QEMU mode are not installed in this non-root container (no `sudo`). OS threads requiring thread-safe GC, borrow checker/lifetimes, raw unsafe memory, `async`/`await`, FFI call syntax, and `catch_fatal` remain honestly deferred.
+
+
+### 2026-12-24 — Wave 52 Follow-Up: Patch Applied, Fallback `| call alias` Fixed, Fuzz Smoke & Conformance Verified
+
+- **Compiler Source (`compiler_fc/main.flow` → `compiler_fc/flowc.flow`):**
+  - Applied `patches/wave52_025_named_closure_and_fastpath.patch` (1-line offset adjusted): arrow-expression joining in `@b4c_is_callback_alias`, fast-path guards in `@b4c_preprocess_named_closures` / `@b4c_inline_closure_passes` / `@b4c_preprocess_closures`, and removed unreachable loop after `current_source -> back`.
+  - Fixed standalone fallback callback support (`| call alias <args>`) in `@b4c_is_callback_alias` and `@b4c_preprocess_named_closures` targeting `examples/phase2/83-wave52-named-closure-fallback-call.flow`.
+  - Regenerated `compiler_fc/flowc.flow` via `python3 scripts/gen-flowc.py`.
+- **Tooling Portability (`scripts/fuzz_smoke.py`, `scripts/conformance.py`, `scripts/verify.sh`):**
+  - Auto-detected repo root (`FlowCode/` or `FLOW-CODE/`) so verification harnesses run directly inside `FlowCode/`.
+- **Verified Results (this container, `4.19.0-gvisor`, `gcc 12.2.0`, `python 3.11.2`, `node v22.24.0`):**
+  - `sha256sum -c bin/SHA256SUMS` → **`9/9 OK`** (`1,978,125` B).
+  - `FLOWCODE_FFI_EMBED=PASS` (`gcc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined`).
+  - `env -i PATH=/usr/bin:/bin python3 scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 counts={'parser': 60, 'flowc_bin': 60, 'flpk_bin': 60, 'freestanding': 40} crashes=0 FUZZ_SMOKE=PASS`**.
+  - `env -i PATH=/usr/bin:/bin python3 scripts/conformance.py` → **`SUPPORTED_193_CONFORMANCE=OK covered=193/193`**, **`WASM_SELFHOSTED=OK`**, **`FEATURE_MATRIX total=221 supported=193 partial=1 deferred=27`**. Single failing example against the *old* prebuilt `bin/flowc` is `phase2/83-wave52-named-closure-fallback-call.flow` (awaiting native rebuild of `bin/flowc`).
+- **Pending Host Action (Honest Gate):**
+  - Rebuilding `compiler_fc/flowc.flow` (`38,467+` lines) with the *unpatched* prebuilt `bin/flowc` hits `O(n^2.3)` scaling under gVisor (`n=1000` `176 ms`, `n=2000` `900 ms`, `n=4000` `4,129 ms`, `n=8000` `22,034 ms`). Therefore `bin/flowc`, `bin/SHA256SUMS`, and `#025` status (`PARTIAL`) were **not** modified here; run the double fixed-point rebuild on a native Linux host or GitHub Actions CI before flipping `#025` to `SUPPORTED`.
+
+### 2026-12-24 — `flow_debug` VM `FallbackCall` (Opcode 32) Fix & Rebuild
+
+- **Fix (`compiler_fc/flow_debug.flow`):** added opcode `32` (`FallbackCall`) handler before `tag == 33` matching `native_x64.flow`'s `Call` ABI (`target=(oa, ob)`, `argc=oc`, LIFO-reversed argument pop, frame push with `fr_cbop=0`, bounds/underflow guards) and added `tag != 32` to the caller-IP overwrite guard.
+- **Rebuilt binary:** `bin/flow_debug` rebuilt natively (`14.28s`) to **`167,656` B** static W^X ELF64 (SHA-256 `c2aeb6fb4c684aee243a876cf9ec266d9c8a21da93cb8bd62d2cb90b2c423cf1`; `LOAD R E` + `LOAD RW`, no dynamic section). Total `bin/` = **`1,979,010` B** (`sha256sum -c bin/SHA256SUMS` → **`9/9 OK`**).
+- **Native-vs-VM Parity:** **`7/7 PASS`** (`0_args`=`42`, `1_arg_literal`=`12`, `2_args_order`=`37`, `3_args_order`=`249`, `found_skips_fb`=`20`, `wave52_preprocessed`=`5`, `nested_frame_and_after`=`47\n11`), plus string fallback via `text.append` = `'miss:8!'` on both native and VM. Prior `bin/flow_debug` failed with `runtime error: unsupported opcode in flow_debug VM: FallbackCall`.
+- **Note:** `r -> io.show` directly on a `string`-returning `FallbackCall` still prints a raw pointer under the *unpatched* native `bin/flowc` (`140362097037664`) while `flow_debug` prints `miss:8`; `conformance.py` shows no regressions (`DEBUG_VM_PARITY=OK`, `SUPPORTED_193_CONFORMANCE=OK covered=193/193`, `WASM_SELFHOSTED=OK`, `FEATURE_MATRIX total=221 supported=193 partial=1 deferred=27`; only `phase2/83-wave52-named-closure-fallback-call.flow` still fails against the unpatched `bin/flowc`).
+
+### 2026-12-24 — `flow_debug` `BindError` (Opcode 38) + Implicit-Return Frame Fix, CI Tooling & B6 RFC
+
+- **Fix (`compiler_fc/flow_debug.flow`):** handled `tag == 38` (`BindError`) alongside `tag == 3` (`StoreLocal`), matching `native_x64.flow:16410`; added missing `remove_last` calls for `fr_cbop`, `fr_cbwrap`, `fr_cba`, `fr_cbi`, `fr_cbo`, and `fr_cbstore` in implicit return unit (`L786`).
+- **Rebuilt binary:** `bin/flow_debug` rebuilt natively to **`168,151` B** static W^X ELF64 (SHA-256 `8b57bfc6f42a09acaabd6db1786f97c65a62b1f61f3bd5174a402458c24ac72f`); total `bin/` = **`1,979,505` B** (`sha256sum -c bin/SHA256SUMS` → **`9/9 OK`**).
+- **Verified tests:**
+  - `bind_error_err` (`10 -> math.clamp 5 0 | fail problem`): old VM failed with `runtime error: unsupported opcode in flow_debug VM: BindError`; rebuilt VM prints `'invalid clamp bounds\ndone'` (rc `0`). Note: existing VM `math.clamp` error message string differs from native's `'RangeError { message: minimum exceeds maximum }'`.
+  - `bind_error_ok`: exact parity (`'ok'`).
+  - `implicit_ret_then_map`: exact parity (`'[2, 4, 6]'`).
+  - `fallback_2args` (`'37'`) & `fallback_wave52` (`'5'`): exact parity regression PASS.
+  - `conformance.py`: zero regressions (`SUPPORTED_193_CONFORMANCE=OK covered=193/193`, `WASM_SELFHOSTED=OK`, `FEATURE_MATRIX total=221 supported=193 partial=1 deferred=27`).
+- **Tooling & Docs:** added `scripts/rebuild_flowc.sh` (`sh -n` OK), `.github/workflows/verify.yml` (structural check OK), and `doc/B6_MEMORY_TRAITS_RFC.md` (draft 3-tier plan; no `FEATURE_MATRIX.md` status flipped).
+
+### 2026-12-24 — `flow_debug` `option.*` Helpers & `math.clamp` Error Parity
+
+- **Fix (`compiler_fc/flow_debug.flow`):** aligned `math.clamp` error string to `'RangeError { message: minimum exceeds maximum }'`; added `option.unwrap_or_default_int`, `option.ok_or`, and `option.expect`.
+- **Rebuilt binary:** `bin/flow_debug` rebuilt natively to **`171,921` B** static W^X ELF64 (SHA-256 `666e43e97f7b1de1bd4c7fb0daca00ec0d2dd127f440816fbabb83002b683696`); total `bin/` = **`1,983,275` B** (`sha256sum -c bin/SHA256SUMS` → **`9/9 OK`**).
+- **Verified tests:**
+  - `examples/phase2/74-wave40-closure-callbacks.flow`: full native-vs-VM parity (`rc=0`).
+  - `bind_error_err`: exact byte-for-byte parity (`'RangeError { message: minimum exceeds maximum }\ndone'`).
+  - `uod_none` (`'0'`), `uod_some` (`'42'`), `ok_or_some` (`'7'`), `ok_or_none` (`'miss'`), `expect_some` (`'9'`): exact native-vs-VM parity; `expect_none_neg`: exits `1` with `'runtime error: runtime error: custom boom'` (existing `debug.fail` double-prefix convention).
+  - Phase 1+2 VM sweep: **`40/93` passing** (up from `39/93`); `conformance.py`: zero regressions (`SUPPORTED_193_CONFORMANCE=OK covered=193/193`).
+  - `sh scripts/check_cli_starter.sh`: **`CLI_STARTER_E2E=PASS`**.
+
+### 2026-12-24 — `flow_debug` `MakeMap` (Opcode 6) & Map Stdlib Helpers (41/41 Opcodes)
+
+- **Fix (`compiler_fc/flow_debug.flow`):** added `mk_ids` string-key table decoding for `tag == 6`, value-copy map arena (`mp_off`, `mp_len`, `me_key`, `me_k`, `me_i`, `me_s`, `kind=7`), `tag == 6` VM handler, `kind=7` support in `collections.count`/`is_empty`, and map helpers `contains_key`, `get`, `get_or`, `put`, `drop`, `keys`, `values`. All **41/41** opcodes defined in `@opcode_name` are now implemented in the VM loop.
+- **Rebuilt binary:** `bin/flow_debug` rebuilt natively to **`186,713` B** static W^X ELF64 (SHA-256 `49d0ccc4fef89712164a30ea5504c08dda318666ef8de2c2f19ea445aba3be19`); total `bin/` = **`1,998,067` B** (`sha256sum -c bin/SHA256SUMS` → **`9/9 OK`**).
+- **Verified tests:**
+  - `examples/phase1/06-map.flow` (`'Ayu'`) and `examples/phase2/06-maps.flow` (`true`, `false`, `3`, `5`, `1`, `0`, `count`, `other`, `3`, `4`): exact native-vs-VM parity (`rc=0`).
+  - `extra_map_ops` (`put` overwrite/append, value-copy immutability, `drop` missing/existing, `contains_key`, `get_or`, `count`): exact parity (`'2\n20\n2\n3\n3\n0\nfalse\ntrue'`); VM `map_is_empty`: `'false\ntrue'`.
+  - Phase 1+2 VM sweep: **`42/93` passing** (up from `39/93` → `40/93` → **`42/93`**); `conformance.py`: zero regressions (`SUPPORTED_193_CONFORMANCE=OK covered=193/193`).
+  - Note: `examples/phase2/28-value-copy.flow` now passes `MakeMap` and stops at unimplemented `debug.format`.
+
+
+
+

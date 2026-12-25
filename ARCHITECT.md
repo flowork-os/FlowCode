@@ -20,7 +20,7 @@ For a user-facing overview and quick start, see [README.md](./README.md).
         |                      |   |   |   |                         |
         v                      v   |   v   v                         v
 +---------------+   +-----------+  |  +-----------+        +-------------------+
-|  bin/flowc    |   | flow_fmt  |  |  | flow_lsp  |        | flow_freestanding |
+|  bin/flowc    |   | flow_fmt  |  |  |  flow_lsp  |        | flow_freestanding |
 | Self-Hosted   |   | Formatter |  |  | JSON-RPC  |        | @no_std /         |
 | Compiler + GC |   +-----------+  |  | stdio LSP |        | @kernel          |
 +---------------+                  |  +-----------+        +-------------------+
@@ -46,7 +46,7 @@ bin/flow_debug                         conservative mark-sweep GC)
 ### Design Pillars
 
 1. **Zero runtime dependencies:** Every binary in `bin/` is a static two-segment W^X Linux `x86_64` ELF64 executable (`ET_EXEC`, `EM_X86_64`) with no dynamic linker, no `DT_NEEDED`, and no external libc dependency.
-2. **Self-hosted fixed point:** `bin/flowc` compiles its own merged source (`compiler_fc/flowc.flow`, `2,278,599` B) into a byte-identical binary (`1,430,751` B).
+2. **Self-hosted fixed point:** `bin/flowc` compiles its own merged source (`compiler_fc/flowc.flow`, `2,380,050` B) into a byte-identical binary (`1,480,757` B).
 3. **Explicit capabilities & failure semantics:** Side effects flow through explicit standard-library modules (`io`, `fs`, `sys`, `debug`). Errors and absence are represented explicitly via `Option<T>` and `Result<T, E>` with `| propagate` or lazy fallbacks.
 4. **Strict freestanding isolation:** Hardware intrinsics (`port.*`, `mmio.*`, `cpu.*`) and fixed-address `@global` bindings exist exclusively inside `flow_freestanding`; hosted OS modules and syscalls are rejected at compile time. Global bindings alias caller-selected physical addresses and do not allocate or validate the kernel memory map.
 5. **Deterministic outputs:** `.flowc` (`FLWC` v1/v2), formatted source (`flow_fmt`), and `.flowpkg` (`FLPK` v2 with v1 compatibility) use canonical encoding/order and integrity checks.
@@ -55,34 +55,34 @@ bin/flow_debug                         conservative mark-sweep GC)
 
 ## 2. Active Repository & Module Inventory
 
-### 2.1 Self-Hosted Sources (`compiler_fc/`, total `87,195` lines including generated `flowc.flow`)
+### 2.1 Self-Hosted Sources (`compiler_fc/`, total `92,584` lines including generated `flowc.flow`)
 
 | File | Lines | Size (B) | Responsibility |
 |---|---:|---:|---|
 | `compiler_fc/flow.flow` | 243 | 14,170 | Unified CLI dispatcher (`bin/flow`); resolves sibling tools and routes compiler, formatter, test, debugger, package, LSP, and freestanding commands. |
-| `compiler_fc/flowc.flow` | 38,442 | 2,278,599 | Merged self-hosted compiler (`main.flow` + `native_x64.flow`) generated via `scripts/gen-flowc.py`. |
-| `compiler_fc/main.flow` | 12,376 | 839,645 | Lexer, indentation-aware parser, module loader, type checker, compile-time preprocessing (including Wave 39–45, 50–51 inline/local named callback-closure lowering and move-capture checks), and deterministic `FLWC v1`/`v2` bytecode emitter. |
-| `compiler_fc/native_x64.flow` | 25,495 | 1,421,031 | Native Linux `x86_64` ELF64 machine-code backend, runtime/GC emitter, optimization passes, execution-budget support, and callback return-type validation. |
+| `compiler_fc/flowc.flow` | 39,923 | 2,380,050 | Merged self-hosted compiler (`main.flow` + `native_x64.flow`) generated via `scripts/gen-flowc.py`. |
+| `compiler_fc/main.flow` | 13,695 | 932,521 | Lexer, indentation-aware parser, module loader, type checker, compile-time preprocessing (including Waves 39–62 callback-closure lowering, structural callback specialization, concrete environment values, move-capture checks, and generic-aware callable-header splitting), and deterministic `FLWC v1`/`v2` bytecode emitter. |
+| `compiler_fc/native_x64.flow` | 25,640 | 1,429,051 | Native Linux `x86_64` ELF64 machine-code backend, runtime/GC emitter, optimization passes, execution-budget support, structural callable scalar and `list<int>` return-type validation, and inferred function and Result error-type propagation. |
 | `compiler_fc/flow_fmt.flow` | 288 | 8,854 | Deterministic 4-space indentation formatter. |
 | `compiler_fc/flow_test.flow` | 267 | 9,840 | Native test runner for `#[test]` and `@test_*` functions. |
-| `compiler_fc/flow_debug.flow` | 3,662 | 278,379 | `.flowc` inspector, disassembler, VM, interactive debugger, and symbolication. |
+| `compiler_fc/flow_debug.flow` | 6,269 | 548,571 | `.flowc` inspector, disassembler, VM, interactive debugger, and symbolication. |
 | `compiler_fc/flow_lsp.flow` | 1,419 | 60,438 | Zero-dependency JSON-RPC 2.0 Language Server over stdio. |
 | `compiler_fc/flow_pkg.flow` | 1,126 | 41,161 | Deterministic `FLPK` v2 packager with SHA-256, crypto-agile signature slot, legacy v1 compatibility, and path guards. |
-| `compiler_fc/flow_freestanding.flow` | 1,696 | 77,555 | Freestanding `@no_std` / `@kernel` compiler for Multiboot2, PVH, UEFI PE32+, raw `--flat`, fixed-address globals, and isolated raw-memory primitives. |
+| `compiler_fc/flow_freestanding.flow` | 1,799 | 90,229 | Freestanding `@no_std` / `@kernel` compiler for Multiboot2, PVH, UEFI PE32+, raw `--flat`, fixed-address globals, and isolated raw-memory primitives. |
 | `compiler_fc/flow_wasm.flow` | 1,915 | 123,094 | Self-hosted WebAssembly v1 compiler with objects, maps, and mark-sweep GC. |
 
-### 2.2 Prebuilt Release Toolchain (`bin/`, total `1,952,066` B)
+### 2.2 Prebuilt Release Toolchain (`bin/`, total `2,136,842` B)
 
 | Binary | Size (B) | SHA-256 |
 |---|---:|---|
 | `bin/flow` | 17,819 | `2f85256b37878a56ba9115fb6cec2878a0cf25b1e7d91d09d06f1333f4733fc3` |
-| `bin/flowc` | 1,430,751 | `d26e76ec1ab43c11efda3108434d8678d7666f84509f8af6f16d79df4cd4927b` |
+| `bin/flowc` | 1,480,757 | `c5f6ca54c1f6658b8b2112fc6f07460b492ccc1202ad25fec3a2eaf0859b3aa0` |
 | `bin/flow_fmt` | 17,227 | `9c1a91ff8c708f0356b98e3d61413076552335c79a328933744d8eaae268c405` |
 | `bin/flow_test` | 25,147 | `e6e3926febaacf114d0e71bb4faf0d83918cf5e8ad0e9fe7054acec016568a9e` |
-| `bin/flow_debug` | 164,688 | `1b8c9ceb1bec26906e0b39f9a03fc7e257e159ebfdbeddc5a0241dd6717b54a2` |
+| `bin/flow_debug` | 275,482 | `d97ccb84ae2cda61f2662b321525c98e2ff131341a27f0c623b0f6c4af7415a4` |
 | `bin/flow_lsp` | 60,837 | `0e10ca801f13148055fe570514756a39d65b2b917205b5d0d1465d86190329b0` |
 | `bin/flow_pkg` | 56,753 | `ae9fc66ac8b73a8f834243b7f2a72a689a442326bbeb0cc7902f9872c879b17f` |
-| `bin/flow_freestanding` | 81,687 | `45213593eae65d95b4f84ccb8ba4f9725ec35e818b8b2c74046ca22fdcb746dc` |
+| `bin/flow_freestanding` | 106,380 | `65ba94318f442e9bf34e6538d896383bf87541a116ee6a64aa87ddbdba12f68b` |
 | `bin/flow_wasm` | 96,440 | `a35e73c961d3b706b1a8f22b78010df175020f056fb1a2d7053eadbdb41e56a9` |
 
 Checksums are verified continuously against `bin/SHA256SUMS`.
@@ -91,8 +91,8 @@ Checksums are verified continuously against `bin/SHA256SUMS`.
 
 | Directory | Role |
 |---|---|
-| `examples/` | Runnable validation programs: `phase1/` (11 files), `phase2/` (73 `.flow` files + `50-module-import-alias/`), `phase3/01-enum-match.flow`, `apps/cli-starter/` (FlowCode-only CLI application with tests and native/package workflow), `phase4/task_counter/` and `phase4/reading_sessions/` (independent Slint UIs, FlowCode business logic and workers, and manifests implementing bridge v1), `phase4/task_counter_host/` (reusable C++20/Slint host plus manifest-driven install/launch/uninstall controller), `kernel/` (`boot.flow`, `io_probe.flow`), plus isolated `wasm/` and `ffi-c/` interoperability experiments. |
-| `scripts/` | `verify.sh` (12-gate toolchain suite), `conformance.py` (86 examples + `190/190` Supported matrix coverage), `check_cli_starter.sh` (starter formatting, checking, tests, native execution, reproducible packaging, verification, and unpack), `check_slint_apps.sh` (two-app UI, signed-package trust policy, worker, and lifecycle acceptance), `bench.sh` (5-workload native benchmark baseline), `fuzz_smoke.py` (220-case deterministic harness), `fuzz_afl.py` (four AFL++ QEMU-mode parser campaigns), `gen-flowc.py`, `measure-memory.sh`, and `push-github.sh`. |
+| `examples/` | Runnable validation programs: `phase1/` (11 files), `phase2/` (90 `.flow` files + `50-module-import-alias/`), `phase3/01-enum-match.flow`, `apps/cli-starter/` (FlowCode-only CLI application with tests and native/package workflow), `phase4/task_counter/` and `phase4/reading_sessions/` (independent Slint UIs, FlowCode business logic and workers, and manifests implementing bridge v1), `phase4/task_counter_host/` (reusable C++20/Slint host plus manifest-driven install/launch/uninstall controller), `kernel/` (`boot.flow`, `io_probe.flow`), plus isolated `wasm/` and `ffi-c/` interoperability experiments. |
+| `scripts/` | `verify.sh` (12-gate toolchain suite), `conformance.py` (103 examples + `193/193` Supported matrix coverage), `check_cli_starter.sh` (starter formatting, checking, tests, native execution, reproducible packaging, verification, and unpack), `check_slint_apps.sh` (two-app UI, signed-package trust policy, worker, and lifecycle acceptance), `bench.sh` (5-workload native benchmark baseline), `fuzz_smoke.py` (220-case deterministic harness), `fuzz_afl.py` (four AFL++ QEMU-mode parser campaigns), `gen-flowc.py`, `measure-memory.sh`, and `push-github.sh`. |
 | `.github/workflows/` | Local `fuzz.yml` source defines deterministic smoke and scheduled/push/PR AFL++ QEMU-mode campaigns with artifact upload. Hosted GitHub Actions execution is not yet verified, and the workflow has not been confirmed present on the remote repository. |
 | `doc/` | English user-facing specifications, `ROADMAP.md` (open items only), `DONE.md`, `RELEASE_MANIFEST.md`, `FEATURE_MATRIX.md` (221 entries), `TEST_RESULTS.md`, `FREESTANDING_SPEC.md`, `SELF_HOSTING.md`. |
 | `skill/` | Agent and contributor execution playbook (`SKILL.md`, `RULES.md`, `HANDOFF.md`) separated from user-facing docs. |
@@ -108,7 +108,7 @@ The reusable native host in `examples/phase4/task_counter_host/` uses the Slint 
 ## 3. Compilation Pipeline (Source → Artifact → Native ELF64)
 
 1. **CLI Routing (`bin/flow`):** Parses subcommand, validates argument presence, and invokes the sibling tool inside `bin/`.
-2. **Preprocessing & Module Loading (`flowc`):** Resolves local `.flow` imports relative to the entry project directory, rewrites `use module as alias` references, rejects import cycles and private (`_`-prefixed) member references, and runs the source prepasses. Waves 39–51 lower explicitly typed inline closures and local named reusable callback aliases for `map`, `filter`, `filter_map`, `for_each`, `fold`, `map_err`, and `and_then` to synthetic callback functions; a pipeline statement may contain multiple inline closure stages. Closure bodies support multi-stage pipeline expressions; typed `move` captures are forwarded as callback arguments, local closure aliases resolve only within their containing function, and later uses of moved capture bindings are rejected. Native `filter_map` and `for_each` code generation validate callback return types (`Option<T>` and `unit`, respectively). This subset does not create runtime function values or escaping closures and does not change the `.flowc` wire format.
+2. **Preprocessing & Module Loading (`flowc`):** Resolves local `.flow` imports relative to the entry project directory, rewrites `use module as alias` references, rejects import cycles and private (`_`-prefixed) member references, and runs the source prepasses. Waves 39–57 lower explicitly typed inline closures and local named reusable callback aliases for list and Option/Result operations; Wave 54 adds generated concrete environment structs and invokers for returned/stored closures. Waves 55–57 support typed closure parameters as list/Option/Result callbacks. Wave 60 specializes structural `fn(Args...) -> Return` callback parameters to concrete environment types and checks input arity/types; Waves 61–62 validate scalar and `list<int>` return types through generated markers and the native prepass. The generic-aware argument splitter preserves `->` in collection-valued callable signatures. The native formatter carries Result error-payload metadata through direct/forward returns. Closure bodies support multi-stage pipelines; typed `move` captures are forwarded, nested aliases forward calls/captures, and moved bindings are rejected. Native `filter_map` and `for_each` validate callback return types (`Option<T>` and `unit`). Other aggregate callable returns, broader storage, complete ownership semantics, and WASM support remain open; no `.flowc` wire-format change has been introduced.
 3. **Lexing & Parsing:** Converts UTF-8 source into positioned tokens with significant 4-space indentation blocks (`INDENT`/`DEDENT`), string interpolation segments (`$id`), struct/enum declarations, pipelines (`->`), and `#[test]` attributes.
 4. **Static Checking & Diagnostics:** Validates symbol scopes, immutability, function/stdlib signatures, `#Enum`/`match` exhaustiveness and duplicate-arm absence, and emits non-fatal unused-result warnings (`--no-warnings` suppresses warnings only, never errors).
 5. **Deterministic Bytecode Emission (`FLWC` v1/v2):** Emits `FLWC v1` for enum-free programs and `FLWC v2` (adds `enums` table and opcodes `39..41`) when enums are declared. All counts and tables are ordered deterministically with zero timestamps or host paths.
@@ -130,6 +130,7 @@ All multi-byte integers are **little-endian**. Detailed contract: [doc/RUNTIME_A
   5. `functions`: `u32 count`, `(name, param_count, local_count, local_names[], instructions[], spans[])`.
 - **Trailer (8 bytes):** FNV-1a64 checksum (`offset=0xcbf29ce484222325`, `prime=0x0100000001b3`) over bytes `0..end-8` (accidental corruption detection only, not cryptographic authentication).
 - **VM & Debugger Coverage (`bin/flow_debug`):** Executes `FLWC` v1/v2 including arithmetic/control flow, list/struct/enum (`5, 7, 39..41`), `Option`/`Result` (`23..30`), `Propagate` (`31`), `LoopEachInit`/`LoopEachNext` (`20..21`), callback opcodes `OptionResultCall` (including list `MapCall`), `FoldCall`, `FilterCall`, `FilterMapCall`, and `ForEachCall`, `text.*`, `math.*`, and `collections.*`, plus interactive `backtrace` and `locals` inspection.
+- **Partial `#025` closure lowering (Waves 54–62):** named closures are lowered by `compiler_fc/main.flow` into generated concrete environment structs and invocation helpers. Native and VM support returned closures, invocation after maker return, explicit concrete-environment parameters, matching typed struct fields, homogeneous single-environment lists, and typed closure parameters across list/Option/Result callbacks. Wave 60 adds structural callback parameters specialized by concrete environment and rejects mismatched argument types/arity; Waves 61–62 validate scalar and `list<int>` return types and reject unsupported aggregate signatures. Other aggregate callable returns, broader collection storage, full ownership semantics, and `flow_wasm` support remain open. No artifact version or opcode is added; FLWC v1/v2 remains unchanged. See [doc/WAVE52_025_CLOSURES.md](./doc/WAVE52_025_CLOSURES.md).
 
 ---
 

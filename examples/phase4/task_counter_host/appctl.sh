@@ -102,6 +102,14 @@ for capability in unsupported + missing:
 if unsupported or missing:
     raise SystemExit(1)
 
+host = manifest.get("host", "slint")
+if not isinstance(host, str) or host not in ("slint", "flutter", "tauri"):
+    print(f"invalid app host: {host!r}", file=sys.stderr)
+    raise SystemExit(1)
+if host != "slint":
+    print(f"unsupported_host:{host}", file=sys.stderr)
+    raise SystemExit(1)
+
 print("\t".join((name, paths["worker"], paths["ui"])))
 PY
 }

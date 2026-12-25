@@ -1,0 +1,12 @@
+use convert
+use debug
+use io
+
+@to_text value:int
+    value -> convert.to_str -> back
+
+@main
+    [1, 2] | map call to_text -> named_text
+    named_text -> debug.format -> io.show
+    [3, 4] | map call closure value:int move => value -> convert.to_str -> closure_text
+    closure_text -> debug.format -> io.show

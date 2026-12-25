@@ -1,0 +1,12 @@
+use collections
+use io
+
+@make_numbers
+    [4, 8, 15, 16, 23, 42] -> back
+
+@forward_numbers
+    make_numbers -> back
+
+@main
+    forward_numbers -> values
+    values -> io.show

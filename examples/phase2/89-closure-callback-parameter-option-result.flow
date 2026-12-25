@@ -1,0 +1,62 @@
+use collections
+use debug
+use io
+use math
+use result
+
+@make_option_mapper offset:int
+    closure value:int move offset:int => value + offset -> map_value
+    map_value -> back
+
+@make_error_mapper prefix:string
+    closure error:#RangeError move prefix:string => prefix -> formatted_error
+    formatted_error -> back
+
+@format_forward_result
+    "forwarded: " -> make_mapped_error_result -> returned_error
+    returned_error -> debug.format -> io.show
+
+@make_mapped_error_result prefix:string
+    closure error:#RangeError move prefix:string => prefix -> formatted_error
+    10 -> math.clamp 5 0 | map_err call formatted_error -> mapped
+    mapped -> back
+
+@choose_mapped_error choose_second:bool
+    choose_second
+        yes ->
+            "first branch: " -> make_mapped_error_result -> mapped
+            mapped -> back
+        no ->
+            "second branch: " -> make_mapped_error_result -> mapped
+            mapped -> back
+
+@make_recovery backup:Result<int,#RangeError>
+    closure value:int move backup:Result<int,#RangeError> => backup -> recover
+    recover -> back
+
+@apply_option_map ignored:int callback:#__FlowClosureEnv_make_option_mapper_map_value
+    [1, 2, 3] -> collections.find 2 | map call callback -> mapped
+    mapped -> debug.format -> io.show
+
+@apply_result_map_err ignored:int callback:#__FlowClosureEnv_make_error_mapper_formatted_error
+    10 -> math.clamp 5 0 | map_err call callback -> mapped
+    mapped -> debug.format -> io.show
+
+@apply_result_and_then ignored:int callback:#__FlowClosureEnv_make_recovery_recover
+    2 -> math.clamp 0 3 | and_then call callback -> recovered
+    recovered -> result.unwrap -> io.show
+
+@main
+    10 -> make_option_mapper -> add_ten
+    0 -> apply_option_map add_ten -> mapped
+    "mapped error: " -> make_error_mapper -> format_error
+    0 -> apply_result_map_err format_error -> mapped
+    3 -> math.clamp 0 4 -> make_recovery -> recover_to_three
+    0 -> apply_result_and_then recover_to_three -> recovered
+    "returned: " -> make_mapped_error_result -> returned_error
+    returned_error -> debug.format -> io.show
+    format_forward_result -> done
+    true -> choose_mapped_error -> branch_result
+    branch_result -> debug.format -> io.show
+    false -> choose_mapped_error -> branch_result
+    branch_result -> debug.format -> io.show

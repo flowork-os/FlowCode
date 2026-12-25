@@ -726,11 +726,21 @@ void ui_smoke(const std::string &worker_path, const std::string &ui_path) {
     set_error(window, "");
 
     worker.send("init");
-    const std::span<const slint::interpreter::Value> no_args;
-    for (const char *callback : {"add_task", "add_task", "complete_task", "close_app"}) {
-        require(window->invoke(callback, no_args).has_value(),
-                (std::string("Slint UI callback could not be invoked: ") + callback).c_str());
-    }
+    auto &window_handle = window->window();
+    const auto click_button = [&](float x, float y) {
+        const slint::LogicalPosition position{slint::Point<float>{x, y}};
+        window_handle.dispatch_pointer_move_event(position);
+        window_handle.dispatch_pointer_press_event(
+                position, slint::PointerEventButton::Left);
+        window_handle.dispatch_pointer_release_event(
+                position, slint::PointerEventButton::Left);
+    };
+    click_button(162, 268);
+    click_button(162, 268);
+    click_button(338, 268);
+    const slint::SharedString escape_key(slint::platform::key_codes::Escape);
+    window_handle.dispatch_key_press_event(escape_key);
+    window_handle.dispatch_key_release_event(escape_key);
 
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     std::vector<Response> responses;
@@ -756,7 +766,8 @@ void ui_smoke(const std::string &worker_path, const std::string &ui_path) {
         usleep(1000);
     }
     require(worker.exited_successfully(), "worker did not exit cleanly after Slint UI close callback");
-    std::cout << "SLINT_HOST_UI_SMOKE=PASS callbacks=4 responses=" << responses.size()
+    std::cout << "SLINT_HOST_UI_INPUT_SMOKE=PASS pointer_clicks=3 escape=1 responses="
+              << responses.size()
               << " summary=" << responses[3].state->summary << '\n';
 }
 

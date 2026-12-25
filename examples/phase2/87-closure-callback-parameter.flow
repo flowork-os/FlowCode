@@ -1,0 +1,13 @@
+use io
+
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@apply_map ignored:int callback:#__FlowClosureEnv_make_adder_add
+    [1, 2, 3] | map call callback -> mapped
+    mapped -> io.show
+
+@main
+    10 -> make_adder -> add_ten
+    0 -> apply_map add_ten -> done

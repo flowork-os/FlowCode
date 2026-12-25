@@ -2,11 +2,15 @@
 set -eu
 
 ROOT_DIR=$(pwd)
-if [ ! -d "$ROOT_DIR/FLOW-CODE/bin" ] && [ -d "$ROOT_DIR/bin" ] && [ -d "$ROOT_DIR/compiler_fc" ]; then
-  ROOT_DIR=$(dirname "$ROOT_DIR")
-  cd "$ROOT_DIR"
+REPO_DIR=""
+if [ -d "$ROOT_DIR/FLOW-CODE/bin" ]; then
+  REPO_DIR="$ROOT_DIR/FLOW-CODE"
+elif [ -d "$ROOT_DIR/FlowCode/bin" ]; then
+  REPO_DIR="$ROOT_DIR/FlowCode"
+elif [ -d "$ROOT_DIR/bin" ] && [ -d "$ROOT_DIR/compiler_fc" ]; then
+  REPO_DIR="$ROOT_DIR"
 fi
-BIN_DIR="$ROOT_DIR/FLOW-CODE/bin"
+BIN_DIR="$REPO_DIR/bin"
 TMP_DIR=$(mktemp -d /tmp/fc_verify_zr.XXXXXX)
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -14,34 +18,34 @@ ZR_RUN() {
   env -i PATH=/usr/bin:/bin "$@"
 }
 
-echo "[1/12] Verifying SHA256SUMS for FLOW-CODE/bin/..."
-(cd "$ROOT_DIR/FLOW-CODE" && sha256sum -c bin/SHA256SUMS)
+echo "[1/12] Verifying SHA256SUMS for $REPO_DIR/bin/..."
+(cd "$REPO_DIR" && sha256sum -c bin/SHA256SUMS)
 
 echo "[2/12] Checking W^X ELF64 headers (no RWE, no dynamic section)..."
 for name in flow flowc flow_fmt flow_test flow_debug flow_lsp flow_pkg flow_freestanding flow_wasm; do
   bin="$BIN_DIR/$name"
   test -x "$bin" || { echo "FAIL: $bin not executable"; exit 1; }
-  ph=$(readelf -lW "$bin")
+  ph=$(LC_ALL=C readelf -lW "$bin")
   echo "$ph" | grep -q "RWE" && { echo "FAIL: $bin has RWE segment"; exit 1; }
-  dyn=$(readelf -dW "$bin")
+  dyn=$(LC_ALL=C readelf -dW "$bin")
   echo "$dyn" | grep -q "There is no dynamic section" || { echo "FAIL: $bin is dynamically linked"; exit 1; }
 done
 echo "W^X + static ELF64 check OK (9/9)"
 
 echo "[3/12] Verifying self-hosted fixed-point rebuild of flowc..."
-ZR_RUN "$BIN_DIR/flowc" build FLOW-CODE/compiler_fc/flowc.flow -o "$TMP_DIR/flowc_rebuilt" --native
+ZR_RUN "$BIN_DIR/flowc" build "$REPO_DIR/compiler_fc/flowc.flow" -o "$TMP_DIR/flowc_rebuilt" --native
 cmp "$BIN_DIR/flowc" "$TMP_DIR/flowc_rebuilt"
-echo "Fixed-point rebuild OK (byte-identical to FLOW-CODE/bin/flowc)"
+echo "Fixed-point rebuild OK (byte-identical to $BIN_DIR/flowc)"
 
 echo "[4/12] Verifying unified flow CLI subcommands..."
 ver=$(ZR_RUN "$BIN_DIR/flow" version)
 echo "$ver" | grep -q "self-hosted native x86-64"
-out_hello=$(ZR_RUN "$BIN_DIR/flow" run FLOW-CODE/examples/phase1/01-hello.flow)
+out_hello=$(ZR_RUN "$BIN_DIR/flow" run "$REPO_DIR/examples/phase1/01-hello.flow")
 test "$out_hello" = "Halo FlowCode"
-out_args=$(ZR_RUN "$BIN_DIR/flow" run FLOW-CODE/examples/phase2/25-cli-args.flow -- alpha --beta 42)
+out_args=$(ZR_RUN "$BIN_DIR/flow" run "$REPO_DIR/examples/phase2/25-cli-args.flow" -- alpha --beta 42)
 test "$out_args" = "[alpha, --beta, 42]"
-ZR_RUN "$BIN_DIR/flow" check FLOW-CODE/examples/phase1/01-hello.flow >/dev/null
-ZR_RUN "$BIN_DIR/flow" build FLOW-CODE/examples/phase1/01-hello.flow -o "$TMP_DIR/t01.flowc" >/dev/null
+ZR_RUN "$BIN_DIR/flow" check "$REPO_DIR/examples/phase1/01-hello.flow" >/dev/null
+ZR_RUN "$BIN_DIR/flow" build "$REPO_DIR/examples/phase1/01-hello.flow" -o "$TMP_DIR/t01.flowc" >/dev/null
 ZR_RUN "$BIN_DIR/flow" emit "$TMP_DIR/t01.flowc" "$TMP_DIR/t01.elf" >/dev/null
 test "$(ZR_RUN "$TMP_DIR/t01.elf")" = "Halo FlowCode"
 echo "flow CLI OK"
@@ -49,7 +53,7 @@ echo "flow CLI OK"
 echo "[5/12] Verifying Phase 1 sweep (11 programs)..."
 p1_pass=0
 p1_total=0
-for f in FLOW-CODE/examples/phase1/*.flow; do
+for f in "$REPO_DIR"/examples/phase1/*.flow; do
   p1_total=$((p1_total + 1))
   base=$(basename "$f" .flow)
   ZR_RUN "$BIN_DIR/flowc" build "$f" -o "$TMP_DIR/p1_$base" --native >/dev/null
@@ -61,7 +65,7 @@ echo "Phase 1 compile+run OK ($p1_pass/$p1_total)"
 echo "[6/12] Verifying Phase 2 compile+run sweep & 50-module-import-alias..."
 p2_pass=0
 p2_total=0
-for f in FLOW-CODE/examples/phase2/*.flow; do
+for f in "$REPO_DIR"/examples/phase2/*.flow; do
   p2_total=$((p2_total + 1))
   base=$(basename "$f" .flow)
   ZR_RUN "$BIN_DIR/flowc" build "$f" -o "$TMP_DIR/p2_$base" --native >/dev/null
@@ -81,14 +85,14 @@ for f in FLOW-CODE/examples/phase2/*.flow; do
     esac
   fi
 done
-ZR_RUN "$BIN_DIR/flowc" build FLOW-CODE/examples/phase2/50-module-import-alias/main.flow -o "$TMP_DIR/p2_50" --native >/dev/null
+ZR_RUN "$BIN_DIR/flowc" build "$REPO_DIR/examples/phase2/50-module-import-alias/main.flow" -o "$TMP_DIR/p2_50" --native >/dev/null
 ZR_RUN "$TMP_DIR/p2_50" >"$TMP_DIR/p2_50.out"
 p2_total=$((p2_total + 1))
 p2_pass=$((p2_pass + 1))
 echo "Phase 2 compile+run OK ($p2_pass/$p2_total including 50-module-import-alias)"
 
 echo "[7/12] Verifying Phase 3 (01-enum-match.flow)..."
-ZR_RUN "$BIN_DIR/flowc" build FLOW-CODE/examples/phase3/01-enum-match.flow -o "$TMP_DIR/p3_01" --native >/dev/null
+ZR_RUN "$BIN_DIR/flowc" build "$REPO_DIR/examples/phase3/01-enum-match.flow" -o "$TMP_DIR/p3_01" --native >/dev/null
 test "$(ZR_RUN "$TMP_DIR/p3_01")" = "27"
 echo "Phase 3 OK (out=27)"
 
@@ -123,10 +127,10 @@ assert rss_kb < 32768, f"GC RSS too high: {rss_kb} KB"
 PY
 
 echo "[9/12] Verifying flow fmt & flow test --json..."
-for f in FLOW-CODE/examples/phase1/*.flow; do
+for f in "$REPO_DIR"/examples/phase1/*.flow; do
   ZR_RUN "$BIN_DIR/flow" fmt --check "$f" >/dev/null
 done
-test_json=$(ZR_RUN "$BIN_DIR/flow" test FLOW-CODE/examples/phase1/01-hello.flow --json)
+test_json=$(ZR_RUN "$BIN_DIR/flow" test "$REPO_DIR/examples/phase1/01-hello.flow" --json)
 echo "$test_json" | grep -q '"passed":1,"failed":0'
 echo "flow fmt (11/11) + flow test --json OK"
 
@@ -177,7 +181,7 @@ print("flow lsp JSON-RPC stdio OK")
 PY
 
 echo "[11/12] Verifying flow freestanding Multiboot2 ELF64 + negative @no_std check..."
-ZR_RUN "$BIN_DIR/flow" freestanding FLOW-CODE/examples/kernel/boot.flow "$TMP_DIR/kernel.elf" >/dev/null
+ZR_RUN "$BIN_DIR/flow" freestanding "$REPO_DIR/examples/kernel/boot.flow" "$TMP_DIR/kernel.elf" >/dev/null
 python3 - "$TMP_DIR/kernel.elf" << 'PY'
 import struct, sys
 data = open(sys.argv[1], "rb").read()
@@ -205,12 +209,12 @@ if ZR_RUN "$BIN_DIR/flow" freestanding "$TMP_DIR/bad_kernel.flow" "$TMP_DIR/bad_
   exit 1
 fi
 echo "[12/12] Verifying flow pkg FLPK v1 deterministic pack/inspect/verify/unpack..."
-ZR_RUN "$BIN_DIR/flow" pkg pack FLOW-CODE/examples/phase4/task_counter -o "$TMP_DIR/p1.flowpkg" --name task_counter --version 0.1.0 --entry flowapp.toml --caps 1 >/dev/null
-ZR_RUN "$BIN_DIR/flow" pkg pack FLOW-CODE/examples/phase4/task_counter -o "$TMP_DIR/p2.flowpkg" --name task_counter --version 0.1.0 --entry flowapp.toml --caps 1 >/dev/null
+ZR_RUN "$BIN_DIR/flow" pkg pack "$REPO_DIR/examples/phase4/task_counter" -o "$TMP_DIR/p1.flowpkg" --name task_counter --version 0.1.0 --entry flowapp.toml --caps 1 >/dev/null
+ZR_RUN "$BIN_DIR/flow" pkg pack "$REPO_DIR/examples/phase4/task_counter" -o "$TMP_DIR/p2.flowpkg" --name task_counter --version 0.1.0 --entry flowapp.toml --caps 1 >/dev/null
 cmp "$TMP_DIR/p1.flowpkg" "$TMP_DIR/p2.flowpkg"
 ZR_RUN "$BIN_DIR/flow" pkg verify "$TMP_DIR/p1.flowpkg" >/dev/null
 ZR_RUN "$BIN_DIR/flow" pkg unpack "$TMP_DIR/p1.flowpkg" "$TMP_DIR/pkg_out" >/dev/null
-diff -rq FLOW-CODE/examples/phase4/task_counter "$TMP_DIR/pkg_out"
+diff -rq "$REPO_DIR/examples/phase4/task_counter" "$TMP_DIR/pkg_out"
 python3 -c "import sys; p=sys.argv[1]; b=bytearray(open(p,'rb').read()); b[20]^=0xFF; open(p,'wb').write(b)" "$TMP_DIR/p2.flowpkg"
 if ZR_RUN "$BIN_DIR/flow" pkg verify "$TMP_DIR/p2.flowpkg" >/dev/null 2>&1; then
   echo "FAIL: flow pkg should reject corrupted package"

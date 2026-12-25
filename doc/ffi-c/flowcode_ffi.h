@@ -9,7 +9,7 @@
 extern "C" {
 #endif
 
-#define FLOW_FFI_ABI_VERSION 1u
+#define FLOW_FFI_ABI_VERSION 2u
 
 typedef enum FlowCStatus {
     FLOW_STATUS_OK = 0,
@@ -45,8 +45,35 @@ FlowCStatus flow_engine_new_from_artifact(
     FlowEngineHandle **out_handle
 );
 
+/* ABI v2: adds explicit opt-in allow_stdin for NDJSON/named-function dispatch. */
+FlowCStatus flow_engine_new_from_artifact_v2(
+    const uint8_t *artifact_ptr,
+    size_t artifact_len,
+    const char *project_root,
+    bool allow_stdin,
+    bool allow_stdout,
+    bool allow_stderr,
+    bool allow_clock,
+    bool allow_filesystem,
+    size_t step_budget,
+    FlowEngineHandle **out_handle
+);
+
 FlowCStatus flow_engine_call_main(
     FlowEngineHandle *handle,
+    FlowCBuffer *out_stdout,
+    FlowCBuffer *out_stderr
+);
+
+/* ABI v2: invokes "main" directly, or dispatches a named event/function with a
+ * JSON payload (<= 64 KiB) to a Desktop Bridge v1 NDJSON worker over stdin/stdout.
+ * Caller releases out_result_json, out_stdout, and out_stderr with flow_buffer_free(). */
+FlowCStatus flow_engine_call_fn(
+    FlowEngineHandle *handle,
+    const char *fn_name,
+    const uint8_t *args_json_ptr,
+    size_t args_json_len,
+    FlowCBuffer *out_result_json,
     FlowCBuffer *out_stdout,
     FlowCBuffer *out_stderr
 );

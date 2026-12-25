@@ -1,0 +1,6 @@
+{
+  "name": "FlowCode Workbench",
+  "description": "Repository explorer, native x86-64 toolchain runner, bytecode inspector, and benchmark lab for the cloned flowork-os/FlowCode repository.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -204,7 +204,16 @@ UNIFIED_MAIN = r"""
         yes ->
             "empty input file: " -> text.append in_path -> debug.fail
     in_path -> dir_of_path -> base_dir
-    src -> compile_source_with_dir base_dir -> back
+    src -> compile_source_with_dir base_dir -> bc
+    src -> flowc_validate_structural_callable_returns bc -> checked
+    bc -> back
+
+@flowc_validate_structural_callable_returns src:string bc:list<int>
+    src -> text.contains "fn(" -> has_callable_signature
+    has_callable_signature
+        yes ->
+            bc -> compile_flowc_to_elf64 -> checked_native_artifact
+    true -> back
 
 @flowc_emit_and_write bc:list<int> out_path:string src_label:string
     bc -> flowc_emit_and_write_ex out_path src_label 0 0 0 "" ""
@@ -407,6 +416,9 @@ UNIFIED_MAIN = r"""
                                                     seed_arg -> parse_u64_arg -> sh_seed
                                     in_path -> dir_of_path -> base_dir
                                     raw_src -> compile_source_with_dir base_dir -> bc
+                                    native_mode == false
+                                        yes ->
+                                            raw_src -> flowc_validate_structural_callable_returns bc -> checked
                                     native_mode
                                         yes ->
                                             in_path -> path_basename -> src_lbl

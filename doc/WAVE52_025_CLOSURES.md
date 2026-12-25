@@ -1,13 +1,34 @@
-# Wave 52 Plan & Patch — Entry `#025` (Move-Capture Closures)
+# Waves 52–62 — Entry `#025` (Move-Capture Closures)
 
 Selected open item per `doc/ROADMAP.md`: **`#025` (`PARTIAL` — move-capture closures)**.
+
+## Current Status After Wave 62
+
+- Wave 60 adds structural callable callback parameters using `fn(Args...) -> Return`. The preprocessor creates one concrete specialization per closure environment, supports the callable as either the pipeline input or a later explicit argument, and checks callback argument types and arity against the generated invocation helper. Wave 61 validates scalar declared return types. Wave 62 validates `list<int>` returns and fixes generic-aware header splitting when a callable return type contains angle brackets. `list<bool>`, `list<string>`, and `list<float>` return signatures are explicitly rejected until their inferred type identities can be checked reliably. `examples/phase2/91-structural-closure-callback.flow` verifies native/VM parity for two distinct scalar-return closure environments and a captured `list<int>` closure passed through a map callback; conformance rejects argument, arity, and scalar-return mismatches and verifies unsupported aggregate signatures are rejected.
+
+- Wave 59 verifies native/VM parity when functions return a `Result` produced by a string-returning `map_err` closure and the caller formats it (`Err("returned: ")`, `Err("forwarded: ")`). Native prepass and code generation carry the error payload type through a direct return, a forward function reference, and either branch when both branches return the same payload type. Branches with differing payload types remain open.
+
+- Waves 52–60 remain verified. Wave 58 fixes native user-function result typing: each non-inlined call pushes its prepass-inferred return type rather than a generic integer type, preserving list/aggregate types through forwarding functions. `examples/phase2/90-native-list-return-type.flow` and its native/VM conformance check verify exact list output. Wave 57 adds concrete closure-typed parameters for `Option.map`, `Result.map_err`, and `Result.and_then`, passing the environment through the generated adapter and checking extra callback arguments. Native/VM tests verify `Some(12)`, `Err("mapped error: ")` from a string-returning `map_err` closure, and `and_then` recovery to `3`, plus non-closure and extra-argument negatives. Wave 59 additionally verifies Result error-type propagation through direct/forward function returns and same-payload branches. Wave 56 covers list callback parameters for `filter`, `filter_map`, `for_each`, and `fold` (including captured and empty environments); Wave 55 covers `map`. The fold regression exposed an ordering error between the initial accumulator and closure environment. The compiler now puts the initial accumulator before the environment. Wave 54 added generated typed environment structs and invocation helpers: a closure can be returned, assigned locally, stored/extracted through a user struct field, and stored/extracted in homogeneous lists of one concrete environment type. Extracted values can be invoked after their maker returns or passed as explicitly typed ordinary function arguments. Mismatched concrete types are rejected at typed arguments, struct fields, and list construction. Captured heap-list data survives allocation churn. Native and VM output, negative checks, double fixed-point rebuild, verification, and full conformance are covered in [TEST_RESULTS.md](./TEST_RESULTS.md).
+- `#025` remains **PARTIAL**. Waves 61–62 validate scalar and `list<int>` return signatures; other aggregate signatures, nested lists, `Option`/`Result`, and struct return validation remain unsupported. General collection storage beyond homogeneous lists of one concrete environment type, full ownership semantics, and WASM parity remain open. Branches returning Results with differing payload types remain unverified. No new artifact version or opcode was introduced.
+
+## Wave 54 Callable Contract (Selected; Implementation In Progress)
+
+This contract remains the target for completing `#025`; the current implementation is only a subset.
+
+- **Type syntax:** `fn(Arg1, Arg2) -> Return`. Signatures are structural; arguments are statically checked, and the return type is inferred for declarations but must match a callable parameter's declared signature.
+- **Invocation and reuse:** a callable is immutable and multi-shot. It may be invoked repeatedly and shared across ordinary argument, return, local, and collection positions. There is no `FnMut`-style mutation of captures. Existing callback aliases keep their current behavior.
+- **Capture ownership:** `move` transfers each captured binding into the closure environment and the source binding is unavailable afterward. Captured bindings are immutable within the closure. A closure's immutable environment may be shared; this preserves repeated invocation and FlowCode's value semantics.
+- **Resource boundary:** FlowCode does not yet expose a general owned-resource handle type or deterministic drop semantics. The current closure lowering does not claim to reject every future resource-owning type; such capture must be addressed before those resource types are introduced.
+- **Runtime representation:** a closure value is a checked code identity plus a GC-managed environment reference. The environment has a compiler-emitted typed layout; invocation supplies it as a hidden first argument. Dispatch validates the code identity/signature and never calls an unchecked raw address. The collector must retain every captured heap object after the creating scope exits.
+- **Artifact/backends:** Wave 54 currently lowers to ordinary generated structs/functions, so FLWC v1/v2 layouts and opcode meanings remain unchanged. The separate `flow_wasm` source compiler does not yet accept closure declarations. Native, VM, and WASM must agree on signature checks, captures, lifetime, and repeated calls before `#025` can become `SUPPORTED`; a versioned artifact extension is only needed if the final lowering requires new runtime operations.
+- **Acceptance:** return/pass/store/invoke-after-escape, GC retention under allocation churn, and typed callback parameters for `map`, `filter`, `filter_map`, `for_each`, `fold`, `Option.map`, `Result.map_err`, and `Result.and_then` now have native/VM positive coverage; fold covers captured and empty environments. Structural callback parameters now specialize over distinct concrete environments and reject argument-type/arity mismatches. Moved-capture, non-closure argument, extra callback argument, and concrete-environment mismatch negatives pass. Still add structural return-type checks, capture-mutation checks, resource-handle policy tests when that type exists, broader storage, differing-payload Result branch checks, and WASM parity before running the final all-backend gates.
 
 ## Why This Entry Was Selected First
 `doc/ROADMAP.md` explicitly mandates addressing `#025` before any other open inventory entry (`B4 -> B6 -> B7 -> B8`).
 
-## Live Audit Results (`bin/flowc`, Wave 51 baseline)
+## Historical Audit Results (`bin/flowc`, Wave 51 baseline)
 
-Verified against `./bin/flowc build --native` and `./bin/flow debug run`:
+The findings below describe the Wave 51 baseline and are superseded where noted by the Wave 52/53 verification above.
 
 - **Passing** (captured in `examples/phase2/83-wave52-closure-audit.flow`):
   - Named closure followed by inline closure in the same pipeline (`[4, 6]`)
@@ -21,7 +42,7 @@ Verified against `./bin/flowc build --native` and `./bin/flow debug run`:
   - **Multi-capture LIFO argument reversal bug in `flow_debug` VM** (caught by `83-wave52-closure-audit.flow`): `closure value:int move a:int b:int => value * a + b -> affine` produced `[5, 7, 9]` natively (`flowc`) but `[5, 8, 11]` in `flow debug run` (swapped `a` and `b`). Fixed reversed extra-arg/capture popping order across `ListMap` (`cb_op=8`), `FilterCall`/`FilterMapCall`/`ForEachCall` (`tags 34-36`), and `FoldCall` (`tag 37`, also replacing the hardcoded `loop 2` first-iteration capture loop with `loop oc`).
   - Rebuilt static W^X ELF64 `bin/flow_debug` (`164,829` B, SHA-256 `37aa05ea8c8e7904954edb48a2a4294eaf603833f0c8090749917e1730fe4a2f`), updated `bin/SHA256SUMS` (`9/9 OK`), verified native-vs-VM parity across `map` (2–3 captures), `filter` (2 captures), `filter_map` (2 captures), `for_each` (2 captures), `fold` (2–3 captures), and `83-wave52-closure-audit.flow`.
   - `env -i PATH=/usr/bin:/bin python3 scripts/conformance.py`: **`FLOWCODE_CONFORMANCE=PASS`** (`EXAMPLES_TOTAL=94 RC_STDOUT_OK=94`, `covered=193/193`).
-- **Remaining real bugs / gaps reproduced on `bin/flowc`:**
+- **Bugs / gaps reproduced on the Wave 51 baseline:**
   1. **Named closure calling a previously declared named closure fails**: `closure value:int move => [value] | map call scale -> wrap` fails with `runtime error: line 14: unknown callback scale` because `b4c_preprocess_named_closures` appends `generated_body` (`compiler_fc/main.flow:4202-4203`) without rewriting `closure_aliases`.
   2. **`b4c_is_callback_alias` only inspects `arrow_parts[0]`** (`compiler_fc/main.flow:4050`) instead of joining `arrow_count - 1` parts like `b4c_preprocess_named_closures` (`main.flow:4228`).
   3. **Missing `b4c` fast-path + `O(N^2)` string rebuild**: `b4c_preprocess_named_closures` (`main.flow:4068`) and `b4c_inline_closure_passes` (`main.flow:4538`) always scan all `38,442` lines of `compiler_fc/flowc.flow` (which has `0` closure declarations and `34` string literals containing `"closure "`) and rebuild the full `2.28 MB` string via repeated `text.append`. This slows self-hosting rebuilds past the 6-minute gVisor container timeout.
@@ -29,29 +50,17 @@ Verified against `./bin/flowc build --native` and `./bin/flow debug run`:
   5. **Native `map` returning `string` prints raw heap pointers** (`[140336143999296, 140336143999360]`) for both closures and plain named functions (`@fmt_i value:int factor:int -> convert.to_str`). Needs element-type propagation in `compiler_fc/native_x64.flow`.
   6. **Escaping / first-class closures intentionally rejected by design** in Wave 51 (`named closure alias is only valid as a callback` for `back`, function arguments, and struct fields).
 
-## Ready-to-Apply Patch
+Findings 1–5 were addressed by the Wave 52/53 compiler changes and rebuilt verification. Finding 6 is the remaining core gap; the additional callable-type, lifetime, ownership, artifact, and backend requirements are listed below.
 
-`patches/wave52_025_named_closure_and_fastpath.patch` addresses items (2), (3), and (4) cleanly against `compiler_fc/main.flow` (verified with `git apply --check`).
+## Wave 52 Patch History
 
-### Applying & Verifying on Native Linux / GitHub Actions CI
-
-Because the mandatory double fixed-point rebuild (`cmp flowc_new1 flowc_new2`) exceeds the 6-minute command timeout under gVisor (`4.19.0-gvisor`), `compiler_fc/main.flow`, `bin/flowc`, `bin/SHA256SUMS`, and `doc/FEATURE_MATRIX.md` were **not** mutated in this container. On a native Linux host:
-
-```sh
-cd FLOW-CODE
-git apply patches/wave52_025_named_closure_and_fastpath.patch
-python3 scripts/gen-flowc.py
-./bin/flowc build compiler_fc/flowc.flow -o /tmp/flowc_new1 --native
-/tmp/flowc_new1 build compiler_fc/flowc.flow -o /tmp/flowc_new2 --native
-cmp /tmp/flowc_new1 /tmp/flowc_new2
-cp /tmp/flowc_new2 bin/flowc
-(cd bin && sha256sum flow flowc flow_fmt flow_test flow_debug flow_lsp flow_pkg flow_freestanding flow_wasm > SHA256SUMS)
-env -i PATH=/usr/bin:/bin sh scripts/verify.sh
-python3 scripts/conformance.py
-```
+The prepared patch addressed the Wave 51 alias-detection, preprocessing fast-path, and unreachable-code findings; its changes are incorporated in `compiler_fc/main.flow` and the generated compiler. The earlier native rebuild limitation is historical: `scripts/rebuild_flowc.sh` now completes the double fixed-point rebuild and full gates in this environment. See the latest evidence in [TEST_RESULTS.md](./TEST_RESULTS.md).
 
 ## Remaining Scope to Flip `#025` to `SUPPORTED`
 
-1. Rewrite previously declared `closure_aliases` inside `generated_body` in `b4c_preprocess_named_closures` (item 1 above).
-2. Fix `list<string>` element-type propagation for `map` callbacks in `compiler_fc/native_x64.flow` (item 5 above).
-3. Implement first-class escaping closure representation: heap-allocated `{ fn_ptr, env_ptr }` pair, indirect `call` ABI, conservative GC tracing of `env_ptr`, type syntax for callable values, and VM parity in `compiler_fc/flow_debug.flow`.
+1. Replace or formalize the generated concrete environment type as a usable callable type; validate arity and parameter/return signatures at every call and storage boundary, including nested and other aggregate returns.
+2. Extend closure parameters to broader collection forms; typed parameters are verified for list `map`, `filter`, `filter_map`, `for_each`, `fold`, and Option/Result mapping callbacks. Current collection storage is limited to homogeneous lists sharing one concrete environment type.
+3. Add `flow_wasm` support and verify equivalent native, VM, and WASM behavior while preserving existing FLWC v1/v2 readers.
+4. Define resource capture/ownership behavior and add tests for signature/arity mismatch, callback integration, repeated invocation, GC retention after maker return, and all supported backends; then rerun the double fixed-point and full regression gates.
+
+The generated compiler and `bin/flowc` reflect the verified Wave 60 subset. The remaining items above keep `#025` at `PARTIAL`.

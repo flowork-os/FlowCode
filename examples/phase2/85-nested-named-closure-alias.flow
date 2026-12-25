@@ -1,0 +1,9 @@
+use debug
+use io
+
+@main
+    2 -> offset
+    closure value:int move offset:int => value + offset -> scale
+    closure value:int move => [value] | map call scale -> wrap
+    [1, 3] | map call wrap -> wrapped
+    wrapped -> debug.format -> io.show

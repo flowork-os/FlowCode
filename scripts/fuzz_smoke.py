@@ -16,9 +16,10 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-FLOW = os.path.join(ROOT, "FLOW-CODE", "bin", "flow")
-FLOWC = os.path.join(ROOT, "FLOW-CODE", "bin", "flowc")
+FLOW_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+ROOT = os.path.abspath(os.path.join(FLOW_DIR, ".."))
+FLOW = os.path.join(FLOW_DIR, "bin", "flow")
+FLOWC = os.path.join(FLOW_DIR, "bin", "flowc")
 ENV = {"PATH": "/usr/bin:/bin"}
 
 
@@ -78,14 +79,14 @@ def main():
     counts = {"parser": 0, "flowc_bin": 0, "flpk_bin": 0, "freestanding": 0}
 
     with tempfile.TemporaryDirectory(prefix="fc_fuzz_") as td:
-        seed_src = os.path.join(ROOT, "FLOW-CODE", "examples", "phase1", "01-hello.flow")
+        seed_src = os.path.join(FLOW_DIR, "examples", "phase1", "01-hello.flow")
         seed_bc = os.path.join(td, "seed.flowc")
         seed_pkg = os.path.join(td, "seed.flowpkg")
-        seed_kern = os.path.join(ROOT, "FLOW-CODE", "examples", "kernel", "boot.flow")
+        seed_kern = os.path.join(FLOW_DIR, "examples", "kernel", "boot.flow")
 
         assert subprocess.run([FLOWC, "build", seed_src, "-o", seed_bc], env=ENV, capture_output=True).returncode == 0
         assert subprocess.run(
-            [FLOW, "pkg", "pack", os.path.join(ROOT, "FLOW-CODE", "examples", "phase4", "task_counter"),
+            [FLOW, "pkg", "pack", os.path.join(FLOW_DIR, "examples", "phase4", "task_counter"),
              "-o", seed_pkg, "--name", "fz", "--version", "0.1.0", "--caps", "1"],
             env=ENV, capture_output=True,
         ).returncode == 0

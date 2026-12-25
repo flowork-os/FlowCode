@@ -5,7 +5,6 @@ This document tracks open roadmap work only. Completed milestones and their acce
 - Verification & memory log: **[TEST_RESULTS.md](./TEST_RESULTS.md)**
 - Canonical 221-entry matrix: **[FEATURE_MATRIX.md](./FEATURE_MATRIX.md)**
 - System architecture: **[ARCHITECT.md](../ARCHITECT.md)**
-- Contributor/agent workflow: **[skill/SKILL.md](../skill/SKILL.md)**
 
 > **Checkbox rule:** only mark an item complete and move it to [DONE.md](./DONE.md) once implementation, documentation, and acceptance verification genuinely pass.
 
@@ -14,16 +13,119 @@ This document tracks open roadmap work only. Completed milestones and their acce
 ## Primary Priorities
 
 1. **Add evidence-driven application capabilities** only when a concrete app demonstrates a missing language, library, GUI, or platform need.
-2. **Resume language and platform expansion only when it unblocks a concrete application goal.** Keep the remaining inventory and performance work below the application milestones.
+2. **For FloworkOS, complete `#025` and prove the FlowCode-only Slint boundary before implementing OS-facing APIs.** Add only further FlowCode capabilities demonstrated to be missing by a runnable prototype.
+3. **Do not treat the whole language inventory as a FloworkOS prerequisite.** Keep unrelated deferred features, backend optimization, and external-host/polyglot packages parked unless a concrete app requires them.
+
+### FloworkOS Execution Order
+
+1. Complete `#025` through the compiler, VM, generated compiler, and fixed-point verification gates below.
+2. Run a bounded Slint integration feasibility spike. Proceed only if FlowCode can control the supported Slint API without a project-authored C++, Rust, or other-language host/adapter. Record the supported API and a minimal runnable proof; if the boundary cannot be met, stop and document the blocker rather than implementing a prohibited adapter.
+3. Freeze the FloworkOS contracts in FO-0 and build one runnable prototype at a time. Add FlowCode APIs only for demonstrated gaps, each with positive, negative, and integration tests.
+4. Prove a single client/window and its device/input lifecycle before multi-client behavior. Establish isolation before running untrusted or mutually isolated clients; do not defer that security gate until after multi-client support.
+5. Close FO-8 only after real guest input, display updates/resizing, failure paths, and guest shutdown are verified in reproducible QEMU runs.
+
+The order above is a dependency order, not a requirement to finish every open feature in `FEATURE_MATRIX.md`, Phase 5, Phase 8, or Phase 11 first.
 
 ## Application-First Delivery Policy
 
-The near-term goal is to enable useful native Linux x86-64 apps. The long-term OS direction is a Linux kernel with FlowCode for userspace services, system applications, and business logic. Slint is the GUI exception, with C++ limited to the UI host and direct GUI glue; do not introduce Rust. Treat publisher authentication and capability preflight as distinct from sandboxing.
+The near-term goal is to enable useful native Linux x86-64 apps while adopting a **"Zero-Dep Core, Polyglot Boundary"** architecture. Keep the core compiler (`compiler_fc/`) and the 9 static toolchain binaries (`bin/`) free of Rust, Python, Dart, Go, or Node dependencies. The general FlowCode ecosystem may support external hosts and adapters in C/C++, Rust, Python, Go, Dart, JS/TS, or other languages through `libflowcode_ffi.so` (C11 ABI), Desktop Bridge v1 (NDJSON pipes), and `bin/flow_wasm` (WebAssembly).
+
+**FloworkOS has a stricter product boundary than the general FlowCode ecosystem:** the Linux kernel and Slint are the only permitted non-FlowCode components. All FloworkOS-owned components and logic—including services, userland, display/window system, compositor, and Slint integration code—must be FlowCode. Slint itself and its UI markup are permitted; do not add a separately authored C++/Rust host or adapter. FloworkOS will implement its own display/window system and will not use or implement X11/X.Org or depend on an external display server. The current C++ Slint host is a prototype, not a compliant final architecture; the roadmap below tracks the FlowCode capabilities needed to replace it. Treat publisher authentication and capability preflight as distinct from sandboxing.
 
 These are standing policies rather than backlog tasks:
 
 - Add a language, standard-library, GUI, or platform capability only when a concrete starter or sample app demonstrates the gap and has positive, negative, and end-to-end acceptance tests. Keep native Linux CLI and the explicitly hosted desktop path separate unless a real shared abstraction is demonstrated.
 - After application milestones, resume language and platform work in dependency order, addressing `#025` first. Do not implement speculative GUI, GPU, distributed, or broad language features solely to reduce the inventory count.
+
+## FloworkOS-Specific FlowCode Enablement
+
+These are concrete FlowCode gaps to investigate and implement only when the FloworkOS prototype proves the existing APIs insufficient. They do not authorize non-FlowCode FloworkOS components. FloworkOS product code must use the Linux kernel and Slint as its only external components.
+
+### FO-0 — Freeze the FloworkOS contract
+
+- [ ] Document Linux `x86_64`, DRM/KMS, evdev, Slint, and FlowCode as the locked implementation stack.
+- [ ] State that X11/X.Org and all external display/window systems are prohibited.
+- [ ] State that no project-owned C++/Rust/other-language host or adapter may remain in FloworkOS.
+- [ ] Define the public status and error model for `ERR_UNSUPPORTED_CAP`, `ERR_DENIED`, `ERR_TIMEOUT`, and resource exhaustion.
+
+**Lulus jika:** architecture, roadmap, threat model, and sample layout agree without contradictory X11 or polyglot-host language.
+
+### FO-1 — Complete the closures needed by OS callbacks
+
+- [ ] Finish inventory item `025` for native Linux/CI `bin/flowc`, first-class/escaping closure values, callback storage, and ownership/type semantics before building services that retain callbacks.
+- [ ] Add an example for event dispatch, UI callbacks, socket readiness callbacks, and clean callback removal.
+- [ ] Add positive, negative, and end-to-end tests; then regenerate the bootstrap compiler and fixed-point binaries per the gate checklist.
+
+**Lulus jika:** an OS service can register, retain, invoke, and remove callbacks without leaking or duplicating ownership.
+
+### FO-2 — Add owned descriptors and local IPC
+
+- [ ] Define descriptor ownership and deterministic cleanup before adding descriptor APIs. Do not promise close-on-scope until a compatible ownership/`Drop` contract is implemented; until then require explicit close and test cleanup on every exit path.
+- [ ] Add Unix-domain stream and datagram sockets plus nonblocking accept/read/write and partial-I/O handling.
+- [ ] Add `poll` or `epoll` wrappers with edge/error cases, `EINTR`, readiness snapshots, and mandatory timeout behavior.
+- [ ] Build a localhost-style socket demo under `examples/` using FlowCode only.
+
+**Lulus jika:** one process can accept, exchange bounded framed messages with, and cleanly disconnect multiple FlowCode clients under negative and timeout tests.
+
+### FO-3 — Add bounded binary data APIs
+
+- [ ] Demonstrate whether existing byte/file/network APIs cover embedded NUL, non-UTF-8 input, partial frames, and arbitrary payload lengths.
+- [ ] Add byte slices/cursors, bounded reads, and explicit little/big-endian conversions only if the demo proves they are missing.
+- [ ] Forbid integer under/overflow in frame length and offset calculations and return structured errors instead.
+
+**Lulus jika:** malformed, truncated, oversized, endian-inconsistent, and interrupted frames are rejected deterministically.
+
+### FO-4 — Add capability-gated DRM/KMS and evdev access
+
+- [ ] Add narrow FlowCode APIs for opening and enumerating only allowed `/dev/dri/*` and `/dev/input/event*` nodes.
+- [ ] Add typed operations for the minimum DRM/KMS and evdev operations required by the QEMU prototypes.
+- [ ] Map DRM buffers only through bounded handles and explicit dimensions/formats; never expose unrestricted `ioctl` or raw pointers to Safe Core.
+- [ ] Add permitted/denied capability tests and device-absent failure tests.
+
+**Lulus jika:** FlowCode can enumerate QEMU DRM/input devices and present a frame or read real guest input under an explicit default-deny capability set.
+
+### FO-5 — Establish the FlowCode-controlled Slint boundary
+
+- [ ] Complete the Slint feasibility spike from the execution order and identify a supported integration path that does not require a project-authored non-FlowCode host/adapter. Do not assume a generic FFI bridge is sufficient.
+- [ ] Define and test UI creation, surface attachment, property updates, event dispatch, callback removal, worker lifecycle, and clean shutdown.
+- [ ] Keep UI state and operating-system behavior in FlowCode; Slint provides rendering/widgets only.
+- [ ] Remove the project-authored C++ host from the final FloworkOS path after an end-to-end FlowCode alternative passes.
+
+**Lulus jika:** a Slint UI can start, receive real input, update state, and shut down without project-authored C++/Rust/other-language OS logic.
+
+### FO-6 — Implement the FloworkOS-native display/window system
+
+- [ ] Specify FloworkOS-owned surface, buffer format, presentation, input routing, focus, stacking, resize, and lifecycle contracts in FlowCode.
+- [ ] Implement and accept one stable client/window before multi-client or multi-window support.
+- [ ] Implement compositor behavior for redraw, damage, presentation, backpressure, and clean close.
+- [ ] Integrate Slint surfaces through FO-5; do not add X11, X.Org, Wayland, or another external display server.
+
+**Lulus bertahap:** first, one client/window presents, receives input, redraws, resizes, and closes; then, two or more bounded clients pass routing, isolation, redraw, and clean-close tests through the FlowCode display stack in QEMU.
+
+### FO-7 — Enforce process and device isolation
+
+- [ ] Define per-service capability profiles for filesystem, process, network, UI, DRM, and input access.
+- [ ] Implement Linux namespace, cgroup, and/or seccomp enforcement through FlowCode-controlled launch/configuration code.
+- [ ] Separate privileged device setup from untrusted application execution.
+- [ ] Add positive, denied, crash, timeout, and leaked-fd tests.
+
+**Dependency:** establish the minimum isolation and privileged-device separation before accepting mutually isolated or untrusted multi-client execution in FO-6.
+
+**Lulus jika:** a test service cannot access an ungranted filesystem, device, network, or UI capability, and crash cleanup cannot leave privileged resources held.
+
+### FO-8 — End-to-end FloworkOS release gate
+
+- [ ] Boot the Linux kernel and root image in QEMU.
+- [ ] Launch a FlowCode init/service process and the FlowCode-controlled Slint UI.
+- [ ] Verify real guest USB/evdev input reaches the application (synthetic Slint event injection is insufficient), and verify redraw/presentation, runtime resizing, window close, and guest-initiated clean shutdown.
+- [ ] Verify failure behavior for missing DRM, missing input, corrupt frames, and denied device access.
+- [ ] Document exact kernel/config/tool versions and save reproducible logs/checksums.
+
+**Lulus jika:** the image can boot, launch one or more applications, present and update UI, route input, and shut down without X11/X.Org or project-authored C++/Rust/other-language OS logic.
+
+**FloworkOS gate:** close each item only with a FlowCode example, positive and negative tests, and an end-to-end test where applicable. Update `FEATURE_MATRIX.md` when an existing inventory feature changes, and move work to `DONE.md` only after implementation and verification pass. Do not add handwritten OS logic in another language to work around an incomplete FlowCode feature.
+
+The current QEMU baseline does not yet prove real guest input delivery or guest-initiated shutdown; those remain explicit release blockers (see [the FloworkOS roadmap](../roadmap.md)). Booting or stopping QEMU from the host is not evidence that guest shutdown passed.
 
 ## Phase 5 — Production Security, Hardening & Flowork OS Distribution (Execution Blueprint)
 
@@ -42,6 +144,19 @@ Goal: preserve FlowCode's **tiny static binaries**, **fast cold startup**, and *
 - [ ] **Step 8.4 — General linear-scan register allocator (`native_x64.flow`):** extend allocation across general locals and multi-loop/cross-call functions while preserving GC conservative root-scanning invariants.
 - [ ] **Step 8.6 — Automatic SoA layouts & compiler-managed flat collections (`main.flow` / `native_x64.flow`):** implement automatic SoA layouts for hot struct batches and select unboxed contiguous storage when element types and escape behavior permit it.
 - [ ] **Step 8.8 — General loop auto-vectorization & AVX2 evaluation (`native_x64.flow`):** implement SIMD for arbitrary contiguous numeric loops and evaluate AVX2/runtime dispatch.
+
+## Phase 11 — Polyglot Interop & External Hosts (FlowCode Ecosystem; Not FloworkOS)
+
+Core `compiler_fc/` and `bin/` remain zero-dependency. These external-language integrations are for the general FlowCode ecosystem only; they are **not permitted as FloworkOS components or logic**. External projects may connect via **C ABI (`libflowcode_ffi.so`)**, **NDJSON Bridge v1**, or **`bin/flow_wasm`**. Full technical plans live in **[POLYGLOT_INTEROP_ROADMAP.md](./POLYGLOT_INTEROP_ROADMAP.md)** and **[FLUTTER_TAURI_ROADMAP.md](./FLUTTER_TAURI_ROADMAP.md)**. *(Completed: `PI-0`/`FT-0`, `PI-1`, `PI-2`, and `FT-T3.1` archived in [DONE.md](./DONE.md).)*
+
+- [ ] **PI-3 — Thin external language packages:** `flowcode-rs` (Rust/Tauri), `flowcode-py` (Python), `flowcode_dart` (Flutter), and `flowcode-go` (Go) strictly outside core `bin/`.
+- [ ] **PI-4 — Reverse FFI (FlowCode calling foreign code, `#029`):** gated behind Batch B8 and native Linux/CI `bin/flowc` rebuild.
+- [ ] **FT-F1 — Flutter Linux sidecar bridge (fastest path):** Dart `flowcode_bridge` package spawning a native FlowCode worker over `stdin`/`stdout` NDJSON plus `examples/apps/flutter-task-counter/` with timeout/crash/shutdown tests.
+- [ ] **FT-F2 — Flutter in-process `dart:ffi` bindings:** bind `libflowcode_ffi.so` with `Isolate`-per-handle safety and benchmark latency/RSS vs. FT-F1.
+- [ ] **FT-F3 & FT-F4 — Flutter multi-OS & Web:** Flutter Web via existing `bin/flow_wasm` (`dart:js_interop`, `ERR_UNSUPPORTED_CAP = -101`); Windows/macOS/Android/iOS native builds after Phase 6 portability ports.
+- [ ] **FT-T1 — Tauri v2 Linux `externalBin` sidecar (fastest path):** external `examples/apps/tauri-task-counter/` adapter connecting WebView commands ↔ Tauri Rust host ↔ FlowCode worker over NDJSON Bridge v1 (zero Rust added to core repo binaries).
+- [ ] **FT-T2 — Tauri in-process plugin (`tauri-plugin-flowcode`):** thin external Rust wrapper over `libflowcode_ffi.so` running handles on `spawn_blocking` with default-deny capability flags and sidecar benchmarks.
+- [ ] **FT-T3.2 & FT-T4 — Tauri hybrid WASM demo & multi-OS signed bundles:** hybrid pure-WASM + capability-gated sidecar example, target-triple sidecar naming, and `FLPK` v2 Ed25519 + Tauri updater signing once Phase 6 ports land.
 
 ---
 
@@ -82,11 +197,13 @@ Do **not** implement entries out of dependency order. Always follow these 4 rema
 | Batch | Entry IDs | Target Area | Implementation Prerequisite |
 |---|---|---|---|
 | **B4 — Language Core v2+** | `025` | First-class/escaping closures and complete ownership typing | Keep v1 `.flowc` backward-compatible |
-| **B6 — Memory, Traits & Attrs** | `091`, `101`, `131`, `152`, `159`, `191–195` | References/borrows, `Drop`, `Arc`, operators | Keep Safe Core GC intact unless explicit ownership mode is locked |
+| **B6 — Memory, Traits & Attrs** | `091`, `101`, `131`, `152`, `159`, `191–195` | References/borrows, `Drop`, `Arc`, operators ([RFC](./B6_MEMORY_TRAITS_RFC.md)) | Keep Safe Core GC intact unless explicit ownership mode is locked |
 | **B7 — Concurrency & Networking** | `162–163`, `166–168`, `170–173` | OS threads, channels, and synchronization | Align scheduler & cancellation with **Phase 9** worker lanes and thread-safe GC |
 | **B8 — FFI, Raw & Fatal Recovery** | `026–030`, `217–219` | `async`, FFI syntax, raw bit reinterpretation, `catch_fatal` | Keep raw memory strictly outside Safe Core (confined to `@kernel`/`unsafe`) |
 
-- [ ] `PARTIAL` 025 — Complete move-capture closure support with first-class/escaping closure values, arbitrary callback positions, and full ownership/type semantics. *(Wave 52 `flow_debug` VM fix is done in [DONE.md](./DONE.md); `patches/wave52_025_named_closure_and_fastpath.patch` awaits native Linux/CI fixed-point rebuild.)*
+**B4 / `#025` completion gates:** the callable contract and current implementation status are in [WAVE52_025_CLOSURES.md](./WAVE52_025_CLOSURES.md). The native/VM subset lowers named closures into generated concrete environment structs and invocation helpers; closures can be returned, invoked after the maker returns, passed through explicitly typed parameters, stored/extracted through matching struct fields and homogeneous lists, and used as callbacks for list `map`, `filter`, `filter_map`, `for_each`, `fold`, `Option.map`, `Result.map_err`, and `Result.and_then`. Wave 60 adds structural `fn(Args...) -> Return` callback parameters specialized per concrete closure environment, with input argument type and arity checks. Wave 61 validates scalar return signatures (`int`, `bool`, `string`, `float`, `unit`); Wave 62 validates `list<int>` returns and fixes generic-aware header splitting around the `->` callable arrow. Native/VM parity covers scalar returns and a captured `list<int>` return; unsupported `list<bool>`, `list<string>`, and `list<float>` return signatures are rejected explicitly. Fold is covered with captured and empty environments. Moved-capture use, mismatched concrete environments, non-closure callback arguments, extra callback arguments, and structural argument-type/arity/return mismatches are rejected. Native user-function return typing and Wave 59 Result error-type propagation through direct/forward calls and same-payload branches are covered. Still open: nested or other aggregate callable return types, broader collection storage, differing-payload Result branches, full ownership/resource semantics, WASM support/parity, and end-to-end lifecycle integration. Preserve existing FLWC v1/v2 behavior; no new artifact version is currently used. Run the normal double fixed-point rebuild and full gates after each implementation wave.
+
+- [ ] `PARTIAL` 025 — Complete move-capture closures as first-class values with callable signature and ownership semantics. *(Verified so far: native/VM returned closures, invocation after maker return, typed callback operations and storage, structural callable argument/arity checks, scalar and `list<int>` return-signature validation, capture retention under allocation churn, native list-return formatting, direct/forward Result error propagation and same-payload branch returns, and fixed-point/verification/conformance gates. Current lowering uses generated concrete environment structs and helpers. Still open: other aggregate callable return types, broader collection storage, differing-payload Result branches, full ownership/resource semantics, `flow_wasm` parity, and end-to-end callback lifecycle coverage. See [DONE.md](./DONE.md) and [TEST_RESULTS.md](./TEST_RESULTS.md).)*
 - [ ] `DEFERRED` 026 — Take references inside pattern matching (deferred: pattern ref-binding contract unavailable)
 - [ ] `DEFERRED` 027 — Permit unchecked low-level memory operations (deferred: raw memory is excluded from safe core)
 - [ ] `DEFERRED` 028 — Define and await asynchronous functions (deferred: scheduler/future/cancellation semantics absent)

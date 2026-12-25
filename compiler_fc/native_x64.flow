@@ -188,6 +188,35 @@ use debug
     bytes_eq_range a a_start a_len sb 0 slen -> out
     out -> back
 
+@parse_name_suffix data:list<int> start:int len:int prefix:string prefix_len:int
+    len < prefix_len
+        yes ->
+            -1 -> back
+    bytes_eq_str data start prefix_len prefix -> has_prefix
+    has_prefix == false
+        yes ->
+            -1 -> back
+    prefix_len -> set idx
+    0 -> set suffix
+    false -> set has_digit
+    loop len
+        idx >= len
+            yes ->
+                stop
+        start + idx -> byte_idx
+        data -> collections.at byte_idx | 0 -> char_code
+        char_code >= 48 and char_code <= 57
+            yes ->
+                suffix * 10 + char_code - 48 -> suffix
+                true -> set has_digit
+                idx + 1 -> idx
+            no ->
+                stop
+    has_digit
+        yes ->
+            suffix -> back
+    -1 -> back
+
 // ----- Fixup patching over emitted code bytes (O(P log P + N) packed list) -----
 
 @put_rel32_patch patches0:list<int> pos:int target:int
@@ -5844,12 +5873,14 @@ use debug
     0 - 48 -> m48
     0 - 56 -> m56
     0 - 64 -> m64
+    0 - 72 -> m72
     empty_ints -> set c
     empty_ints -> set lp
-    emit_prologue c 80 -> c
+    emit_prologue c 88 -> c
     c -> push_u8 72 -> push_u8 137 -> push_u8 189 -> push_i32 m8 -> c
     c -> push_u8 72 -> push_u8 137 -> push_u8 181 -> push_i32 m16 -> c
     c -> push_u8 72 -> push_u8 137 -> push_u8 149 -> push_i32 m24 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 141 -> push_i32 m72 -> c
     // base = ty & 15 -> rax
     c -> push_u8 72 -> push_u8 137 -> push_u8 240 -> c
     c -> push_u8 72 -> push_u8 131 -> push_u8 224 -> push_u8 15 -> c
@@ -5990,6 +6021,8 @@ use debug
     c -> push_u8 72 -> push_u8 139 -> push_u8 60 -> push_u8 193 -> c
     c -> push_u8 72 -> push_u8 139 -> push_u8 181 -> push_i32 m64 -> c
     c -> push_u8 72 -> push_u8 139 -> push_u8 149 -> push_i32 m24 -> c
+    emit_load_rbp c m72 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 193 -> c
     c -> push_u8 232 -> c
     c -> collections.count -> cp_lrec
     c -> push_u32 0 -> c
@@ -6083,6 +6116,8 @@ use debug
     c -> push_u8 72 -> push_u8 139 -> push_u8 181 -> push_i32 m16 -> c
     c -> push_u8 72 -> push_u8 193 -> push_u8 238 -> push_u8 4 -> c
     c -> push_u8 72 -> push_u8 139 -> push_u8 149 -> push_i32 m24 -> c
+    emit_load_rbp c m72 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 193 -> c
     c -> push_u8 232 -> c
     c -> collections.count -> cp_orrec
     c -> push_u32 0 -> c
@@ -6132,7 +6167,8 @@ use debug
     emit_store_rbp c m32 -> c
     c -> push_u8 72 -> push_u8 139 -> push_u8 141 -> push_i32 m8 -> c
     c -> push_u8 72 -> push_u8 139 -> push_u8 121 -> push_u8 8 -> c
-    emit_mov_rsi_imm64 c 6 -> c
+    emit_load_rbp c m72 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 198 -> c
     c -> push_u8 72 -> push_u8 139 -> push_u8 149 -> push_i32 m24 -> c
     c -> push_u8 232 -> c
     c -> collections.count -> cp_erec
@@ -12020,6 +12056,8 @@ use debug
     // Decode functions & flat opcodes
     read_u32 data off -> fn_cnt
     off + 4 -> off
+    empty_ints -> set fn_name_starts
+    empty_ints -> set fn_name_lens
     empty_ints -> set fn_pcounts
     empty_ints -> set fn_lcounts
     empty_ints -> set fn_op_starts
@@ -12042,7 +12080,10 @@ use debug
 
     loop fn_cnt
         read_u32 data off -> nlen
-        off + 4 + nlen -> off
+        off + 4 -> off
+        fn_name_starts -> collections.add off -> fn_name_starts
+        fn_name_lens -> collections.add nlen -> fn_name_lens
+        off + nlen -> off
         read_u32 data off -> pc
         off + 4 -> off
         read_u32 data off -> lc
@@ -12569,7 +12610,8 @@ use debug
     empty_ints -> set fuel_ctr_fix_pos
     empty_ints -> set fh_exit_call_pos
 
-    // Pre-pass (2 rounds): populate st_field_tys, en_field_tys, and fn_ret_tys across ALL functions
+    // Pre-pass (3 rounds): propagate generated closure body types through invokers and callback adapters.
+    // so forward-referenced match/callback helpers and struct descriptors know exact types.
     // so forward-referenced match/callback helpers and struct descriptors know exact types.
     empty_int_map -> set st_field_tys
     st_field_tys -> collections.put "0:0" 3 -> st_field_tys
@@ -12585,9 +12627,10 @@ use debug
     empty_int_map -> set fn_param_tys
     empty_int_map -> set fn_ret_explicit
     empty_ints -> set fn_ret_tys
+    empty_int_map -> set fn_ret_err_tys
     loop fn_cnt
         fn_ret_tys -> collections.add 1 -> fn_ret_tys
-    loop 2
+    loop 3
         0 -> set pfi
         loop fn_cnt
             fn_pcounts -> collections.at pfi | 0 -> ppc
@@ -12596,6 +12639,7 @@ use debug
             fn_op_counts -> collections.at pfi | 0 -> pf_c
             empty_ints -> set p_ts
             empty_ints -> set p_lt
+            6 -> set p_last_err_ty
             0 -> set pli0
             loop plc
                 1 -> set plpt
@@ -12770,6 +12814,10 @@ use debug
                                     pcr + 1 -> pcr
                                 fn_ret_tys -> collections.at pob | 1 -> prt
                                 p_ts -> collections.add prt -> p_ts
+                                prt % 16 == 9
+                                    yes ->
+                                        pob -> convert.to_str -> p_call_err_key
+                                        fn_ret_err_tys -> collections.get_or p_call_err_key 6 -> p_last_err_ty
                         poa == 2
                             yes ->
                                 str_starts -> collections.at pob | 0 -> pmst
@@ -12878,6 +12926,7 @@ use debug
                                 bytes_eq_str data pms2 pml2 "pow" -> pis_pw
                                 bytes_eq_str data pms2 pml2 "float_to_int" -> pis_f2i
                                 bytes_eq_str data pms2 pml2 "int_to_float" -> pis_i2f
+                                bytes_eq_str data pms2 pml2 "to_str" -> pis_tstr
                                 bytes_eq_str data pms2 pml2 "unwrap_or_default_int" -> pis_uodi
                                 bytes_eq_str data pms2 pml2 "unwrap_or_default_bool" -> pis_uodb
                                 bytes_eq_str data pms2 pml2 "unwrap_or_default_float" -> pis_uodf
@@ -12892,6 +12941,12 @@ use debug
                                 bytes_eq_str data pms2 pml2 "digit_value" -> pis_dgv
                                 bytes_eq_str data pms2 pml2 "upper" -> pis_upr
                                 bytes_eq_str data pms2 pml2 "lower" -> pis_lwr
+                                bytes_eq_str data pms2 pml2 "append" -> pis_tappend
+                                bytes_eq_str data pms2 pml2 "trim" -> pis_ttrim
+                                bytes_eq_str data pms2 pml2 "replace" -> pis_treplace
+                                bytes_eq_str data pms2 pml2 "contains" -> pis_tcontains
+                                bytes_eq_str data pms2 pml2 "starts_with" -> pis_tstarts
+                                bytes_eq_str data pms2 pml2 "ends_with" -> pis_tends
                                 bytes_eq_str data pms2 pml2 "last" -> pis_lst
                                 bytes_eq_str data pms2 pml2 "expect" -> pis_exp
                                 bytes_eq_str data pms2 pml2 "print" -> pis_prn
@@ -13005,6 +13060,9 @@ use debug
                                 pis_cv and pis_f2i
                                     yes ->
                                         25 -> pr_t
+                                pis_cv and pis_tstr
+                                    yes ->
+                                        3 -> pr_t
                                 pis_opt or pis_res -> pis_uor
                                 pis_uor and pis_uodi
                                     yes ->
@@ -13054,6 +13112,24 @@ use debug
                                 pis_tx and pis_tcsj
                                     yes ->
                                         3 -> pr_t
+                                pis_tx and pis_tappend
+                                    yes ->
+                                        3 -> pr_t
+                                pis_tx and pis_ttrim
+                                    yes ->
+                                        3 -> pr_t
+                                pis_tx and pis_treplace
+                                    yes ->
+                                        3 -> pr_t
+                                pis_tx and pis_tcontains
+                                    yes ->
+                                        2 -> pr_t
+                                pis_tx and pis_tstarts
+                                    yes ->
+                                        2 -> pr_t
+                                pis_tx and pis_tends
+                                    yes ->
+                                        2 -> pr_t
                                 pis_tx and pis_ins
                                     yes ->
                                         53 -> pr_t
@@ -13484,6 +13560,10 @@ use debug
                     yes ->
                         p_ts -> collections.last | 0 -> pret
                         p_ts -> collections.remove_last -> p_ts
+                        pret % 16 == 9
+                            yes ->
+                                pfi -> convert.to_str -> p_return_err_key
+                                fn_ret_err_tys -> collections.put p_return_err_key p_last_err_ty -> fn_ret_err_tys
                         empty_ints -> set p_nrt
                         0 -> set rfi
                         loop fn_cnt
@@ -13612,6 +13692,9 @@ use debug
                             yes ->
                                 fn_param_tys -> collections.put p33_k0 p33_el -> fn_param_tys
                         fn_ret_tys -> collections.at poc | 1 -> p33_rt
+                        poa == 1
+                            yes ->
+                                p33_rt -> p_last_err_ty
                         p33_rt -> set p33_out
                         poa == 0
                             yes ->
@@ -13788,6 +13871,54 @@ use debug
                         p_ts -> collections.add 1 -> p_ts
                 pip + 1 -> pip
             pfi + 1 -> pfi
+
+    // Structural callable markers encode the expected result type in their return value.
+    "__flow_invoke_closure_" -> set callable_invoker_prefix
+    "__flow_callable_retcheck_" -> set callable_retcheck_prefix
+    empty_ints -> set callable_invoker_suffixes
+    empty_ints -> set callable_invoker_ids
+    0 -> set callable_name_idx
+    loop fn_cnt
+        fn_name_starts -> collections.at callable_name_idx | 0 -> callable_name_start
+        fn_name_lens -> collections.at callable_name_idx | 0 -> callable_name_len
+        parse_name_suffix data callable_name_start callable_name_len callable_invoker_prefix 22 -> callable_invoker_suffix
+        callable_invoker_suffix >= 0
+            yes ->
+                callable_invoker_suffixes -> collections.add callable_invoker_suffix -> callable_invoker_suffixes
+                callable_invoker_ids -> collections.add callable_name_idx -> callable_invoker_ids
+        callable_name_idx + 1 -> callable_name_idx
+    0 -> set callable_name_idx
+    loop fn_cnt
+        fn_name_starts -> collections.at callable_name_idx | 0 -> callable_name_start
+        fn_name_lens -> collections.at callable_name_idx | 0 -> callable_name_len
+        parse_name_suffix data callable_name_start callable_name_len callable_retcheck_prefix 25 -> callable_retcheck_suffix
+        callable_retcheck_suffix >= 0
+            yes ->
+                -1 -> set callable_invoker_idx
+                0 -> set callable_invoker_search_idx
+                loop callable_invoker_suffixes
+                    callable_invoker_suffixes -> collections.count -> callable_invoker_count
+                    callable_invoker_search_idx >= callable_invoker_count
+                        yes ->
+                            stop
+                    callable_invoker_suffixes -> collections.at callable_invoker_search_idx | -1 -> candidate_suffix
+                    candidate_suffix == callable_retcheck_suffix
+                        yes ->
+                            callable_invoker_ids -> collections.at callable_invoker_search_idx | -1 -> callable_invoker_idx
+                            stop
+                    callable_invoker_search_idx + 1 -> callable_invoker_search_idx
+                callable_invoker_idx >= 0
+                    yes ->
+                        fn_ret_tys -> collections.at callable_name_idx | 1 -> expected_callable_return
+                        fn_ret_tys -> collections.at callable_invoker_idx | 1 -> actual_callable_return
+                        expected_callable_return != actual_callable_return
+                            yes ->
+                                expected_callable_return -> convert.to_str -> expected_callable_return_text
+                                actual_callable_return -> convert.to_str -> actual_callable_return_text
+                                "structural callable return type mismatch: expected " -> text.append expected_callable_return_text -> text.append ", got " -> text.append actual_callable_return_text -> debug.fail
+                    no ->
+                        "missing structural callable invoker for return-type check" -> debug.fail
+        callable_name_idx + 1 -> callable_name_idx
 
     // Phase 10 Step 10.5: per-seed Fisher-Yates shuffled micro-VM opcode table (29 logical ops -> 0..255)
     empty_ints -> set vm_op_enc
@@ -17332,7 +17463,13 @@ use debug
                                             od * 8 -> pop_bytes
                                             code -> push_u8 72 -> push_u8 129 -> push_u8 196 -> push_i32 pop_bytes -> code
                                     code -> push_u8 80 -> code
-                                    ty_stack -> collections.add 1 -> ty_stack
+                                    fn_ret_tys -> collections.at ob | 1 -> call_ret_ty
+                                    ty_stack -> collections.add call_ret_ty -> ty_stack
+                                    call_ret_ty % 16 == 9
+                                        yes ->
+                                            ob -> convert.to_str -> call_ret_err_key
+                                            fn_ret_err_tys -> collections.get_or call_ret_err_key 6 -> call_ret_err_ty
+                                            call_ret_err_ty -> last_res_err_ty
                     // StructCtor(struct_id=ob)
                     oa == 1
                         yes ->
@@ -17728,6 +17865,7 @@ use debug
                                         yes ->
                                             emit_mov_rsi_imm64 code aty -> code
                                             emit_mov_rdx_imm64 code 0 -> code
+                                            emit_mov_rcx_imm64 code last_res_err_ty -> code
                                             code -> push_u8 232 -> code
                                             code -> collections.count -> cp_fv
                                             code -> push_u32 0 -> code
@@ -19951,6 +20089,7 @@ use debug
                                         yes ->
                                             emit_mov_rsi_imm64 code dp_ty -> code
                                             emit_mov_rdx_imm64 code 0 -> code
+                                            emit_mov_rcx_imm64 code last_res_err_ty -> code
                                             code -> push_u8 232 -> code
                                             code -> collections.count -> cp_dfv
                                             code -> push_u32 0 -> code
@@ -19994,6 +20133,7 @@ use debug
                                     code -> push_u8 95 -> code
                                     emit_mov_rsi_imm64 code df_ty -> code
                                     emit_mov_rdx_imm64 code 1 -> code
+                                    emit_mov_rcx_imm64 code last_res_err_ty -> code
                                     code -> push_u8 232 -> code
                                     code -> collections.count -> cp
                                     code -> push_u32 0 -> code
@@ -22150,6 +22290,11 @@ use debug
             // Return
             ok == 16
                 yes ->
+                    fn_ret_tys -> collections.at fi | 1 -> ret_ty
+                    ret_ty % 16 == 9
+                        yes ->
+                            fi -> convert.to_str -> ret_err_key
+                            fn_ret_err_tys -> collections.put ret_err_key last_res_err_ty -> fn_ret_err_tys
                     ty_stack -> collections.remove_last -> ty_stack
                     // pop rax; optional @const_time zeroize; mov rsp, rbp; pop rbp; ret
                     code -> push_u8 88 -> code

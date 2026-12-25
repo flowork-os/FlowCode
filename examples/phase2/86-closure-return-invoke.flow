@@ -1,0 +1,48 @@
+use collections
+use io
+use option
+
+#AdderHolder
+    callback:#__FlowClosureEnv_make_adder_add
+
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@make_transform offset:int factor:int
+    closure value:int extra:int move offset:int factor:int => value * factor + extra + offset -> transform
+    transform -> back
+
+@make_reader values:list<int>
+    closure index:int move values:list<int> => values -> collections.at index -> option.unwrap -> read
+    read -> back
+
+@apply_adder value:int callback:#__FlowClosureEnv_make_adder_add
+    value -> callback -> back
+
+@call_adder value:int callback:#__FlowClosureEnv_make_adder_add
+    value -> callback -> back
+
+@main
+    2 -> make_adder -> add_two
+    4 -> make_adder -> add_four
+    5 -> add_two -> result
+    result -> io.show
+    5 -> apply_adder add_two -> applied
+    applied -> io.show
+    AdderHolder add_two -> holder
+    holder.callback -> stored_adder
+    5 -> call_adder stored_adder -> stored_result
+    stored_result -> io.show
+    [add_two, add_four] -> adder_list
+    adder_list -> collections.at 1 -> option.unwrap -> list_adder
+    5 -> call_adder list_adder -> list_result
+    list_result -> io.show
+    2 -> make_transform 3 -> transform
+    5 -> transform 4 -> scaled
+    scaled -> io.show
+    [13, 17] -> make_reader -> reader
+    loop 10000
+        [1, 2, 3, 4] -> churn
+    0 -> reader -> first
+    first -> io.show

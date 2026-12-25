@@ -1,0 +1,67 @@
+use io
+
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@make_multiplier factor:int
+    closure value:int move factor:int => value * factor -> multiply
+    multiply -> back
+
+@apply_map ignored:int callback:fn(int) -> int
+    [1, 2, 3] | map call callback -> mapped
+    mapped -> io.show
+
+@apply_callback callback:fn(int) -> int
+    [1, 2, 3] | map call callback -> mapped
+    mapped -> io.show
+
+@make_label suffix:string
+    closure value:string move suffix:string => value -> text.append suffix -> label
+    label -> back
+
+@apply_labels ignored:int callback:fn(string) -> string
+    ["a", "b"] | map call callback -> mapped
+    mapped -> io.show
+
+@make_pred threshold:int
+    closure value:int move threshold:int => value > threshold -> pred
+    pred -> back
+
+@apply_pred ignored:int callback:fn(int) -> bool
+    [1, 3] | map call callback -> results
+    results -> io.show
+
+@side value:int
+    value -> io.show
+
+@make_printer tag:int
+    closure value:int move tag:int => value -> side -> printed
+    printed -> back
+
+@apply_printer ignored:int callback:fn(int) -> unit
+    [1, 2] | for_each call callback -> done
+
+@make_singleton offset:int
+    closure value:int move offset:int => [offset] -> singleton
+    singleton -> back
+
+@apply_list_callback ignored:int callback:fn(int) -> list<int>
+    [1, 2, 3] | map call callback -> nested
+    nested -> collections.at 1 -> option.unwrap -> second_list
+    second_list -> collections.at 0 -> option.unwrap -> second_value
+    second_value -> io.show
+
+@main
+    10 -> make_adder -> add_ten
+    2 -> make_multiplier -> times_two
+    0 -> apply_map add_ten -> done
+    times_two -> apply_callback -> done
+    "!" -> make_label -> add_suffix
+    0 -> apply_labels add_suffix -> done
+    2 -> make_pred -> is_large
+    0 -> apply_pred is_large -> done
+    0 -> make_printer -> printer
+    0 -> apply_printer printer -> done
+    10 -> make_singleton -> singleton
+    0 -> apply_list_callback singleton -> done

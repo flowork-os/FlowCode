@@ -1,0 +1,56 @@
+use collections
+use convert
+use io
+use option
+use text
+
+@make_predicate threshold:int
+    closure value:int move threshold:int => value > threshold -> above
+    above -> back
+
+@make_filter_map allowed:list<int>
+    closure value:int move allowed:list<int> => allowed -> collections.find value -> selected
+    selected -> back
+
+@make_printer suffix:string
+    closure value:int move suffix:string => value -> convert.to_str -> text.append suffix -> io.show -> print
+    print -> back
+
+@make_sum offset:int
+    closure acc:int value:int move offset:int => acc + value + offset -> sum
+    sum -> back
+
+@make_plain_sum
+    closure acc:int value:int move => acc + value -> sum
+    sum -> back
+
+@apply_filter ignored:int callback:#__FlowClosureEnv_make_predicate_above
+    [1, 12, 23] | filter call callback -> filtered
+    filtered -> io.show
+
+@apply_filter_map ignored:int callback:#__FlowClosureEnv_make_filter_map_selected
+    [1, 2, 3, 4] | filter_map call callback -> selected
+    selected -> io.show
+
+@apply_for_each ignored:int callback:#__FlowClosureEnv_make_printer_print
+    [1, 2, 3] | for_each call callback -> done
+
+@apply_fold ignored:int callback:#__FlowClosureEnv_make_sum_sum
+    [1, 2, 3] | fold call callback 0 -> total
+    total -> io.show
+
+@apply_plain_fold ignored:int callback:#__FlowClosureEnv_make_plain_sum_sum
+    [1, 2, 3] | fold call callback 0 -> total
+    total -> io.show
+
+@main
+    10 -> make_predicate -> greater_than_ten
+    0 -> apply_filter greater_than_ten -> filtered
+    [2, 4] -> make_filter_map -> pick_allowed
+    0 -> apply_filter_map pick_allowed -> selected
+    "!" -> make_printer -> printer
+    0 -> apply_for_each printer -> done
+    10 -> make_sum -> add_offset
+    0 -> apply_fold add_offset -> total
+    make_plain_sum -> plain_sum
+    0 -> apply_plain_fold plain_sum -> total

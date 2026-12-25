@@ -1,5 +1,6 @@
 name = "reading_sessions"
 version = "0.1.0"
+host = "slint"
 entry = "main.flow"
 worker = "worker.flow"
 ui = "ui/app.slint"
