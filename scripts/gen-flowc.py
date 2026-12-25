@@ -210,7 +210,9 @@ UNIFIED_MAIN = r"""
 
 @flowc_validate_structural_callable_returns src:string bc:list<int>
     src -> text.contains "fn(" -> has_callable_signature
-    has_callable_signature
+    src -> text.contains "Result<" -> has_result_signature
+    has_callable_signature or has_result_signature -> needs_native_validation
+    needs_native_validation
         yes ->
             bc -> compile_flowc_to_elf64 -> checked_native_artifact
     true -> back

@@ -1,0 +1,30 @@
+use io
+use option
+
+@maybe_int value:int present:bool
+    loop present -> optional
+        stop value
+    optional -> back
+
+@make_int_option present:bool
+    closure value:int move present:bool => value -> maybe_int present -> optional
+    optional -> back
+
+@apply_int_option present:bool callback:fn(int) -> Option<int>
+    1 -> callback -> first
+    2 -> callback -> second
+    present
+        yes ->
+            first -> option.is_some -> io.show
+            first -> option.unwrap -> io.show
+            second -> option.is_some -> io.show
+            second -> option.unwrap -> io.show
+        no ->
+            first -> option.is_none -> io.show
+            second -> option.is_none -> io.show
+
+@main
+    true -> make_int_option -> some_int
+    false -> make_int_option -> none_int
+    true -> apply_int_option some_int -> done
+    false -> apply_int_option none_int -> done

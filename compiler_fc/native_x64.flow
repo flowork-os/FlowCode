@@ -12610,7 +12610,7 @@ use debug
     empty_ints -> set fuel_ctr_fix_pos
     empty_ints -> set fh_exit_call_pos
 
-    // Pre-pass (3 rounds): propagate generated closure body types through invokers and callback adapters.
+    // Pre-pass (6 rounds): propagate nested closure return types through invokers and callback adapters.
     // so forward-referenced match/callback helpers and struct descriptors know exact types.
     // so forward-referenced match/callback helpers and struct descriptors know exact types.
     empty_int_map -> set st_field_tys
@@ -12628,9 +12628,12 @@ use debug
     empty_int_map -> set fn_ret_explicit
     empty_ints -> set fn_ret_tys
     empty_int_map -> set fn_ret_err_tys
+    empty_int_map -> set fn_checked_return_tys
+    empty_int_map -> set fn_checked_return_err_tys
     loop fn_cnt
         fn_ret_tys -> collections.add 1 -> fn_ret_tys
-    loop 3
+    0 -> set p_type_pass
+    loop 6
         0 -> set pfi
         loop fn_cnt
             fn_pcounts -> collections.at pfi | 0 -> ppc
@@ -13034,6 +13037,7 @@ use debug
                                                 pcl_n - 3 -> pcl_i
                                                 p_ts -> collections.at pcl_i | 1 -> pcl_v
                                         9 + pcl_v * 16 -> pr_t
+                                        6 -> p_last_err_ty
                                 pis_sq or pis_snf -> pis_msf
                                 pis_m and pis_msf
                                     yes ->
@@ -13054,6 +13058,7 @@ use debug
                                                 10 -> pr_t
                                             no ->
                                                 25 -> pr_t
+                                                7 -> p_last_err_ty
                                 pis_cv and pis_i2f
                                     yes ->
                                         10 -> pr_t
@@ -13560,10 +13565,36 @@ use debug
                     yes ->
                         p_ts -> collections.last | 0 -> pret
                         p_ts -> collections.remove_last -> p_ts
+                        pfi -> convert.to_str -> p_ret_key
+                        p_type_pass == 5 -> p_final_type_pass
+                        p_final_type_pass
+                            yes ->
+                                fn_checked_return_tys -> collections.contains_key p_ret_key -> p_had_prior_return
+                                p_had_prior_return
+                                    yes ->
+                                        fn_checked_return_tys -> collections.get_or p_ret_key 1 -> p_prior_ret_ty
+                                        p_prior_ret_ty % 16 == 9 -> p_prior_is_result
+                                        pret % 16 == 9 -> p_current_is_result
+                                        p_prior_is_result or p_current_is_result -> p_check_result_return
+                                        p_check_result_return
+                                            yes ->
+                                                p_prior_ret_ty != pret
+                                                    yes ->
+                                                        "inconsistent Result value payload type across function returns" -> debug.fail
+                                                p_prior_ret_ty % 16 == 9
+                                                    yes ->
+                                                        fn_checked_return_err_tys -> collections.get_or p_ret_key 6 -> p_prior_err_ty
+                                                        p_prior_err_ty != p_last_err_ty
+                                                            yes ->
+                                                                "inconsistent Result error payload type across function returns" -> debug.fail
+                                    no ->
+                                        fn_checked_return_tys -> collections.put p_ret_key pret -> fn_checked_return_tys
+                                        pret % 16 == 9
+                                            yes ->
+                                                fn_checked_return_err_tys -> collections.put p_ret_key p_last_err_ty -> fn_checked_return_err_tys
                         pret % 16 == 9
                             yes ->
-                                pfi -> convert.to_str -> p_return_err_key
-                                fn_ret_err_tys -> collections.put p_return_err_key p_last_err_ty -> fn_ret_err_tys
+                                fn_ret_err_tys -> collections.put p_ret_key p_last_err_ty -> fn_ret_err_tys
                         empty_ints -> set p_nrt
                         0 -> set rfi
                         loop fn_cnt
@@ -13575,7 +13606,6 @@ use debug
                                     p_nrt -> collections.add rold -> p_nrt
                             rfi + 1 -> rfi
                         p_nrt -> fn_ret_tys
-                        pfi -> convert.to_str -> p_ret_key
                         fn_ret_explicit -> collections.put p_ret_key 1 -> fn_ret_explicit
                 pok == 17
                     yes ->
@@ -13871,6 +13901,7 @@ use debug
                         p_ts -> collections.add 1 -> p_ts
                 pip + 1 -> pip
             pfi + 1 -> pfi
+        p_type_pass + 1 -> p_type_pass
 
     // Structural callable markers encode the expected result type in their return value.
     "__flow_invoke_closure_" -> set callable_invoker_prefix
@@ -13916,6 +13947,16 @@ use debug
                                 expected_callable_return -> convert.to_str -> expected_callable_return_text
                                 actual_callable_return -> convert.to_str -> actual_callable_return_text
                                 "structural callable return type mismatch: expected " -> text.append expected_callable_return_text -> text.append ", got " -> text.append actual_callable_return_text -> debug.fail
+                        expected_callable_return % 16 == 9 -> expected_callable_result
+                        expected_callable_result
+                            yes ->
+                                callable_name_idx -> convert.to_str -> expected_callable_err_key
+                                callable_invoker_idx -> convert.to_str -> actual_callable_err_key
+                                fn_ret_err_tys -> collections.get_or expected_callable_err_key 6 -> expected_callable_err_ty
+                                fn_ret_err_tys -> collections.get_or actual_callable_err_key 6 -> actual_callable_err_ty
+                                expected_callable_err_ty != actual_callable_err_ty
+                                    yes ->
+                                        "structural callable Result error payload type mismatch" -> debug.fail
                     no ->
                         "missing structural callable invoker for return-type check" -> debug.fail
         callable_name_idx + 1 -> callable_name_idx

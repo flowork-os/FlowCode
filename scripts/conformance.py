@@ -2845,6 +2845,507 @@ def run_structural_closure_callable_checks(td: str):
         )
 
 
+def run_structural_closure_option_return_checks(td: str):
+    example = os.path.join(
+        FLOW_DIR, "examples/phase2/94-wave69-option-closure-returns.flow"
+    )
+    expected_example = (
+        "true\n1\ntrue\n2\ntrue\ntrue\n"
+    )
+    native = os.path.join(td, "wave69_option_closure_returns")
+    build = subprocess.run(
+        [FLOWC, "build", example, "-o", native, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert build.returncode == 0, (
+        f"Option callable return example failed to compile: "
+        f"rc={build.returncode} out={build.stdout!r} err={build.stderr!r}"
+    )
+    run = subprocess.run(
+        [native], env=ZR_ENV, capture_output=True, text=True, timeout=10
+    )
+    assert run.returncode == 0 and run.stdout == expected_example, (
+        f"Option callable return native output mismatch: "
+        f"rc={run.returncode} out={run.stdout!r} err={run.stderr!r}"
+    )
+    bytecode = os.path.join(td, "wave69_option_closure_returns.flowc")
+    bytecode_build = subprocess.run(
+        [FLOW, "build", example, "-o", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert bytecode_build.returncode == 0, (
+        f"Option callable return bytecode build failed: "
+        f"rc={bytecode_build.returncode} out={bytecode_build.stdout!r} "
+        f"err={bytecode_build.stderr!r}"
+    )
+    vm_run = subprocess.run(
+        [FLOW, "debug", "run", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert vm_run.returncode == 0 and vm_run.stdout == expected_example, (
+        f"Option callable return VM output mismatch: "
+        f"rc={vm_run.returncode} out={vm_run.stdout!r} err={vm_run.stderr!r}"
+    )
+
+    cases = (
+        ("int", "int", "17", "18", "17", "18"),
+    )
+    matrix_lines = ["use io", "use option"]
+    matrix_main_lines = []
+    expected_matrix = []
+    for (
+        name,
+        payload_type,
+        first_arg,
+        second_arg,
+        expected_payload,
+        expected_second,
+    ) in cases:
+        option_type = f"Option<{payload_type}>"
+        matrix_lines.extend(
+            (
+                f"@option_value_{name} value:{payload_type} present:bool",
+                "    loop present -> optional",
+                "        stop value",
+                "    optional -> back",
+                f"@make_option_{name} present:bool",
+                f"    closure value:{payload_type} move present:bool => "
+                f"value -> option_value_{name} present -> optional",
+                "    optional -> back",
+                f"@apply_option_{name} present:bool "
+                f"callback:fn({payload_type}) -> {option_type}",
+                f"    {first_arg} -> callback -> first",
+                f"    {second_arg} -> callback -> second",
+                "    present",
+                "        yes ->",
+                "            first -> option.is_some -> io.show",
+                "            first -> option.unwrap -> io.show",
+                "            second -> option.is_some -> io.show",
+                "            second -> option.unwrap -> io.show",
+                "        no ->",
+                "            first -> option.is_none -> io.show",
+                "            second -> option.is_none -> io.show",
+                "",
+            )
+        )
+        matrix_main_lines.extend(
+            (
+                f"    true -> make_option_{name} -> some_{name}",
+                f"    false -> make_option_{name} -> none_{name}",
+                f"    true -> apply_option_{name} some_{name} -> some_done",
+                f"    false -> apply_option_{name} none_{name} -> none_done",
+            )
+        )
+        expected_matrix.extend(
+            ("true", expected_payload, "true", expected_second, "true", "true")
+        )
+    matrix_lines.append("@main")
+    matrix_lines.extend(matrix_main_lines)
+    matrix_source = os.path.join(td, "structural_closure_option_payload_matrix.flow")
+    with open(matrix_source, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(matrix_lines) + "\n")
+    matrix_check = subprocess.run(
+        [FLOWC, "check", matrix_source],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert matrix_check.returncode == 0, (
+        f"supported Option callable payload signatures failed to check: "
+        f"rc={matrix_check.returncode} out={matrix_check.stdout!r} "
+        f"err={matrix_check.stderr!r}"
+    )
+    matrix_native = os.path.join(td, "structural_closure_option_payload_matrix")
+    matrix_build = subprocess.run(
+        [FLOWC, "build", matrix_source, "-o", matrix_native, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert matrix_build.returncode == 0, (
+        f"supported Option callable payloads failed native build: "
+        f"rc={matrix_build.returncode} out={matrix_build.stdout!r} "
+        f"err={matrix_build.stderr!r}"
+    )
+    matrix_native_run = subprocess.run(
+        [matrix_native], env=ZR_ENV, capture_output=True, text=True, timeout=10
+    )
+    expected_matrix_output = "\n".join(expected_matrix) + "\n"
+    assert (
+        matrix_native_run.returncode == 0
+        and matrix_native_run.stdout == expected_matrix_output
+    ), (
+        f"Option callable payload native output mismatch: "
+        f"rc={matrix_native_run.returncode} "
+        f"out={matrix_native_run.stdout!r} err={matrix_native_run.stderr!r}"
+    )
+    matrix_bytecode = os.path.join(
+        td, "structural_closure_option_payload_matrix.flowc"
+    )
+    matrix_bytecode_build = subprocess.run(
+        [FLOW, "build", matrix_source, "-o", matrix_bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert matrix_bytecode_build.returncode == 0, (
+        f"Option callable payload bytecode build failed: "
+        f"rc={matrix_bytecode_build.returncode} "
+        f"out={matrix_bytecode_build.stdout!r} "
+        f"err={matrix_bytecode_build.stderr!r}"
+    )
+    matrix_vm_run = subprocess.run(
+        [FLOW, "debug", "run", matrix_bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert (
+        matrix_vm_run.returncode == 0
+        and matrix_vm_run.stdout == expected_matrix_output
+    ), (
+        f"Option callable payload VM output mismatch: "
+        f"rc={matrix_vm_run.returncode} out={matrix_vm_run.stdout!r} "
+        f"err={matrix_vm_run.stderr!r}"
+    )
+
+    invalid_cases = (
+        (
+            "payload_mismatch",
+            "use io\n"
+            "@option_string value:int present:bool\n"
+            "    loop present -> optional\n"
+            '        stop \"wrong payload\"\n'
+            "    optional -> back\n"
+            "@make_wrong present:bool\n"
+            "    closure value:int move present:bool => "
+            "value -> option_string present -> optional\n"
+            "    optional -> back\n"
+            "@apply callback:fn(int) -> Option<int>\n"
+            "    [1] | map call callback -> options\n"
+            "    options -> io.show\n"
+            "@main\n"
+            "    true -> make_wrong -> wrong_callback\n"
+            "    wrong_callback -> apply -> done\n",
+            "structural callable return type mismatch",
+        ),
+        (
+            "unsupported_bool",
+            "use io\n"
+            "@option_bool present:bool\n"
+            "    true -> set value\n"
+            "    loop present -> optional\n"
+            "        stop value\n"
+            "    optional -> back\n"
+            "@make_bool present:bool\n"
+            "    closure value:int move present:bool => "
+            "present -> option_bool -> optional\n"
+            "    optional -> back\n"
+            "@apply callback:fn(int) -> Option<bool>\n"
+            "    [1] | map call callback -> options\n"
+            "    options -> io.show\n"
+            "@main\n"
+            "    true -> make_bool -> callback\n"
+            "    callback -> apply -> done\n",
+            "unsupported structural callable return type: Option<bool>",
+        ),
+        (
+            "unsupported_string",
+            "use io\n"
+            "@option_string present:bool\n"
+            '    "payload" -> set value\n'
+            "    loop present -> optional\n"
+            "        stop value\n"
+            "    optional -> back\n"
+            "@make_string present:bool\n"
+            "    closure value:int move present:bool => "
+            "present -> option_string -> optional\n"
+            "    optional -> back\n"
+            "@apply callback:fn(int) -> Option<string>\n"
+            "    [1] | map call callback -> options\n"
+            "    options -> io.show\n"
+            "@main\n"
+            "    true -> make_string -> callback\n"
+            "    callback -> apply -> done\n",
+            "unsupported structural callable return type: Option<string>",
+        ),
+        (
+            "unsupported_float",
+            "use io\n"
+            "@option_float present:bool\n"
+            "    0.5 -> set value\n"
+            "    loop present -> optional\n"
+            "        stop value\n"
+            "    optional -> back\n"
+            "@make_float present:bool\n"
+            "    closure value:int move present:bool => "
+            "present -> option_float -> optional\n"
+            "    optional -> back\n"
+            "@apply callback:fn(int) -> Option<float>\n"
+            "    [1] | map call callback -> options\n"
+            "    options -> io.show\n"
+            "@main\n"
+            "    true -> make_float -> callback\n"
+            "    callback -> apply -> done\n",
+            "unsupported structural callable return type: Option<float>",
+        ),
+        (
+            "unsupported_aggregate",
+            "use io\n"
+            "@option_list value:list<int> present:bool\n"
+            "    loop present -> optional\n"
+            "        stop value\n"
+            "    optional -> back\n"
+            "@make_list present:bool\n"
+            "    closure value:list<int> move present:bool => "
+            "value -> option_list present -> optional\n"
+            "    optional -> back\n"
+            "@apply callback:fn(list<int>) -> Option<list<int>>\n"
+            "    [[1]] | map call callback -> options\n"
+            "    options -> io.show\n"
+            "@main\n"
+            "    true -> make_list -> callback\n"
+            "    callback -> apply -> done\n",
+            "unsupported structural callable return type: Option<list<int>>",
+        ),
+        (
+            "unsupported_depth",
+            "use io\n"
+            "@option_deep value:int present:bool\n"
+            "    loop present -> optional\n"
+            "        stop [[[value]]]\n"
+            "    optional -> back\n"
+            "@make_deep present:bool\n"
+            "    closure value:int move present:bool => "
+            "value -> option_deep present -> optional\n"
+            "    optional -> back\n"
+            "@apply callback:fn(int) -> Option<list<list<list<int>>>>\n"
+            "    [1] | map call callback -> options\n"
+            "    options -> io.show\n"
+            "@main\n"
+            "    true -> make_deep -> callback\n"
+            "    callback -> apply -> done\n",
+            "unsupported structural callable return type: "
+            "Option<list<list<list<int>>>>",
+        ),
+    )
+    for label, source_text, expected_error in invalid_cases:
+        invalid_source = os.path.join(
+            td, f"structural_closure_option_{label}.flow"
+        )
+        with open(invalid_source, "w", encoding="utf-8") as fh:
+            fh.write(source_text)
+        invalid = subprocess.run(
+            [FLOWC, "check", invalid_source],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        assert invalid.returncode != 0 and expected_error in (
+            invalid.stderr + invalid.stdout
+        ), (
+            f"Option callable accepted invalid {label}: "
+            f"rc={invalid.returncode} out={invalid.stdout!r} "
+            f"err={invalid.stderr!r}"
+        )
+
+
+def run_structural_closure_result_return_checks(td: str):
+    example = os.path.join(
+        FLOW_DIR, "examples/phase2/95-wave70-result-closure-returns.flow"
+    )
+    expected = (
+        'Ok(1)\nErr("limit")\nOk(1)\n'
+        'Ok(3)\nErr("branch")\n'
+        'Err("forwarded")\n'
+        "Ok(7)\nOk(9)\n"
+    )
+    native = os.path.join(td, "wave70_result_closure_returns")
+    build = subprocess.run(
+        [FLOWC, "build", example, "-o", native, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert build.returncode == 0, (
+        f"Result callable return example failed to compile: "
+        f"rc={build.returncode} out={build.stdout!r} err={build.stderr!r}"
+    )
+    run = subprocess.run(
+        [native], env=ZR_ENV, capture_output=True, text=True, timeout=10
+    )
+    assert run.returncode == 0 and run.stdout == expected, (
+        f"Result callable return native output mismatch: "
+        f"rc={run.returncode} out={run.stdout!r} err={run.stderr!r}"
+    )
+
+    bytecode = os.path.join(td, "wave70_result_closure_returns.flowc")
+    bytecode_build = subprocess.run(
+        [FLOW, "build", example, "-o", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert bytecode_build.returncode == 0, (
+        f"Result callable return bytecode build failed: "
+        f"rc={bytecode_build.returncode} out={bytecode_build.stdout!r} "
+        f"err={bytecode_build.stderr!r}"
+    )
+    vm_run = subprocess.run(
+        [FLOW, "debug", "run", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert vm_run.returncode == 0 and vm_run.stdout == expected, (
+        f"Result callable return VM output mismatch: "
+        f"rc={vm_run.returncode} out={vm_run.stdout!r} err={vm_run.stderr!r}"
+    )
+
+    result_callback_prefix = (
+        "use math\n"
+        "@make_range_callback\n"
+        "    closure value:int move => value -> math.clamp 0 10 -> result\n"
+        "    result -> back\n"
+        "@apply_range_callback callback:fn(int) -> Result<int,#RangeError>\n"
+        "    1 -> callback -> result\n"
+        "    result -> back\n"
+    )
+    callback_cases = (
+        (
+            "error_mismatch",
+            result_callback_prefix
+            + "@make_wrong\n"
+            '    closure error:#RangeError move => "mapped" -> message\n'
+            "    closure value:int move => value -> math.clamp 5 0 | "
+            "map_err call message -> result\n"
+            "    result -> back\n"
+            "@main\n"
+            "    make_wrong -> wrong\n"
+            "    wrong -> apply_range_callback -> ignored\n",
+            "structural callable Result error payload type mismatch",
+        ),
+        (
+            "unsupported_payload",
+            "use math\n"
+            "@make_wrong\n"
+            '    closure value:int move => "wrong" -> result\n'
+            "    result -> back\n"
+            "@apply callback:fn(int) -> Result<string,#RangeError>\n"
+            "    1 -> callback -> result\n"
+            "    result -> back\n"
+            "@main\n"
+            "    make_wrong -> wrong\n"
+            "    wrong -> apply -> ignored\n",
+            "unsupported structural callable return type: "
+            "Result<string,#RangeError>",
+        ),
+        (
+            "unsupported_float",
+            "use math\n"
+            "@make_wrong\n"
+            "    closure value:float move => value -> math.clamp 0.0 2.0 -> result\n"
+            "    result -> back\n"
+            "@apply callback:fn(float) -> Result<float,#RangeError>\n"
+            "    1.5 -> callback -> result\n"
+            "    result -> back\n"
+            "@main\n"
+            "    make_wrong -> wrong\n"
+            "    wrong -> apply -> ignored\n",
+            "unsupported structural callable return type: "
+            "Result<float,#RangeError>",
+        ),
+    )
+    for label, source_text, expected_error in callback_cases:
+        invalid_source = os.path.join(
+            td, f"structural_closure_result_{label}.flow"
+        )
+        with open(invalid_source, "w", encoding="utf-8") as fh:
+            fh.write(source_text)
+        invalid = subprocess.run(
+            [FLOWC, "check", invalid_source],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        diagnostic = invalid.stderr + invalid.stdout
+        assert invalid.returncode != 0 and expected_error in diagnostic, (
+            f"Result callable accepted invalid {label}: "
+            f"rc={invalid.returncode} out={invalid.stdout!r} "
+            f"err={invalid.stderr!r}"
+        )
+
+    branch_prefix = (
+        "use math\n"
+        "@make_range_callback\n"
+        "    closure value:int move => value -> math.clamp 0 10 -> result\n"
+        "    result -> back\n"
+        "@apply_range_callback callback:fn(int) -> Result<int,#RangeError>\n"
+        "    1 -> callback -> result\n"
+        "    result -> back\n"
+    )
+    branch_cases = (
+        (
+            "value_payload",
+            "@choose choose_second:bool\n"
+            "    choose_second\n"
+            "        yes ->\n"
+            "            1 -> math.clamp 0 10 -> result\n"
+            "            result -> back\n"
+            "        no ->\n"
+            "            1.5 -> math.clamp 0.0 2.0 -> result\n"
+            "            result -> back\n",
+            "inconsistent Result value payload type across function returns",
+        ),
+        (
+            "error_payload",
+            "@choose choose_second:bool\n"
+            '    closure error:#RangeError move => "branch" -> message\n'
+            "    choose_second\n"
+            "        yes ->\n"
+            "            1 -> math.clamp 5 0 | map_err call message -> result\n"
+            "            result -> back\n"
+            "        no ->\n"
+            "            2 -> math.pow 3 -> result\n"
+            "            result -> back\n",
+            "inconsistent Result error payload type across function returns",
+        ),
+    )
+    for label, branch_text, expected_error in branch_cases:
+        invalid_source = os.path.join(
+            td, f"structural_closure_result_branch_{label}.flow"
+        )
+        with open(invalid_source, "w", encoding="utf-8") as fh:
+            fh.write(
+                branch_prefix
+                + branch_text
+                + "@main\n"
+                "    make_range_callback -> callback\n"
+                "    callback -> apply_range_callback -> ignored\n"
+            )
+        invalid = subprocess.run(
+            [FLOWC, "check", invalid_source],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        diagnostic = invalid.stderr + invalid.stdout
+        assert invalid.returncode != 0 and expected_error in diagnostic, (
+            f"Result branch accepted differing {label}: "
+            f"rc={invalid.returncode} out={invalid.stdout!r} "
+            f"err={invalid.stderr!r}"
+        )
+
+
 def run_w63_closure_capture_immutability_checks(td: str):
     example = os.path.join(
         FLOW_DIR, "examples/phase2/92-wave63-immutable-move-capture.flow"
@@ -3006,6 +3507,8 @@ def main():
         run_w56_closure_callback_param_ops_checks(td)
         run_w57_closure_callback_param_option_result_checks(td)
         run_structural_closure_callable_checks(td)
+        run_structural_closure_option_return_checks(td)
+        run_structural_closure_result_return_checks(td)
         run_w63_closure_capture_immutability_checks(td)
         run_native_list_return_type_check(td)
         wh_sz, wc_sz, wh_node = run_wasm_selfhosted_check(td)
@@ -3074,6 +3577,18 @@ def main():
     print(
         "WAVE68_NESTED_PRIMITIVE_LIST_RETURNS=OK native_vm=OK "
         "mismatch_neg=3/3 depth3_unsupported=4/4"
+    )
+    print(
+        "WAVE69_OPTION_INT_CLOSURE_RETURNS=OK native_vm=OK "
+        "some_none=OK mismatch_neg=1 unsupported_payloads=4"
+    )
+    print(
+        "WAVE70_RESULT_CLOSURE_RETURNS=OK native_vm=OK "
+        "ok_err=OK forward=OK repeated=OK mismatch_neg=2 unsupported=1"
+    )
+    print(
+        "WAVE71_RESULT_BRANCH_TYPES=OK same_payload_native_vm=OK "
+        "value_mismatch_neg=1 error_mismatch_neg=1"
     )
     print("WAVE63_CLOSURE_CAPTURES=OK read_only=native_vm=OK mutation_neg=1/1")
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")

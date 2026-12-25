@@ -13,6 +13,22 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### Waves 70–71 — Result Closure Returns and Branch-Type Validation (`#025.4` / `#025.5`)
+
+- **Compiler changes:** structural callback return markers now validate `Result<int,string>`, `Result<int,#RangeError>`, and `Result<int,#MathError>`. Native inference propagates nested callback Result error metadata through six rounds and rejects different Result value or error payloads across function returns on the final round. Unsupported callback payload signatures remain explicit errors; no FLWC v1/v2 layout or opcode changed.
+- **Regression:** `examples/phase2/95-wave70-result-closure-returns.flow` covers Ok/Err formatting, direct and forwarded results, same-payload branches, captured callbacks, and repeated invocation. Conformance verifies native/VM output parity, differing value/error branch negatives, a callback error-payload mismatch, and unsupported payload rejection.
+- **Fixed-point:** `scripts/rebuild_flowc.sh` generated `2,387,345` B of compiler source and byte-identical stage-1/stage-2 compilers (`1,484,416` B; SHA-256 `6cdaee408fdb87773ffae849a58ddb7aa0941bcdfc2f6570822ff7c9fe5f9d63`). The nine binaries total `2,144,767` B; checksums verify `9/9`.
+- **Verification:** `scripts/verify.sh` → **`12/12 PASS`**, including Phase 1 `11/11`, Phase 2 `95/95`, fixed-point and W^X checks, and anti-freeze/resource gates. `scripts/conformance.py` → **`107/107` examples**, **`193/193` supported probes**, `WAVE70_RESULT_CLOSURE_RETURNS=OK`, `WAVE71_RESULT_BRANCH_TYPES=OK`, `FLOWCODE_CONFORMANCE=PASS`. `scripts/fuzz_smoke.py` → **`220` cases, zero crashes**. The changed example passes `flow fmt --check`.
+- **Scope:** `#025.4` and `#025.5` are removed from [ROADMAP.md](./ROADMAP.md) and recorded in [DONE.md](./DONE.md). Supported Result callback signatures are intentionally limited to the three listed above; `#025.3` and parent `#025` remain open.
+
+### Wave 69 — `Option<int>` Structural Closure Returns (`#025.3`, partial)
+
+- **Compiler change:** structural callback return markers now validate `Option<int>` by constructing an actual typed Some marker and comparing the inferred invoker return type. Other Option payloads remain explicitly unsupported rather than being accepted with mismatched native/VM value typing. FLWC v1/v2 and opcode meanings are unchanged.
+- **Regression:** `examples/phase2/94-wave69-option-closure-returns.flow` tests a returned closure invoked repeatedly after its maker returns, preserving both `Some(int)` and `None` payload behavior with native/VM output parity. `run_structural_closure_option_return_checks` covers the signature matrix, a payload mismatch, and explicit rejection of bool, string, float, aggregate, and deeper aggregate Option returns.
+- **Fixed-point:** at Wave 69, `scripts/rebuild_flowc.sh` generated `2,382,340` B of compiler source and byte-identical stage-1/stage-2 compilers (`1,482,172` B; SHA-256 `037d75a300865edd1d1b64b741703e6bf813ac23cc6c7bf3147958e736fa3394`).
+- **Verification:** at Wave 69, `scripts/verify.sh` → **`12/12` PASS** (Phase 1 `11/11`, Phase 2 `94/94`); `scripts/conformance.py` → **`106/106` examples**, **`193/193` supported probes**, `WAVE69_OPTION_INT_CLOSURE_RETURNS=OK`, `FLOWCODE_CONFORMANCE=PASS`; `scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**; example formatting passes; `bin/SHA256SUMS` → **`9/9 OK`**.
+- **Scope:** `#025.3` remains open because only `Option<int>` has verified structural callback return parity. The unsupported Option payloads must remain closed until their native/VM type and value behavior is correct.
+
 ### Wave 68 — Nested Primitive-List Closure Returns (`#025.2`)
 
 - **Compiler change:** generated structural return markers now validate exact `list<list<string>>`, `list<list<bool>>`, and `list<list<float>>` signatures, alongside existing nested-int support. Type-specific literal locals preserve the expected element kind through native inference; deeper nesting remains explicitly unsupported. No `.flowc` format or opcode change.

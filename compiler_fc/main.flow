@@ -4304,7 +4304,9 @@ use result
     "" -> set current_function_name
     "" -> set current_struct_name
     0 -> set current_struct_field_idx
-    0 -> set closure_seq
+    source -> text.split "__flow_closure_" -> closure_name_parts
+    closure_name_parts -> collections.count -> closure_seq
+    closure_seq + 1 -> closure_seq
     0 -> set src_line
     src_lines -> loop raw_line
         src_line + 1 -> src_line
@@ -5056,6 +5058,7 @@ use result
     empty_strs -> set moved_captures
     source -> text.split "__flow_closure_" -> closure_name_parts
     closure_name_parts -> collections.count -> closure_seq
+    closure_seq + 1 -> closure_seq
     0 -> set src_line
     src_lines -> loop raw_line
         src_line + 1 -> src_line
@@ -5426,6 +5429,12 @@ use result
     template_count == 0
         yes ->
             source -> back
+    empty_strs -> set supported_option_return_types
+    supported_option_return_types -> collections.add "Option<int>" -> supported_option_return_types
+    empty_strs -> set supported_result_return_types
+    supported_result_return_types -> collections.add "Result<int,string>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<int,#RangeError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<int,#MathError>" -> supported_result_return_types
     empty_str_map -> set closure_arg_types
     empty_str_map -> set closure_invoker_names
     src_lines -> loop invoker_line
@@ -5792,6 +5801,25 @@ use result
                                 expected_return_type == "list<list<float>>"
                                     yes ->
                                         "    0.0 -> __flow_callable_marker_float\n    [[__flow_callable_marker_float]] -> back" -> set return_check_body
+                                supported_option_return_types -> collections.contains expected_return_type -> is_supported_option_return_type
+                                is_supported_option_return_type
+                                    yes ->
+                                        expected_return_type == "Option<int>"
+                                            yes ->
+                                                " __flow_callable_marker:int" -> set return_check_params
+                                                "    loop true -> optional\n        stop __flow_callable_marker\n    optional -> back" -> set return_check_body
+                                supported_result_return_types -> collections.contains expected_return_type -> is_supported_result_return_type
+                                is_supported_result_return_type
+                                    yes ->
+                                        expected_return_type == "Result<int,string>"
+                                            yes ->
+                                                "    closure error:#RangeError move => \"\" -> __flow_callable_marker_error\n    10 -> math.clamp 5 0 | map_err call __flow_callable_marker_error -> __flow_callable_marker_result\n    __flow_callable_marker_result -> back" -> set return_check_body
+                                        expected_return_type == "Result<int,#RangeError>"
+                                            yes ->
+                                                "    10 -> math.clamp 5 0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<int,#MathError>"
+                                            yes ->
+                                                "    2 -> math.pow 3 -> back" -> set return_check_body
                                 return_check_body -> text.is_empty -> unsupported_return_type
                                 unsupported_return_type
                                     yes ->

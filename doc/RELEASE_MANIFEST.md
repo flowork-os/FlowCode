@@ -1,12 +1,12 @@
 # FlowCode Release Binary Manifest
 
-Active self-hosted Linux `x86_64` toolchain persisted in `FLOW-CODE/bin/` (**9 static W^X ELF64 binaries**, total **`2,142,233` B** — includes Wave 34 `#148`/`#157`/`#169`/`#212` + `wasm_list.*`, Wave 35 `#182–#184` loopback TCP/UDP sockets, Wave 36 `flow_wasm` objects/maps/mark-sweep GC + `flow_pkg` audited Ed25519/trust-root signature verification, Wave 37 `#158` `rc.*` + `#160` `refcell.*`, Wave 38 Phase 8 `r13` fuel cache, `r14`/`r15` loop promotion, `flat_i64` contiguous buffers & SSE2 `paddq`, **Waves 39–68 closure callbacks and the partial returned/typed-storage/structural-parameter/scalar/primitive-list/depth-two primitive-list-return subset**, **Wave 52 `flow_debug` multi-capture VM LIFO fix + `FallbackCall` (32) + `BindError` (38) + `MakeMap` (6) & expanded `@vm_fmt_val`/`@vm_cmp_val` (`text.bytes` UTF-8 ordering), float closure-value transport/formatting, `collections.*`/`text.*`/`char.*`/`math.*`/`convert.to_int`/`result.expect`/`ForEachCall` continuation**, **Step 7D.2 complete (`pic`/`pit`/`pci`/`ring3`/`preempt`/`ps2`/`rtc`/`ata`)**, and **Wave 46 freestanding raw-memory primitives**; `193/221 SUPPORTED`, `1 PARTIAL`, `27 DEFERRED`).
+Active self-hosted Linux `x86_64` toolchain persisted in `FLOW-CODE/bin/` (**9 static W^X ELF64 binaries**, total **`2,144,767` B** — includes Wave 34 `#148`/`#157`/`#169`/`#212` + `wasm_list.*`, Wave 35 `#182–#184` loopback TCP/UDP sockets, Wave 36 `flow_wasm` objects/maps/mark-sweep GC + `flow_pkg` audited Ed25519/trust-root signature verification, Wave 37 `#158` `rc.*` + `#160` `refcell.*`, Wave 38 Phase 8 `r13` fuel cache, `r14`/`r15` loop promotion, `flat_i64` contiguous buffers & SSE2 `paddq`, **Waves 39–71 closure callbacks and partial returned/typed-storage/structural-parameter/scalar/primitive-list/depth-two primitive-list/`Option<int>`/selected Result return support with differing-payload branch rejection**, **Wave 52 `flow_debug` multi-capture VM LIFO fix + `FallbackCall` (32) + `BindError` (38) + `MakeMap` (6) & expanded `@vm_fmt_val`/`@vm_cmp_val` (`text.bytes` UTF-8 ordering), float closure-value transport/formatting, `collections.*`/`text.*`/`char.*`/`math.*`/`convert.to_int`/`result.expect`/`ForEachCall` continuation**, **Step 7D.2 complete (`pic`/`pit`/`pci`/`ring3`/`preempt`/`ps2`/`rtc`/`ata`)**, and **Wave 46 freestanding raw-memory primitives**; `193/221 SUPPORTED`, `1 PARTIAL`, `27 DEFERRED`).
 
 Current release baseline verified on **`2026-12-25`** via:
-- `scripts/rebuild_flowc.sh` produced byte-identical stage-1/stage-2 compilers (**`1,481,882` B**); `scripts/verify.sh` **`12/12`**; Phase 1 **`11/11`**; Phase 2 **`93/93`**; conformance **`105/105`** examples and **`193/193`** supported probes
+- `scripts/rebuild_flowc.sh` produced byte-identical stage-1/stage-2 compilers (**`1,484,416` B**); `scripts/verify.sh` **`12/12`**; Phase 1 **`11/11`**; Phase 2 **`95/95`**; conformance **`107/107`** examples and **`193/193`** supported probes
 - `env -i PATH=/usr/bin:/bin python3 scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**
 - `./bin/flow fmt examples/phase1/01-hello.flow --check` and `./bin/flow test examples/phase1/01-hello.flow --json` → **PASS** (`1/1`)
-- `sha256sum -c bin/SHA256SUMS` → **`9/9 OK`**; `bin/flowc` is `1,481,882` B (SHA-256 `4830339cc917428a9047ce77925d396eff958041e4904cf472cf47a3086df35c`), `bin/flow_debug` is `279,748` B (SHA-256 `3c11968d3329bf58c9900eae4e0ddbd54d1e728e362f303ba657f725e2f847b0`), and the nine binaries total `2,142,233` B
+- `sha256sum -c bin/SHA256SUMS` → **`9/9 OK`**; `bin/flowc` is `1,484,416` B (SHA-256 `6cdaee408fdb87773ffae849a58ddb7aa0941bcdfc2f6570822ff7c9fe5f9d63`), `bin/flow_debug` is `279,748` B (SHA-256 `3c11968d3329bf58c9900eae4e0ddbd54d1e728e362f303ba657f725e2f847b0`), and the nine binaries total `2,144,767` B
 - Wave 39 `FLOW-CODE/examples/phase2/73-wave39-closure-callbacks.flow` → **`[10, 20, 30]`, `factor`, `[3, 4]`, `15`** (`8,733` B ELF64; `map`/`filter`/`fold`, explicit typed `move` captures; implicit capture, missing `move`, and use-after-move rejected)
 - Wave 40 `FLOW-CODE/examples/phase2/74-wave40-closure-callbacks.flow` → **`6`, `true`, `2`** (`5,717` B ELF64; `Option.map`, `Result.map_err`, and `Result.and_then` closure callbacks with move captures; invalid `map_err` and `and_then` return types rejected)
 - Wave 41 `FLOW-CODE/examples/phase2/75-wave41-closure-pipeline-body.flow` → **`7`** (`4,704` B ELF64; a captured `Result.and_then` closure body evaluates a multi-stage pipeline through `math.clamp`)
@@ -27,6 +27,8 @@ Current release baseline verified on **`2026-12-25`** via:
 - Wave 66 `examples/phase2/91-structural-closure-callback.flow` → native/VM parity for structural `list<list<int>>` callback returns (`[[[7]], [[7]]]`); conformance rejects a `list<int>`/`list<list<int>>` mismatch and explicitly rejects deeper nested returns.
 - Wave 67 `examples/phase2/93-wave67-float-closure-vm.flow` → native/VM parity for captured scalar and `list<float>` closure values, repeated invocations, negative values, and formatting; conformance rejects a mismatched scalar return and verifies explicit VM diagnostics for float arithmetic/comparison. `flow_debug` supports float value transport/formatting, not arithmetic/comparison.
 - Wave 68 `examples/phase2/91-structural-closure-callback.flow` → native/VM parity for nested captured string, bool, and float callback returns; conformance rejects three nested-element mismatches and all four primitive depth-three signatures.
+- Wave 69 `examples/phase2/94-wave69-option-closure-returns.flow` → native/VM parity for structural `Option<int>` callback returns (`Some`/`None`, payload preservation, repeated invocation after maker return); conformance rejects an `Option<string>` payload mismatch and explicitly rejects bool, string, float, aggregate, and deeper aggregate Option signatures.
+- Waves 70–71 `examples/phase2/95-wave70-result-closure-returns.flow` → native/VM parity for selected `Result` callback returns, including Ok/Err formatting, direct/forwarded returns, same-payload branches, captured/repeated callbacks; conformance rejects differing Result value/error branch payloads, callback error payload mismatch, and unsupported signatures.
 
 ### Previously verified feature-specific checks (2026-12-22)
 
@@ -45,7 +47,7 @@ Current release baseline verified on **`2026-12-25`** via:
 | Binary | Size (B) | SHA-256 | Role |
 |---|---:|---|---|
 | `flow` | 17,819 | `2f85256b37878a56ba9115fb6cec2878a0cf25b1e7d91d09d06f1333f4733fc3` | Unified CLI (`build`, `run`, `check`, `emit`, `fmt`, `test`, `debug`, `pkg`, `lsp`, `freestanding`, `version`) with `FLOW_BIN_DIR` sibling resolution |
-| `flowc` | 1,481,882 | `4830339cc917428a9047ce77925d396eff958041e4904cf472cf47a3086df35c` | Self-hosted compiler, `.flowc` v1/v2 emitter, x86-64 ELF64 codegen, Phase 8.3–8.8 opts, Waves 28–38 features, Waves 39–68 closures including structural callback argument/arity/scalar/primitive-list/depth-two primitive-list return validation and deeper-list rejection |
+| `flowc` | 1,484,416 | `6cdaee408fdb87773ffae849a58ddb7aa0941bcdfc2f6570822ff7c9fe5f9d63` | Self-hosted compiler, `.flowc` v1/v2 emitter, x86-64 ELF64 codegen, Phase 8.3–8.8 opts, Waves 28–38 features, Waves 39–71 closures including structural `Option<int>` and selected Result callback return validation |
 | `flow_fmt` | 17,227 | `9c1a91ff8c708f0356b98e3d61413076552335c79a328933744d8eaae268c405` | Deterministic 4-space formatter (`--check`, `--write`, `--stdout`) |
 | `flow_test` | 25,147 | `e6e3926febaacf114d0e71bb4faf0d83918cf5e8ad0e9fe7054acec016568a9e` | Native test runner (`--flowc`, `--json`, `#[test]` / `@test_*` discovery) |
 | `flow_debug` | 279,748 | `3c11968d3329bf58c9900eae4e0ddbd54d1e728e362f303ba657f725e2f847b0` | Bytecode inspector, disassembler, VM runner covering all 41/41 opcodes incl. `MakeMap` (6), `@vm_fmt_val`/`debug.format`, float closure-value transport/formatting, `@vm_cmp_val`, expanded `collections.*`/`text.*`/`char.*`/`math.*`/`convert.to_int`/`result.expect`, `Option<struct>` unwrap, callback ops, debugger, and symbolication |
@@ -58,15 +60,15 @@ Current release baseline verified on **`2026-12-25`** via:
 
 - `[1/12]` `sha256sum -c bin/SHA256SUMS`: `9/9 OK`
 - `[2/12]` Static W^X ELF64 header check (`readelf -lW -dW`): `9/9 OK` (no `RWE`, no dynamic section)
-- `[3/12]` Fixed-point self-hosting rebuild (`flowc build compiler_fc/flowc.flow --native`): byte-identical (`1,481,296` B)
+- `[3/12]` Fixed-point self-hosting rebuild (`flowc build compiler_fc/flowc.flow --native`): byte-identical (`1,484,416` B)
 - `[4/12]` Unified `flow` CLI subcommands: `OK`
 - `[5/12]` Phase 1 compile+run sweep: `11/11 OK`
-- `[6/12]` Phase 2 compile+run sweep: `92/92 OK`
+- `[6/12]` Phase 2 compile+run sweep: `95/95 OK`
 - `[7/12]` Phase 3 enum/match (`01-enum-match.flow`): `OK` (`out=27`)
-- `[8/12]` Conservative Mark-Sweep GC (`400k` small churn): `rc=0`, `maxrss_kb=10076`
+- `[8/12]` Conservative Mark-Sweep GC (`400k` small churn): `rc=0`, `maxrss_kb=10116`
 - `[9/12]` `flow fmt --check` (`11/11`) + `flow test --json`: `OK`
 - `[10/12]` `flow debug` VM parity + `flow lsp` JSON-RPC stdio: `OK`
 - `[11/12]` `flow freestanding` Multiboot2 + PVH ELF64 + negative `@no_std` check: `OK`
 - `[12/12]` `flow pkg` `FLPK` v2 deterministic pack/inspect/verify/unpack: `OK`
 
-Note: `compiler_fc/flowc.flow` is `2,380,726` B (`39,932` lines, 243 compiler functions) generated by `scripts/gen-flowc.py`. Always rebuild it using `bin/flowc` (or `bin/flow`). Historical bootstrap records live separately in `archive/`.
+Note: `compiler_fc/flowc.flow` is `2,387,345` B (`40,012` lines, 243 compiler functions) generated by `scripts/gen-flowc.py`. Always rebuild it using `bin/flowc` (or `bin/flow`). Historical bootstrap records live separately in `archive/`.

@@ -1,0 +1,67 @@
+use debug
+use io
+use math
+
+@map_clamp_to_string value:int prefix:string
+    closure error:#RangeError move prefix:string => prefix -> mapped_error
+    value == 11
+        yes ->
+            value -> math.clamp 5 0 | map_err call mapped_error -> result
+        no ->
+            value -> math.clamp 0 10 | map_err call mapped_error -> result
+    result -> back
+
+@make_clamp_callback prefix:string
+    closure value:int move prefix:string => value -> map_clamp_to_string prefix -> mapped
+    mapped -> back
+
+@forward_result value:int prefix:string
+    value -> map_clamp_to_string prefix -> result
+    result -> back
+
+@apply_result callback:fn(int) -> Result<int,string>
+    1 -> callback -> first
+    11 -> callback -> second
+    1 -> callback -> repeated
+    first -> debug.format -> io.show
+    second -> debug.format -> io.show
+    repeated -> debug.format -> io.show
+
+@choose_same_result choose_second:bool prefix:string
+    choose_second
+        yes ->
+            3 -> map_clamp_to_string prefix -> selected
+            selected -> back
+        no ->
+            11 -> map_clamp_to_string prefix -> selected
+            selected -> back
+
+@make_range_callback ignored:int
+    closure value:int move => value -> math.clamp 0 10 -> checked
+    checked -> back
+
+@apply_range_callback callback:fn(int) -> Result<int,#RangeError>
+    7 -> callback -> checked
+    checked -> debug.format -> io.show
+
+@make_pow_callback exponent:int
+    closure base:int move exponent:int => base -> math.pow exponent -> checked
+    checked -> back
+
+@apply_pow_callback callback:fn(int) -> Result<int,#MathError>
+    3 -> callback -> checked
+    checked -> debug.format -> io.show
+
+@main
+    "limit" -> make_clamp_callback -> callback
+    callback -> apply_result -> applied
+    true -> choose_same_result "branch" -> first
+    first -> debug.format -> io.show
+    false -> choose_same_result "branch" -> second
+    second -> debug.format -> io.show
+    11 -> forward_result "forwarded" -> forwarded
+    forwarded -> debug.format -> io.show
+    0 -> make_range_callback -> range_callback
+    range_callback -> apply_range_callback -> range_result
+    2 -> make_pow_callback -> pow_callback
+    pow_callback -> apply_pow_callback -> pow_result
