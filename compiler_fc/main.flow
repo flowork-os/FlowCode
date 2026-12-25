@@ -5766,17 +5766,19 @@ use result
                                 expected_return_type == "unit"
                                     yes ->
                                         "    0 -> set __flow_unit_marker" -> set return_check_body
-                                expected_return_type -> text.starts_with "list<" -> is_list_return
-                                is_list_return
+                                expected_return_type == "list<int>"
                                     yes ->
-                                        expected_return_type -> text.replace "list<" "" -> text.replace ">" "" -> text.trim -> list_return_element_type
-                                        list_return_element_type == "int"
-                                            yes ->
-                                                " __flow_callable_marker:int" -> set return_check_params
-                                                "    [__flow_callable_marker] -> back" -> set return_check_body
-                                        list_return_element_type == "string"
-                                            yes ->
-                                                "    [\"\"] -> back" -> set return_check_body
+                                        " __flow_callable_marker:int" -> set return_check_params
+                                        "    [__flow_callable_marker] -> back" -> set return_check_body
+                                expected_return_type == "list<string>"
+                                    yes ->
+                                        "    [\"\"] -> back" -> set return_check_body
+                                expected_return_type == "list<bool>"
+                                    yes ->
+                                        "    false -> __flow_callable_marker_bool\n    [__flow_callable_marker_bool] -> back" -> set return_check_body
+                                expected_return_type == "list<float>"
+                                    yes ->
+                                        "    0.0 -> __flow_callable_marker_float\n    [__flow_callable_marker_float] -> back" -> set return_check_body
                                 return_check_body -> text.is_empty -> unsupported_return_type
                                 unsupported_return_type
                                     yes ->

@@ -17,7 +17,12 @@ Mandatory prerequisite checklist for **every engineer and AI agent developing Fl
 Run this from the repository root (`FLOW-CODE/` or its parent workspace):
 
 ```sh
-export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+FLOWORKOS_TOOLS="${FLOWORKOS_TOOLS:-$HOME/.local/opt/floworkos-tools}"
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$FLOWORKOS_TOOLS/usr/bin:$PATH"
+export LD_LIBRARY_PATH="$FLOWORKOS_TOOLS/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if test -d "$FLOWORKOS_TOOLS/usr/lib/qemu"; then
+  export QEMU_MODULE_DIR="$FLOWORKOS_TOOLS/usr/lib/qemu"
+fi
 export RUSTUP_HOME="$HOME/.rustup"
 export CARGO_HOME="$HOME/.cargo"
 export AFL_PATH="${AFL_PATH:-$HOME/.local/src/AFLplusplus}"
@@ -54,10 +59,9 @@ for pkg in libx11-dev libxcursor-dev libxrandr-dev libxi-dev; do
   fi
 done
 if test -f "bin/SHA256SUMS"; then
-  repo_name=$(basename "$PWD")
-  (cd .. && sha256sum -c "$repo_name/bin/SHA256SUMS")
+  sha256sum -c bin/SHA256SUMS
 elif test -f "FLOW-CODE/bin/SHA256SUMS"; then
-  sha256sum -c FLOW-CODE/bin/SHA256SUMS
+  (cd FLOW-CODE && sha256sum -c bin/SHA256SUMS)
 else
   echo "MISS bin/SHA256SUMS NOT FOUND"
 fi
@@ -83,7 +87,7 @@ If any line prints `MISS`, install the missing dependency using Section 3 before
 
 | Tool / Firmware | Verified Baseline | Location / Target | Purpose |
 |---|---|---|---|
-| **`qemu-system-x86_64`** | `7.2.22` | `$HOME/.local/bin/` (or `/usr/bin/`) | Live boot QC for Multiboot2 + PVH kernels (Phase 7D.4–7D.5) and UEFI PE32+ images (Phase 7D.3) |
+| **`qemu-system-x86_64`** | `10.2.1` (FloworkOS); `7.2.22` is the earlier FlowCode bare-metal baseline | `$HOME/.local/bin/` wrapper over `$HOME/.local/opt/floworkos-tools/usr/bin/` (or `/usr/bin/`) | Live boot QC for Multiboot2 + PVH kernels (Phase 7D.4–7D.5), UEFI PE32+ images (Phase 7D.3), and FloworkOS device/display tests; reconcile version pins before claiming cross-project compatibility |
 | **EDK2 `OVMF` firmware** | `2022.11-6+deb12u2` | `$HOME/.local/share/OVMF/` (`OVMF_CODE.fd`, `OVMF_VARS.fd`, `OVMF.fd`, `4M`/secboot) | Live UEFI firmware boot verification for `--uefi` `EFI/BOOT/BOOTX64.EFI` outputs |
 | **`nasm`** | `2.16.01` | `$HOME/.local/bin/` (or `/usr/bin/`) | Assembling and verifying x86-64 kernel/runtime machine-code stubs before embedding |
 | **`gcc`** | `12.2.0` (`-std=c11`, ASan/UBSan) | `/usr/bin/gcc` | Phase 6.1/6.3 C FFI header syntax, `tools/ffi_runtime/` C embedding runtime (`libflowcode_ffi.a`/`.so`), & `-fsanitize=address,undefined` checks (`examples/ffi-c/`, `tools/flpk_crypto/`, `tools/ffi_runtime/`) |
@@ -106,7 +110,7 @@ If any line prints `MISS`, install the missing dependency using Section 3 before
 | **`cmake`** | `3.31.6` | `$HOME/.local/bin/cmake` (`$HOME/.local/cmake/`) | Builds `liboqs` and C/C++ crypto/PQC dependencies |
 | **`valgrind`** | `3.19.0-1` (+ `libc6-dbg` `2.36-9+deb12u15`) | `$HOME/.local/bin/valgrind` (`$HOME/.local/deps/`) | Optional memory-leak checking (note: non-root `ld-linux` redirection may require system `/usr/lib/debug`; use GCC ASan/UBSan as primary sanitizer in non-root containers) |
 
-> **PATH Requirement:** If tools are installed in user space, ensure `export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"` is active in your shell.
+> **PATH Requirement:** If tools are installed in user space, expose `$HOME/.local/bin`, `$HOME/.cargo/bin`, and (when present) `$HOME/.local/opt/floworkos-tools/usr/bin`. The latter also requires its `usr/lib/x86_64-linux-gnu` runtime libraries and QEMU module directory; the quick health check above configures these paths.
 
 #### Native Slint C++ SDK (user-local installation)
 
@@ -162,7 +166,7 @@ ln -sf "$HOME/.cargo/bin/cargo" "$HOME/.local/bin/cargo"
 
 #### `qemu-system-x86_64` & `nasm` (non-root `.deb` extraction)
 
-If `qemu-system-x86_64` or `nasm` is missing and `sudo` is unavailable, fetch the matching `bookworm` `.deb` packages via `apt-get download` or Debian pool (including `qemu-system-common`, `qemu-system-data`, `seabios`, `ipxe-qemu`, and Bookworm `lib*` runtime dependencies), extract with `dpkg-deb -x` into `$HOME/.local/qemu/`, and expose a wrapper in `$HOME/.local/bin/qemu-system-x86_64` that exports `LD_LIBRARY_PATH` and `QEMU_MODULE_DIR="$HOME/.local/qemu/usr/lib/x86_64-linux-gnu/qemu"` and passes `-L "$HOME/.local/qemu/usr/share/seabios" -L "$HOME/.local/qemu/usr/share/qemu"`.
+If `qemu-system-x86_64` or `nasm` is missing and `sudo` is unavailable, fetch the matching `bookworm` `.deb` packages via `apt-get download` or Debian pool (including `qemu-system-common`, `qemu-system-data`, `seabios`, `ipxe-qemu`, and Bookworm `lib*` runtime dependencies), extract with `dpkg-deb -x` into a user-local tools directory, and expose a wrapper in `$HOME/.local/bin/qemu-system-x86_64` that exports the matching `LD_LIBRARY_PATH` and `QEMU_MODULE_DIR` and passes `-L` paths for the extracted `seabios` and QEMU data. Package layouts can use either `usr/lib/qemu` or `usr/lib/x86_64-linux-gnu/qemu` for modules; configure the path that actually exists. The current FloworkOS tool bundle is under `$HOME/.local/opt/floworkos-tools/usr`, and the health-check setup above supports it.
 
 #### `libsodium`, `libssl-dev`, `valgrind`, `cmake` & `liboqs 0.17.0` (non-root)
 

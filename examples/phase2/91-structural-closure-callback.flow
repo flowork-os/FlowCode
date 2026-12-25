@@ -60,6 +60,22 @@ use io
     [1, 2] | map call callback -> nested_labels
     nested_labels -> io.show
 
+@make_flag_list flag:bool
+    closure value:int move flag:bool => [flag] -> flags
+    flags -> back
+
+@apply_flag_list ignored:int callback:fn(int) -> list<bool>
+    [1, 2] | map call callback -> nested_flags
+    nested_flags -> io.show
+
+@make_scaled_list factor:float
+    closure value:int move factor:float => [factor] -> scaled_list
+    scaled_list -> back
+
+@apply_scaled_list ignored:int callback:fn(int) -> list<float>
+    [1, 2] | map call callback -> nested_scaled
+    nested_scaled -> io.show
+
 @main
     10 -> make_adder -> add_ten
     2 -> make_multiplier -> times_two
@@ -75,3 +91,5 @@ use io
     0 -> apply_list_callback singleton -> done
     "tag" -> make_label_list -> label_list
     0 -> apply_label_list label_list -> done
+    true -> make_flag_list -> flag_list
+    0 -> apply_flag_list flag_list -> done

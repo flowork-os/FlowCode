@@ -2229,6 +2229,7 @@ def run_structural_closure_callable_checks(td: str):
     expected = (
         "[11, 12, 13]\n[2, 4, 6]\n[a!, b!]\n"
         "[false, true]\n1\n2\n10\n[[tag], [tag]]\n"
+        "[[true], [true]]\n"
     )
     native = os.path.join(td, "structural_closure_callable")
     build = subprocess.run(
@@ -2298,37 +2299,60 @@ def run_structural_closure_callable_checks(td: str):
         f"err={float_check.stderr!r}"
     )
 
-    for element_type in ("bool", "float"):
-        list_source = os.path.join(
-            td, f"structural_closure_list_{element_type}.flow"
+    float_list_source = os.path.join(
+        td, "structural_closure_list_float_positive.flow"
+    )
+    with open(float_list_source, "w", encoding="utf-8") as fh:
+        fh.write(
+            "use io\n"
+            "@make_scaled_list factor:float\n"
+            "    closure value:int move factor:float => [factor] -> scaled\n"
+            "    scaled -> back\n"
+            "@apply_scaled_list ignored:int "
+            "callback:fn(int) -> list<float>\n"
+            "    [1, 2] | map call callback -> nested_scaled\n"
+            "    nested_scaled -> io.show\n"
+            "@main\n"
+            "    0.5 -> make_scaled_list -> scaled_callback\n"
+            "    0 -> apply_scaled_list scaled_callback -> done\n"
         )
-        with open(list_source, "w", encoding="utf-8") as fh:
-            fh.write(
-                "use io\n"
-                "@make_list offset:int\n"
-                "    closure value:int move offset:int => [offset] -> returned\n"
-                "    returned -> back\n"
-                f"@apply_list ignored:int callback:fn(int) -> list<{element_type}>\n"
-                "    [1, 2] | map call callback -> mapped\n"
-                "    mapped -> io.show\n"
-                "@main\n"
-                "    0 -> make_list -> list_callback\n"
-                "    0 -> apply_list list_callback -> done\n"
-            )
-        list_check = subprocess.run(
-            [FLOWC, "check", list_source],
-            env=ZR_ENV,
-            capture_output=True,
-            text=True,
-        )
-        assert list_check.returncode != 0 and (
-            f"unsupported structural callable return type: list<{element_type}>"
-            in list_check.stderr + list_check.stdout
-        ), (
-            f"structural list<{element_type}> return signature was not rejected explicitly: "
-            f"rc={list_check.returncode} out={list_check.stdout!r} "
-            f"err={list_check.stderr!r}"
-        )
+    float_list_check = subprocess.run(
+        [FLOWC, "check", float_list_source],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert float_list_check.returncode == 0, (
+        f"structural list<float> return signature failed to check: "
+        f"rc={float_list_check.returncode} out={float_list_check.stdout!r} "
+        f"err={float_list_check.stderr!r}"
+    )
+    float_list_native = os.path.join(td, "structural_closure_list_float")
+    float_list_build = subprocess.run(
+        [FLOWC, "build", float_list_source, "-o", float_list_native, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert float_list_build.returncode == 0, (
+        f"structural list<float> return native build failed: "
+        f"rc={float_list_build.returncode} out={float_list_build.stdout!r} "
+        f"err={float_list_build.stderr!r}"
+    )
+    float_list_run = subprocess.run(
+        [float_list_native],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert float_list_run.returncode == 0 and (
+        float_list_run.stdout == "[[0.5], [0.5]]\n"
+    ), (
+        f"structural list<float> native output mismatch: "
+        f"rc={float_list_run.returncode} out={float_list_run.stdout!r} "
+        f"err={float_list_run.stderr!r}"
+    )
 
     list_mismatch_source = os.path.join(
         td, "structural_closure_list_string_return_mismatch.flow"
@@ -2361,6 +2385,72 @@ def run_structural_closure_callable_checks(td: str):
         f"structural list<string> return signature accepted a list<int> callback: "
         f"rc={list_mismatch.returncode} out={list_mismatch.stdout!r} "
         f"err={list_mismatch.stderr!r}"
+    )
+
+    bool_float_mismatch_source = os.path.join(
+        td, "structural_closure_list_bool_float_return_mismatch.flow"
+    )
+    with open(bool_float_mismatch_source, "w", encoding="utf-8") as fh:
+        fh.write(
+            "use io\n"
+            "@make_flag_list flag:bool\n"
+            "    closure value:int move flag:bool => [flag] -> returned\n"
+            "    returned -> back\n"
+            "@apply_float_list ignored:int "
+            "callback:fn(int) -> list<float>\n"
+            "    [1, 2] | map call callback -> mapped\n"
+            "    mapped -> io.show\n"
+            "@main\n"
+            "    true -> make_flag_list -> flag_callback\n"
+            "    0 -> apply_float_list flag_callback -> done\n"
+        )
+    bool_float_mismatch = subprocess.run(
+        [FLOWC, "check", bool_float_mismatch_source],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert (
+        bool_float_mismatch.returncode != 0
+        and "structural callable return type mismatch"
+        in bool_float_mismatch.stderr + bool_float_mismatch.stdout
+    ), (
+        "structural list<float> return signature accepted a list<bool> callback: "
+        f"rc={bool_float_mismatch.returncode} "
+        f"out={bool_float_mismatch.stdout!r} "
+        f"err={bool_float_mismatch.stderr!r}"
+    )
+
+    nested_list_source = os.path.join(
+        td, "structural_closure_nested_list_return_unsupported.flow"
+    )
+    with open(nested_list_source, "w", encoding="utf-8") as fh:
+        fh.write(
+            "use io\n"
+            "@make_int_list offset:int\n"
+            "    closure value:int move offset:int => [offset] -> returned\n"
+            "    returned -> back\n"
+            "@apply_nested_list ignored:int "
+            "callback:fn(int) -> list<list<int>>\n"
+            "    [1, 2] | map call callback -> mapped\n"
+            "    mapped -> io.show\n"
+            "@main\n"
+            "    0 -> make_int_list -> list_callback\n"
+            "    0 -> apply_nested_list list_callback -> done\n"
+        )
+    nested_list = subprocess.run(
+        [FLOWC, "check", nested_list_source],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert nested_list.returncode != 0 and (
+        "unsupported structural callable return type: list<list<int>>"
+        in nested_list.stderr + nested_list.stdout
+    ), (
+        "nested structural callable return signature was not rejected explicitly: "
+        f"rc={nested_list.returncode} out={nested_list.stdout!r} "
+        f"err={nested_list.stderr!r}"
     )
 
     invalid_cases = (
@@ -2650,7 +2740,7 @@ def main():
         "map=map_err=and_then native_vm=OK neg=2/2"
     )
     print("WAVE60_STRUCTURAL_CALLABLES=OK native_vm=OK arg_type=arity negatives=2/2")
-    print("WAVE64_STRUCTURAL_LIST_STRING_RETURN=OK native_vm=OK mismatch_neg=1/1")
+    print("WAVE65_STRUCTURAL_LIST_RETURNS=OK native_vm=OK mismatch_neg=2/2 nested_unsupported=1/1")
     print("WAVE63_CLOSURE_CAPTURES=OK read_only=native_vm=OK mutation_neg=1/1")
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
     print(f"SUPPORTED_193_CONFORMANCE=OK covered={sup_verified}/193")

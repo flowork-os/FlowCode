@@ -13,6 +13,14 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### Wave 65 — Structural Callable `list<bool>` and `list<float>` Return Checks (`2026-12-25`)
+
+- **Compiler change:** generated structural return markers now validate one-level `list<bool>` and `list<float>` against the specialized closure invoker using exact signature matching. This prevents nested list signatures from being flattened to a supported scalar-list marker. No `.flowc` format change.
+- **Regression:** `examples/phase2/91-structural-closure-callback.flow` verifies captured `list<bool>` callback output through native and VM execution; `list<float>` passes `flowc check` and native execution. Conformance rejects bool/float return mismatches and unsupported nested `list<list<int>>`. `flow_debug` cannot execute float constants, so float VM runtime parity is not claimed.
+- **Fixed-point:** `scripts/rebuild_flowc.sh` generated `2,380,406` B of compiler source and byte-identical stage-1/stage-2 compilers (`1,481,127` B; SHA-256 `c12a38c3ff0702deb94c61d57b96e4e60d6f3fe5219731d976cbb2d8f3668e2e`).
+- **Verification:** `scripts/verify.sh` → **`12/12` PASS** (Phase 1 `11/11`, Phase 2 `92/92`); `scripts/conformance.py` → **`104/104` examples**, **`193/193` supported probes**, `FLOWCODE_CONFORMANCE=PASS`; `scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**; `bin/SHA256SUMS` → **`9/9 OK`**. The changed example passes `flow fmt --check`.
+- **Scope:** `#025` remains **PARTIAL**. Nested and other aggregate return types, broader storage, differing-payload Result branches, complete ownership/resource semantics, lifecycle integration, and `flow_wasm` support remain open.
+
 ### Wave 64 — Structural Callable `list<string>` Return Checks (`2026-12-25`)
 
 - **Compiler change:** generated structural return markers now validate `list<string>` against the specialized closure invoker. The helper returns a string-list literal so type inference establishes the exact element type; it does not rely on an unconstrained parameter that the native pre-pass would infer as `int`. `list<bool>` and `list<float>` signatures remain explicitly unsupported. No `.flowc` format change.
