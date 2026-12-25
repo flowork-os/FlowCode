@@ -26,7 +26,7 @@ User-facing specifications, roadmap, completion archive, feature matrix, and ver
 | [FLUTTER_TAURI_ROADMAP.md](./FLUTTER_TAURI_ROADMAP.md) | Phased roadmap for opt-in external **Flutter** & **Tauri** GUI host adapters (sidecar, C FFI, WASM) |
 | [DESKTOP_BRIDGE_V1.md](./DESKTOP_BRIDGE_V1.md) | Host-agnostic NDJSON Desktop Bridge v1 contract & `flowapp.toml` manifest schema (Slint, Flutter, Tauri) |
 | [B6_MEMORY_TRAITS_RFC.md](./B6_MEMORY_TRAITS_RFC.md) | Draft 3-tier RFC splitting Batch B6 (memory, traits, `Drop`, `Arc`) |
-| [WAVE52_025_CLOSURES.md](./WAVE52_025_CLOSURES.md) | Waves 52–69 `#025` closure audit, implementation status, and remaining gates |
+| [WAVE52_025_CLOSURES.md](./WAVE52_025_CLOSURES.md) | Waves 52–76 `#025` closure audit, implementation status, and remaining gates |
 
 ## Quick Verification
 

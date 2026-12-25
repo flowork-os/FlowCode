@@ -168,6 +168,221 @@ use debug
     t -> convert.to_int -> result.is_ok -> ok
     ok -> back
 
+@wm_has_identifier source:string needle:string
+    source -> text.split "//" -> comment_parts
+    comment_parts -> collections.at 0 | "" -> code
+    code -> text.split " " -> tokens
+    tokens -> collections.count -> token_count
+    false -> set found
+    tokens -> loop token
+        token -> text.trim -> token
+        token == needle
+            yes ->
+                true -> found
+                stop
+    found -> back
+
+@wm_prepare_closures source:string
+    source -> text.replace "\r\n" "\n" -> norm
+    norm -> text.split "\n" -> src_lines
+    empty_strs -> out_lines
+    empty_strs -> moved_captures
+    "" -> set generated
+    0 -> set closure_id
+    src_lines -> collections.count -> line_count
+    0 -> set li
+    loop line_count
+        li >= line_count
+            yes ->
+                stop
+        src_lines -> collections.at li | "" -> raw_line
+        raw_line -> text.trim -> line
+        line -> text.starts_with "@" -> is_function_header
+        is_function_header
+            yes ->
+                empty_strs -> set moved_captures
+        moved_captures -> loop moved_name
+            raw_line -> wm_has_identifier moved_name -> moved_use
+            moved_use
+                yes ->
+                    "use of moved closure capture: " -> text.append moved_name -> debug.fail
+        line -> text.starts_with "closure " -> is_closure
+        is_closure
+            yes ->
+                line -> text.split " -> " -> stages
+                stages -> collections.count -> stage_count
+                stage_count != 2
+                    yes ->
+                        "WASM closures require one declaration pipeline: closure ... => expr -> name" -> debug.fail
+                stages -> collections.at 0 | "" -> declaration
+                stages -> collections.at 1 | "" -> alias
+                declaration -> text.split " => " -> parts
+                parts -> collections.count -> part_count
+                part_count != 2
+                    yes ->
+                        "WASM closure requires one expression after =>" -> debug.fail
+                parts -> collections.at 0 | "" -> header
+                parts -> collections.at 1 | "" -> expr
+                header -> text.split " " -> header_parts
+                header_parts -> collections.count -> header_count
+                header_count < 3
+                    yes ->
+                        "WASM closures support one int argument and moved int captures" -> debug.fail
+                header_parts -> collections.at 0 | "" -> closure_word
+                header_parts -> collections.at 1 | "" -> arg_decl
+                header_parts -> collections.at 2 | "" -> move_word
+                closure_word != "closure" -> bad_closure_word
+                move_word != "move" -> bad_move_word
+                bad_closure_word or bad_move_word -> bad_closure_header
+                bad_closure_header
+                    yes ->
+                        "WASM closures require explicit move captures" -> debug.fail
+                arg_decl -> text.split ":" -> arg_type_parts
+                arg_type_parts -> collections.count -> arg_type_count
+                arg_type_count != 2
+                    yes ->
+                        "WASM closure argument must be declared as int" -> debug.fail
+                arg_type_parts -> collections.at 1 | "" -> arg_type
+                arg_type != "int"
+                    yes ->
+                        "WASM closure argument must be declared as int" -> debug.fail
+                arg_type_parts -> collections.at 0 | "" -> arg_name
+                empty_strs -> set closure_captures
+                empty_int_map -> set capture_names_seen
+                3 -> set capture_header_idx
+                loop header_count
+                    capture_header_idx >= header_count
+                        yes ->
+                            stop
+                    header_parts -> collections.at capture_header_idx | "" -> capture_decl
+                    capture_decl -> text.split ":" -> capture_type_parts
+                    capture_type_parts -> collections.count -> capture_type_count
+                    capture_type_count != 2
+                        yes ->
+                            "WASM closure capture must be declared as int" -> debug.fail
+                    capture_type_parts -> collections.at 1 | "" -> capture_type
+                    capture_type != "int"
+                        yes ->
+                            "WASM closure capture must be declared as int" -> debug.fail
+                    capture_type_parts -> collections.at 0 | "" -> capture_name
+                    capture_name == arg_name -> capture_shadows_argument
+                    capture_name == "env" -> capture_shadows_env
+                    capture_shadows_argument or capture_shadows_env -> capture_name_conflict
+                    capture_name_conflict
+                        yes ->
+                            "WASM closure arguments and captures must have unique names" -> debug.fail
+                    capture_names_seen -> collections.contains_key capture_name -> capture_name_seen
+                    capture_name_seen
+                        yes ->
+                            "WASM closure arguments and captures must have unique names" -> debug.fail
+                    capture_names_seen -> collections.put capture_name 1 -> capture_names_seen
+                    closure_captures -> collections.add capture_name -> closure_captures
+                    capture_header_idx + 1 -> capture_header_idx
+                expr -> text.split " " -> expr_parts
+                expr_parts -> collections.count -> expr_count
+                expr_count == 1
+                    yes ->
+                        expr_parts -> collections.at 0 | "" -> expr_operand
+                        expr_operand -> is_int_lit -> expr_is_number
+                        expr_operand == arg_name -> expr_is_arg
+                        false -> set expr_is_capture
+                        closure_captures -> loop capture_name
+                            expr_operand == capture_name
+                                yes ->
+                                    true -> expr_is_capture
+                        expr_is_number or expr_is_arg -> expr_valid_a
+                        expr_valid_a or expr_is_capture -> expr_valid
+                        expr_valid == false
+                            yes ->
+                                "WASM closure body must return an int expression using only its argument and moved capture" -> debug.fail
+                expr_count == 3
+                    yes ->
+                        expr_parts -> collections.at 0 | "" -> expr_left
+                        expr_parts -> collections.at 1 | "" -> expr_op
+                        expr_parts -> collections.at 2 | "" -> expr_right
+                        expr_left -> is_int_lit -> left_is_number
+                        expr_left == arg_name -> left_is_arg
+                        false -> set left_is_capture
+                        closure_captures -> loop capture_name
+                            expr_left == capture_name
+                                yes ->
+                                    true -> left_is_capture
+                        left_is_number or left_is_arg -> left_valid_a
+                        left_valid_a or left_is_capture -> left_valid
+                        expr_right -> is_int_lit -> right_is_number
+                        expr_right == arg_name -> right_is_arg
+                        false -> set right_is_capture
+                        closure_captures -> loop capture_name
+                            expr_right == capture_name
+                                yes ->
+                                    true -> right_is_capture
+                        right_is_number or right_is_arg -> right_valid_a
+                        right_valid_a or right_is_capture -> right_valid
+                        false -> set op_valid
+                        expr_op == "+"
+                            yes ->
+                                true -> op_valid
+                        expr_op == "-"
+                            yes ->
+                                true -> op_valid
+                        expr_op == "*"
+                            yes ->
+                                true -> op_valid
+                        expr_op == "/"
+                            yes ->
+                                true -> op_valid
+                        expr_op == "%"
+                            yes ->
+                                true -> op_valid
+                        left_valid and right_valid and op_valid -> expr_valid
+                        expr_valid == false
+                            yes ->
+                                "WASM closure body supports only int arguments, moved int captures, literals, and integer operators" -> debug.fail
+                expr_count != 1 and expr_count != 3
+                    yes ->
+                        "WASM closure body must be one int literal, local, or binary integer expression" -> debug.fail
+                alias -> text.trim -> alias_name
+                alias_name -> text.contains " " -> alias_has_space
+                alias_has_space
+                    yes ->
+                        "WASM closure declaration must end with one local name" -> debug.fail
+                closure_id -> convert.to_str -> id_text
+                "wasm_closure_new " -> text.append id_text -> create_expr
+                closure_captures -> collections.count -> capture_count
+                capture_count == 0 -> no_capture
+                no_capture == false
+                    yes ->
+                        closure_captures -> loop capture_name
+                            create_expr -> text.append " " -> text.append capture_name -> create_expr
+                raw_line -> text.replace declaration create_expr -> rewritten
+                out_lines -> collections.add rewritten -> out_lines
+                no_capture == false
+                    yes ->
+                        closure_captures -> loop capture_name
+                            moved_captures -> collections.add capture_name -> moved_captures
+                "@__flow_wasm_closure_" -> text.append id_text -> text.append " env:int " -> text.append arg_decl -> text.append "\n" -> helper
+                no_capture == false
+                    yes ->
+                        0 -> set capture_idx
+                        closure_captures -> loop capture_name
+                            capture_idx + 1 -> capture_field_idx
+                            capture_field_idx -> convert.to_str -> capture_field_idx_text
+                            "    wasm_mem.load_i64 env " -> text.append capture_field_idx_text -> text.append " -> " -> text.append capture_name -> text.append "\n" -> helper_line
+                            helper -> text.append helper_line -> helper
+                            capture_idx + 1 -> capture_idx
+                helper -> text.append "    " -> text.append expr -> text.append " -> back\n" -> helper
+                generated -> text.append helper -> generated
+                closure_id + 1 -> closure_id
+            no ->
+                out_lines -> collections.add raw_line -> out_lines
+        li + 1 -> li
+    out_lines -> text.join "\n" -> prepared
+    generated -> text.is_empty -> no_generated
+    no_generated == false
+        yes ->
+            prepared -> text.append "\n" -> text.append generated -> prepared
+    prepared -> back
+
 @is_cap_denied_call tok:string
     tok -> text.starts_with "fs." -> c1
     tok -> text.starts_with "proc." -> c2
@@ -184,6 +399,34 @@ use debug
     abc or c7 -> res
     res -> back
 
+@wm_emit_closure_call body:list<int> closure_slot:int arg_slot:int closure_functions:list<int>
+    closure_functions -> collections.count -> closure_count
+    closure_count == 0
+        yes ->
+            "WASM closure call has no generated closure function" -> debug.fail
+    0 -> set ci
+    loop closure_count
+        ci >= closure_count
+            yes ->
+                stop
+        body -> push_u8 32 -> push_uleb closure_slot -> push_u8 167 -> body
+        body -> push_u8 41 -> push_uleb 3 -> push_uleb 0 -> body
+        body -> push_u8 66 -> push_sleb ci -> push_u8 81 -> body
+        body -> push_u8 4 -> push_u8 126 -> body
+        body -> push_u8 32 -> push_uleb closure_slot -> body
+        body -> push_u8 32 -> push_uleb arg_slot -> body
+        closure_functions -> collections.at ci | 0 -> function_index
+        body -> push_u8 16 -> push_uleb function_index -> body
+        body -> push_u8 5 -> body
+        ci + 1 -> ci
+    body -> push_u8 0 -> body
+    loop closure_count
+        closure_count == 0
+            yes ->
+                stop
+        closure_count - 1 -> closure_count
+        body -> push_u8 11 -> body
+    body -> back
 
 // --- Wave 36 Phase 6 helpers: wasm_obj.*, wasm_map.*, wasm_gc.* ---
 
@@ -527,7 +770,26 @@ use debug
     body -> back
 
 @emit_wasm_module src:string
-    src -> text.replace "\r\n" "\n" -> norm
+    src -> text.replace "\r\n" "\n" -> source_norm
+    source_norm -> text.split "\n" -> source_lines
+    source_lines -> collections.count -> source_line_count
+    0 -> set source_line_index
+    loop source_line_count
+        source_lines -> collections.at source_line_index | "" -> source_raw
+        source_raw -> text.trim -> source_line
+        source_line -> text.starts_with "@" -> source_is_function
+        source_is_function
+            yes ->
+                source_line -> text.remove 0 | "" -> source_decl
+                source_decl -> text.split " " -> source_parts
+                source_parts -> collections.at 0 | "" -> source_name
+                source_name -> text.starts_with "__flow_wasm_closure_" -> source_name_conflict
+                source_name_conflict
+                    yes ->
+                        "WASM source uses a reserved generated closure function name" -> debug.fail
+        source_line_index + 1 -> source_line_index
+    source_norm -> wm_prepare_closures -> lowered_src
+    lowered_src -> text.replace "\r\n" "\n" -> norm
     norm -> text.split "\n" -> lines
 
     // Discover functions: @name p1:int p2:int ...
@@ -537,6 +799,9 @@ use debug
     empty_bytes -> fn_end_lines
     empty_int_map -> fn_idx_map
     empty_int_map -> fn_pcount_map
+    empty_int_map -> fn_closure_arg_map
+    empty_int_map -> fn_returns_closure
+    0 -> set closure_count
     0 - 1 -> set main_fidx
 
     lines -> collections.count -> total_lines
@@ -555,18 +820,53 @@ use debug
                 decl -> text.split " " -> parts
                 parts -> collections.at 0 | "" -> fname
                 0 -> set pc
+                0 -> set skip_type_tokens
                 parts -> collections.count -> pcnt
                 1 -> set pi
                 loop pcnt
                     pi >= pcnt
                         yes ->
                             stop
-                    parts -> collections.at pi | "" -> pt
-                    pt -> text.trim -> pt2
-                    pt2 -> text.is_empty -> pe
-                    pe == false
+                    skip_type_tokens > 0
                         yes ->
-                            pc + 1 -> pc
+                            skip_type_tokens - 1 -> skip_type_tokens
+                        no ->
+                            parts -> collections.at pi | "" -> pt
+                            pt -> text.trim -> pt2
+                            pt2 -> text.is_empty -> pe
+                            pe == false
+                                yes ->
+                                    pt2 -> text.contains ":fn(" -> is_fn_param
+                                    is_fn_param
+                                        yes ->
+                                            pt2 -> text.split ":" -> ptype_parts
+                                            ptype_parts -> collections.at 1 | "" -> ptype
+                                            ptype != "fn(int)"
+                                                yes ->
+                                                    "WASM supports only callback parameters of type fn(int) -> int" -> debug.fail
+                                            pi + 1 -> arrow_index
+                                            parts -> collections.at arrow_index | "" -> arrow_token
+                                            arrow_token != "->"
+                                                yes ->
+                                                    "WASM callback parameter must have signature fn(int) -> int" -> debug.fail
+                                            arrow_index + 1 -> return_index
+                                            parts -> collections.at return_index | "" -> return_type
+                                            return_type != "int"
+                                                yes ->
+                                                    "WASM callback parameter must have signature fn(int) -> int" -> debug.fail
+                                            fn_closure_arg_map -> collections.contains_key fname -> already_has_closure_param
+                                            already_has_closure_param
+                                                yes ->
+                                                    "WASM supports at most one callback parameter per function" -> debug.fail
+                                            fn_closure_arg_map -> collections.put fname pc -> fn_closure_arg_map
+                                            2 -> set skip_type_tokens
+                                            pc + 1 -> pc
+                                        no ->
+                                            pt2 -> text.contains "fn(" -> unsupported_fn_param
+                                            unsupported_fn_param
+                                                yes ->
+                                                    "WASM supports only callback parameters of type fn(int) -> int" -> debug.fail
+                                            pc + 1 -> pc
                     pi + 1 -> pi
                 fn_names -> collections.count -> fi
                 fn_names -> collections.add fname -> fn_names
@@ -574,6 +874,10 @@ use debug
                 fn_start_lines -> collections.add li -> fn_start_lines
                 fn_idx_map -> collections.put fname fi -> fn_idx_map
                 fn_pcount_map -> collections.put fname pc -> fn_pcount_map
+                fname -> text.starts_with "__flow_wasm_closure_" -> is_closure_helper
+                is_closure_helper
+                    yes ->
+                        closure_count + 1 -> closure_count
                 fname == "main"
                     yes ->
                         fi -> main_fidx
@@ -586,6 +890,50 @@ use debug
     main_fidx < 0
         yes ->
             "missing @main function for wasm target" -> debug.fail
+
+    empty_bytes -> closure_function_indices
+    fn_names -> collections.count -> n_funcs
+    0 -> set fi
+    loop n_funcs
+        fn_names -> collections.at fi | "" -> fname
+        fname -> text.starts_with "__flow_wasm_closure_" -> is_closure_helper
+        is_closure_helper
+            yes ->
+                fi + 4 -> wasm_function_index
+                closure_function_indices -> collections.add wasm_function_index -> closure_function_indices
+        fi + 1 -> fi
+
+    // Infer local closure factories before code generation, so callers may
+    // appear before their maker in source order.
+    0 -> set fi
+    loop n_funcs
+        fn_names -> collections.at fi | "" -> fname
+        fn_start_lines -> collections.at fi | 0 -> prepass_start
+        fn_end_lines -> collections.at fi | 0 -> prepass_end
+        empty_int_map -> prepass_closure_aliases
+        prepass_start + 1 -> set prepass_line
+        loop prepass_end
+            prepass_line >= prepass_end
+                yes ->
+                    stop
+            lines -> collections.at prepass_line | "" -> prepass_raw
+            prepass_raw -> text.trim -> prepass_text
+            prepass_text -> text.split " -> " -> prepass_stages
+            prepass_stages -> collections.count -> prepass_stage_count
+            prepass_stages -> collections.at 0 | "" -> prepass_head
+            prepass_stages -> collections.at 1 | "" -> prepass_next
+            prepass_head -> text.starts_with "wasm_closure_new " -> prepass_is_create
+            prepass_is_create and prepass_stage_count == 2
+                yes ->
+                    prepass_closure_aliases -> collections.put prepass_next 1 -> prepass_closure_aliases
+            prepass_next == "back"
+                yes ->
+                    prepass_closure_aliases -> collections.contains_key prepass_head -> prepass_returns_closure
+                    prepass_returns_closure
+                        yes ->
+                            fn_returns_closure -> collections.put fname 1 -> fn_returns_closure
+            prepass_line + 1 -> prepass_line
+        fi + 1 -> fi
 
     // Data segment bytes (starts at linear memory offset 16)
     empty_bytes -> data_bytes
@@ -606,6 +954,7 @@ use debug
 
         // Parameter locals: indices 0..pc-1
         empty_int_map -> loc_map
+        empty_int_map -> loc_is_closure
         empty_int_map -> loc_is_str
         empty_int_map -> str_ptr_map
         empty_int_map -> str_len_map
@@ -614,21 +963,36 @@ use debug
         hdr_t -> text.remove 0 | "" -> hdr_d
         hdr_d -> text.split " " -> hparts
         0 -> set lcount
+        0 -> set skip_type_tokens
         1 -> set pi
         hparts -> collections.count -> hcnt
         loop hcnt
             pi >= hcnt
                 yes ->
                     stop
-            hparts -> collections.at pi | "" -> htok
-            htok -> text.trim -> htok2
-            htok2 -> text.is_empty -> he
-            he == false
+            skip_type_tokens > 0
                 yes ->
-                    htok2 -> text.split ":" -> hp
-                    hp -> collections.at 0 | "" -> pname
-                    loc_map -> collections.put pname lcount -> loc_map
-                    lcount + 1 -> lcount
+                    skip_type_tokens - 1 -> skip_type_tokens
+                no ->
+                    hparts -> collections.at pi | "" -> htok
+                    htok -> text.trim -> htok2
+                    htok2 -> text.is_empty -> he
+                    he == false
+                        yes ->
+                            htok2 -> text.split ":" -> hp
+                            hp -> collections.at 0 | "" -> pname
+                            loc_map -> collections.put pname lcount -> loc_map
+                            htok2 -> text.contains ":fn(" -> is_fn_param
+                            is_fn_param
+                                yes ->
+                                    hp -> collections.at 1 | "" -> ptype
+                                    ptype == "fn(int)"
+                                        yes ->
+                                            loc_is_closure -> collections.put pname 1 -> loc_is_closure
+                                            2 -> set skip_type_tokens
+                                        no ->
+                                            "WASM supports only callback parameters of type fn(int) -> int" -> debug.fail
+                            lcount + 1 -> lcount
             pi + 1 -> pi
 
         // Reserve 1 scratch local for loop counters & temp values per function (up to 4 nested loops)
@@ -784,6 +1148,7 @@ use debug
 
             // Emit stage 0 expression onto WASM stack (as i64, OR mark is_str_expr)
             false -> set s0_is_str
+            false -> set s0_is_closure
             0 -> set s0_str_ptr
             0 -> set s0_str_len
             "" -> set s0_str_var
@@ -878,6 +1243,11 @@ use debug
                                     135 -> wop
                             wop != 0
                                 yes ->
+                                    loc_is_closure -> collections.get_or op_l 0 -> lhs_is_closure
+                                    loc_is_closure -> collections.get_or op_r 0 -> rhs_is_closure
+                                    lhs_is_closure != 0 or rhs_is_closure != 0
+                                        yes ->
+                                            "WASM closure value cannot be used as an integer operand" -> debug.fail
                                     op_l -> is_int_lit -> lh_i
                                     lh_i
                                         yes ->
@@ -934,6 +1304,10 @@ use debug
                                         no ->
                                             loc_map -> collections.get_or st0 0 -> lslot
                                             body -> push_u8 32 -> push_uleb lslot -> body
+                                            loc_is_closure -> collections.get_or st0 0 -> st0_is_closure
+                                            st0_is_closure != 0
+                                                yes ->
+                                                    true -> s0_is_closure
                                     true -> emitted_expr
                     emitted_expr == false
                         yes ->
@@ -1606,6 +1980,87 @@ use debug
                                             true -> emitted_expr
                     emitted_expr == false
                         yes ->
+                            st0_head == "wasm_closure_new"
+                                yes ->
+                                    toks -> collections.count -> closure_new_argc
+                                    closure_new_argc < 2
+                                        yes ->
+                                            "WASM closure allocator expects a generated id and int captures" -> debug.fail
+                                    toks -> collections.at 1 | "" -> closure_id_text
+                                    closure_id_text -> is_int_lit -> closure_id_is_int
+                                    closure_id_is_int == false
+                                        yes ->
+                                            "invalid generated WASM closure id" -> debug.fail
+                                    closure_id_text -> convert.to_int | -1 -> closure_id_value
+                                    closure_id_value < 0 or closure_id_value >= closure_count
+                                        yes ->
+                                            "invalid generated WASM closure id" -> debug.fail
+                                    next_loc -> set closure_ptr_slot
+                                    next_loc + 1 -> next_loc
+                                    closure_new_argc - 2 -> closure_capture_count
+                                    closure_capture_count + 1 -> closure_words
+                                    closure_words * 8 -> closure_bytes
+                                    body -> push_u8 35 -> push_uleb 0 -> push_u8 173 -> push_u8 33 -> push_uleb closure_ptr_slot -> body
+                                    body -> push_u8 35 -> push_uleb 0 -> push_u8 65 -> push_sleb closure_bytes -> push_u8 106 -> push_u8 36 -> push_uleb 0 -> body
+                                    body -> push_u8 35 -> push_uleb 0 -> push_u8 65 -> push_sleb 65536 -> push_u8 75 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> body
+                                    body -> push_u8 32 -> push_uleb closure_ptr_slot -> push_u8 167 -> push_u8 66 -> push_sleb closure_id_value -> push_u8 55 -> push_uleb 3 -> push_uleb 0 -> body
+                                    0 -> set closure_capture_idx
+                                    loop closure_capture_count
+                                        closure_capture_idx >= closure_capture_count
+                                            yes ->
+                                                stop
+                                        closure_capture_idx + 2 -> capture_token_idx
+                                        toks -> collections.at capture_token_idx | "" -> capture_token
+                                        loc_map -> collections.contains_key capture_token -> capture_exists
+                                        capture_exists == false
+                                            yes ->
+                                                "unknown WASM closure capture: " -> text.append capture_token -> debug.fail
+                                        loc_is_closure -> collections.get_or capture_token 0 -> capture_is_closure
+                                        capture_is_closure != 0
+                                            yes ->
+                                                "WASM closures cannot capture another closure value" -> debug.fail
+                                        loc_map -> collections.get_or capture_token 0 -> capture_slot
+                                        closure_capture_idx + 1 -> capture_field_idx
+                                        capture_field_idx * 8 -> capture_offset
+                                        body -> push_u8 32 -> push_uleb closure_ptr_slot -> push_u8 167 -> push_u8 65 -> push_sleb capture_offset -> push_u8 106 -> push_u8 32 -> push_uleb capture_slot -> push_u8 55 -> push_uleb 3 -> push_uleb 0 -> body
+                                        closure_capture_idx + 1 -> closure_capture_idx
+                                    body -> push_u8 32 -> push_uleb closure_ptr_slot -> body
+                                    true -> s0_is_closure
+                                    true -> emitted_expr
+                    emitted_expr == false
+                        yes ->
+                            loc_is_closure -> collections.get_or st0_head 0 -> st0_head_is_closure
+                            st0_head_is_closure != 0
+                                yes ->
+                                    toks -> collections.count -> closure_call_argc
+                                    closure_call_argc != 2
+                                        yes ->
+                                            "WASM closure invocation requires exactly one int argument" -> debug.fail
+                                    toks -> collections.at 1 | "" -> callback_arg
+                                    next_loc -> set closure_arg_slot
+                                    next_loc + 1 -> next_loc
+                                    callback_arg -> is_int_lit -> callback_arg_is_int
+                                    callback_arg_is_int
+                                        yes ->
+                                            callback_arg -> convert.to_int | 0 -> callback_arg_value
+                                            body -> push_u8 66 -> push_sleb callback_arg_value -> push_u8 33 -> push_uleb closure_arg_slot -> body
+                                        no ->
+                                            loc_map -> collections.contains_key callback_arg -> callback_arg_exists
+                                            callback_arg_exists == false
+                                                yes ->
+                                                    "WASM closure argument must be an int literal or local" -> debug.fail
+                                            loc_is_closure -> collections.get_or callback_arg 0 -> callback_arg_is_closure
+                                            callback_arg_is_closure != 0
+                                                yes ->
+                                                    "WASM closure argument must be int" -> debug.fail
+                                            loc_map -> collections.get_or callback_arg 0 -> callback_arg_slot_value
+                                            body -> push_u8 32 -> push_uleb callback_arg_slot_value -> push_u8 33 -> push_uleb closure_arg_slot -> body
+                                    loc_map -> collections.get_or st0_head 0 -> closure_slot_value
+                                    body -> wm_emit_closure_call closure_slot_value closure_arg_slot closure_function_indices -> body
+                                    false -> s0_is_closure
+                                    true -> emitted_expr
+                    emitted_expr == false
+                        yes ->
                             // Direct user function call: fn arg1 arg2 ...
                             fn_idx_map -> collections.contains_key st0_head -> st0_fn
                             st0_fn
@@ -1619,6 +2074,26 @@ use debug
                                             yes ->
                                                 stop
                                         toks -> collections.at ai | "" -> atok
+                                        fn_closure_arg_map -> collections.contains_key st0_head -> has_closure_param
+                                        has_closure_param
+                                            yes ->
+                                                fn_closure_arg_map -> collections.get_or st0_head 0 -> expected_closure_arg
+                                                ai - 1 -> actual_arg_index
+                                                loc_is_closure -> collections.get_or atok 0 -> actual_is_closure
+                                                actual_arg_index == expected_closure_arg
+                                                    yes ->
+                                                        actual_is_closure == 0
+                                                            yes ->
+                                                                "WASM callback parameter requires a closure value" -> debug.fail
+                                                    no ->
+                                                        actual_is_closure != 0
+                                                            yes ->
+                                                                "WASM closure value passed to a non-callback parameter" -> debug.fail
+                                            no ->
+                                                loc_is_closure -> collections.get_or atok 0 -> actual_is_closure
+                                                actual_is_closure != 0
+                                                    yes ->
+                                                        "WASM closure value passed to a non-callback parameter" -> debug.fail
                                         atok -> is_int_lit -> ai_int
                                         ai_int
                                             yes ->
@@ -1629,6 +2104,10 @@ use debug
                                                 body -> push_u8 32 -> push_uleb aslot -> body
                                         ai + 1 -> ai
                                     body -> push_u8 16 -> push_uleb cal_wi -> body
+                                    fn_returns_closure -> collections.get_or st0_head 0 -> returns_closure
+                                    returns_closure != 0
+                                        yes ->
+                                        true -> s0_is_closure
                                     true -> emitted_expr
                                 no ->
                                     lno -> convert.to_str -> lno_s
@@ -1643,6 +2122,9 @@ use debug
                 stages -> collections.at si | "" -> text.trim -> st
                 st == "io.show"
                     yes ->
+                        s0_is_closure
+                            yes ->
+                                "WASM closure values cannot be formatted as integers" -> debug.fail
                         s0_is_str
                             yes ->
                                 body -> push_u8 65 -> push_sleb s0_str_ptr -> body
@@ -1659,6 +2141,9 @@ use debug
                         next
                 st == "back"
                     yes ->
+                        s0_is_closure
+                            yes ->
+                                fn_returns_closure -> collections.put fname 1 -> fn_returns_closure
                         body -> push_u8 15 -> body
                         si + 1 -> si
                         next
@@ -1683,12 +2168,48 @@ use debug
                         body -> push_u8 15 -> body
                         si + 1 -> si
                         next
+                loc_is_closure -> collections.get_or st_head 0 -> st_is_closure
+                st_is_closure != 0
+                    yes ->
+                        st_toks -> collections.count -> closure_pipe_argc
+                        closure_pipe_argc != 1
+                            yes ->
+                                "WASM piped closure invocation accepts its argument from the pipeline only" -> debug.fail
+                        s0_is_str or s0_is_closure
+                            yes ->
+                                "WASM closure invocation requires an int pipeline value" -> debug.fail
+                        next_loc -> set closure_arg_slot
+                        next_loc + 1 -> next_loc
+                        body -> push_u8 33 -> push_uleb closure_arg_slot -> body
+                        loc_map -> collections.get_or st_head 0 -> closure_slot_value
+                        body -> wm_emit_closure_call closure_slot_value closure_arg_slot closure_function_indices -> body
+                        false -> s0_is_closure
+                        si + 1 -> si
+                        next
                 // Piped user function call: `x -> fn y`
                 fn_idx_map -> collections.contains_key st_head -> st_is_fn
                 st_is_fn
                     yes ->
                         fn_idx_map -> collections.get_or st_head 0 -> cal_fi
                         cal_fi + 4 -> cal_wi
+                        fn_closure_arg_map -> collections.contains_key st_head -> has_closure_param
+                        has_closure_param
+                            yes ->
+                                fn_closure_arg_map -> collections.get_or st_head 0 -> expected_closure_arg
+                                expected_closure_arg == 0
+                                    yes ->
+                                        s0_is_closure == false
+                                            yes ->
+                                                "WASM callback parameter requires a closure value" -> debug.fail
+                                    no ->
+                                        s0_is_closure
+                                            yes ->
+                                                "WASM closure value passed to a non-callback parameter" -> debug.fail
+                        has_closure_param == false
+                            yes ->
+                                s0_is_closure
+                                    yes ->
+                                        "WASM closure value passed to a non-callback parameter" -> debug.fail
                         1 -> set ai
                         st_toks -> collections.count -> stlen
                         loop stlen
@@ -1696,6 +2217,25 @@ use debug
                                 yes ->
                                     stop
                             st_toks -> collections.at ai | "" -> atok
+                            fn_closure_arg_map -> collections.contains_key st_head -> has_closure_param
+                            has_closure_param
+                                yes ->
+                                    fn_closure_arg_map -> collections.get_or st_head 0 -> expected_closure_arg
+                                    loc_is_closure -> collections.get_or atok 0 -> actual_is_closure
+                                    ai == expected_closure_arg
+                                        yes ->
+                                            actual_is_closure == 0
+                                                yes ->
+                                                    "WASM callback parameter requires a closure value" -> debug.fail
+                                        no ->
+                                            actual_is_closure != 0
+                                                yes ->
+                                                    "WASM closure value passed to a non-callback parameter" -> debug.fail
+                                no ->
+                                    loc_is_closure -> collections.get_or atok 0 -> actual_is_closure
+                                    actual_is_closure != 0
+                                        yes ->
+                                            "WASM closure value passed to a non-callback parameter" -> debug.fail
                             atok -> is_int_lit -> ai_int
                             ai_int
                                 yes ->
@@ -1706,6 +2246,10 @@ use debug
                                     body -> push_u8 32 -> push_uleb aslot -> body
                             ai + 1 -> ai
                         body -> push_u8 16 -> push_uleb cal_wi -> body
+                        fn_returns_closure -> collections.get_or st_head 0 -> returns_closure
+                        returns_closure != 0
+                            yes ->
+                                true -> s0_is_closure
                         si + 1 -> si
                         next
                 // Store into local: `set name` or `name`
@@ -1737,6 +2281,10 @@ use debug
                                 next_loc + 1 -> next_loc
                         loc_map -> collections.get_or dst_name 0 -> dslot
                         body -> push_u8 33 -> push_uleb dslot -> body
+                        loc_is_closure -> collections.put dst_name 0 -> loc_is_closure
+                        s0_is_closure
+                            yes ->
+                                loc_is_closure -> collections.put dst_name 1 -> loc_is_closure
                 si + 1 -> si
 
             cur_l + 1 -> cur_l

@@ -860,17 +860,187 @@ def run_wasm_selfhosted_check(td: str):
     runner = os.path.join(wdir, "run.mjs")
     hello_out = os.path.join(td, "hello.wasm")
     cap_out = os.path.join(td, "cap.wasm")
+    closure_in = os.path.join(
+        FLOW_DIR, "examples/phase2/96-wasm-first-class-closure.flow"
+    )
+    closure_out = os.path.join(td, "closure.wasm")
     assert subprocess.run([fw, hello_in, hello_out], env=ZR_ENV, capture_output=True).returncode == 0
     assert subprocess.run([fw, cap_in, cap_out], env=ZR_ENV, capture_output=True).returncode == 0
+    closure_build = subprocess.run(
+        [fw, closure_in, closure_out], env=ZR_ENV, capture_output=True, text=True
+    )
+    assert closure_build.returncode == 0, (
+        f"WASM closure build failed: rc={closure_build.returncode} "
+        f"out={closure_build.stdout!r} err={closure_build.stderr!r}"
+    )
     hb = open(hello_out, "rb").read()
     cb = open(cap_out, "rb").read()
-    assert hb[:8] == b"\x00asm\x01\x00\x00\x00" and cb[:8] == b"\x00asm\x01\x00\x00\x00"
+    wb = open(closure_out, "rb").read()
+    assert (
+        hb[:8] == b"\x00asm\x01\x00\x00\x00"
+        and cb[:8] == b"\x00asm\x01\x00\x00\x00"
+        and wb[:8] == b"\x00asm\x01\x00\x00\x00"
+    )
     node_bin = shutil.which("node")
     if node_bin:
         rh = subprocess.run([node_bin, runner, hello_out], capture_output=True, text=True, timeout=5)
         assert rh.returncode == 0 and '"rc":0,"out":["FLOW_WASM_OK","13","55","BRANCH_OK"]' in rh.stdout, rh.stdout + rh.stderr
         rc = subprocess.run([node_bin, runner, cap_out], capture_output=True, text=True, timeout=5)
         assert rc.returncode == 0 and '"rc":-101,"out":[],"capDenied":"fs.read"' in rc.stdout, rc.stdout + rh.stderr
+        closure_run = subprocess.run(
+            [node_bin, runner, closure_out],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        closure_expected = (
+            '"rc":0,"out":["11","14","12","18","11","13","3","9","11","4"]'
+        )
+        assert (
+            closure_run.returncode == 0
+            and closure_expected in closure_run.stdout
+        ), (
+            f"WASM closure output mismatch: rc={closure_run.returncode} "
+            f"out={closure_run.stdout!r} err={closure_run.stderr!r}"
+        )
+
+        closure_native = os.path.join(td, "closure_native")
+        closure_native_build = subprocess.run(
+            [FLOWC, "build", closure_in, "-o", closure_native, "--native"],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        assert closure_native_build.returncode == 0, (
+            f"native closure parity build failed: "
+            f"rc={closure_native_build.returncode} "
+            f"out={closure_native_build.stdout!r} "
+            f"err={closure_native_build.stderr!r}"
+        )
+        closure_native_run = subprocess.run(
+            [closure_native], env=ZR_ENV, capture_output=True, text=True, timeout=5
+        )
+        closure_expected_text = "11\n14\n12\n18\n11\n13\n3\n9\n11\n4\n"
+        assert (
+            closure_native_run.returncode == 0
+            and closure_native_run.stdout == closure_expected_text
+        ), (
+            f"native closure output mismatch: rc={closure_native_run.returncode} "
+            f"out={closure_native_run.stdout!r} "
+            f"err={closure_native_run.stderr!r}"
+        )
+        closure_bytecode = os.path.join(td, "closure.flowc")
+        closure_bytecode_build = subprocess.run(
+            [FLOW, "build", closure_in, "-o", closure_bytecode],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        assert closure_bytecode_build.returncode == 0, (
+            f"VM closure parity build failed: "
+            f"rc={closure_bytecode_build.returncode} "
+            f"out={closure_bytecode_build.stdout!r} "
+            f"err={closure_bytecode_build.stderr!r}"
+        )
+        closure_vm_run = subprocess.run(
+            [FLOW, "debug", "run", closure_bytecode],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert (
+            closure_vm_run.returncode == 0
+            and closure_vm_run.stdout == closure_expected_text
+        ), (
+            f"VM closure output mismatch: rc={closure_vm_run.returncode} "
+            f"out={closure_vm_run.stdout!r} err={closure_vm_run.stderr!r}"
+        )
+
+        closure_negative_cases = (
+            (
+                "unsupported_capture",
+                "use io\n@main\n"
+                "    closure value:int move captured:string => value -> identity\n"
+                "    0 -> back\n",
+                "WASM closure capture must be declared as int",
+            ),
+            (
+                "unsupported_body",
+                "use io\n@main\n"
+                "    closure value:int move => value + value + 1 -> add_many\n"
+                "    0 -> back\n",
+                "WASM closure body must be one int literal, local, or binary integer expression",
+            ),
+            (
+                "non_closure_callback",
+                "@make_identity\n"
+                "    closure value:int move => value -> identity\n"
+                "    identity -> back\n"
+                "@apply callback:fn(int) -> int\n"
+                "    1 -> callback -> result\n"
+                "    result -> back\n"
+                "@main\n"
+                "    1 -> apply -> ignored\n",
+                "WASM callback parameter requires a closure value",
+            ),
+            (
+                "moved_capture_reuse",
+                "use io\n@main\n"
+                "    5 -> offset\n"
+                "    closure value:int move offset:int => value + offset -> add\n"
+                "    offset -> io.show\n"
+                "    0 -> back\n",
+                "use of moved closure capture: offset",
+            ),
+            (
+                "unsupported_callback_signature",
+                "@apply callback:fn(bool) -> int\n"
+                "    1 -> callback -> result\n"
+                "    result -> back\n"
+                "@main\n"
+                "    0 -> back\n",
+                "WASM supports only callback parameters of type fn(int) -> int",
+            ),
+            (
+                "duplicate_capture_name",
+                "use io\n@main\n"
+                "    1 -> first\n"
+                "    2 -> second\n"
+                "    closure value:int move first:int first:int => "
+                "value + first -> add\n"
+                "    0 -> back\n",
+                "WASM closure arguments and captures must have unique names",
+            ),
+            (
+                "capture_shadows_argument",
+                "use io\n@main\n"
+                "    1 -> captured\n"
+                "    closure value:int move value:int => "
+                "value + value -> add\n"
+                "    0 -> back\n",
+                "WASM closure arguments and captures must have unique names",
+            ),
+        )
+        for negative_name, negative_source, expected_error in closure_negative_cases:
+            negative_in = os.path.join(td, f"wasm_closure_{negative_name}.flow")
+            negative_out = os.path.join(td, f"wasm_closure_{negative_name}.wasm")
+            with open(negative_in, "w", encoding="utf-8") as fh:
+                fh.write(negative_source)
+            negative = subprocess.run(
+                [fw, negative_in, negative_out],
+                env=ZR_ENV,
+                capture_output=True,
+                text=True,
+            )
+            assert (
+                negative.returncode != 0
+                and expected_error in negative.stderr + negative.stdout
+            ), (
+                f"WASM closure accepted {negative_name}: "
+                f"rc={negative.returncode} out={negative.stdout!r} "
+                f"err={negative.stderr!r}"
+            )
         # Wave 32: bitwise ops & bounds-checked linear-memory heap
         mb_in = os.path.join(FLOW_DIR, "examples/wasm_selfhosted/mem_bitwise.flow")
         mb_out = os.path.join(td, "mem_bitwise.wasm")
@@ -923,7 +1093,7 @@ def run_wasm_selfhosted_check(td: str):
             assert subprocess.run([fw, tin, tout], env=ZR_ENV, capture_output=True).returncode == 0
             rt = subprocess.run([node_bin, runner, tout], capture_output=True, text=True, timeout=5)
             assert rt.returncode != 0 and "unreachable" in (rt.stderr + rt.stdout).lower(), f"{tname}: {rt.stdout} {rt.stderr}"
-    return len(hb), len(cb), bool(node_bin)
+    return len(hb), len(cb), bool(node_bin), len(wb)
 
 
 def run_w32_checks(td: str):
@@ -1988,6 +2158,201 @@ def run_w54_escaping_closure_value_checks(td: str):
         f"rc={list_mismatch.returncode} out={list_mismatch.stdout!r} "
         f"err={list_mismatch.stderr!r}"
     )
+    nonclosure_list_source = os.path.join(
+        td, "w54_nonclosure_list_rejects_closure.flow"
+    )
+    with open(nonclosure_list_source, "w", encoding="utf-8") as fh:
+        fh.write(
+            "use collections\n"
+            "use option\n"
+            "@make_adder offset:int\n"
+            "    closure value:int move offset:int => value + offset -> add\n"
+            "    add -> back\n"
+            "@main\n"
+            "    2 -> make_adder -> add_two\n"
+            "    [] -> empty\n"
+            "    empty -> collections.add 1 -> ordinary\n"
+            "    ordinary -> collections.add add_two -> callbacks\n"
+        )
+    nonclosure_list = subprocess.run(
+        [FLOWC, "check", nonclosure_list_source],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert (
+        nonclosure_list.returncode != 0
+        and "closure list source must be an empty or closure list"
+        in nonclosure_list.stderr + nonclosure_list.stdout
+    ), (
+        f"w54 accepted inserting a closure into an untracked nonempty list: "
+        f"rc={nonclosure_list.returncode} out={nonclosure_list.stdout!r} "
+        f"err={nonclosure_list.stderr!r}"
+    )
+    append_mismatch_source = os.path.join(
+        td, "w54_closure_append_type_mismatch.flow"
+    )
+    with open(append_mismatch_source, "w", encoding="utf-8") as fh:
+        fh.write(
+            "use collections\n"
+            "@make_adder offset:int\n"
+            "    closure value:int move offset:int => value + offset -> add\n"
+            "    add -> back\n"
+            "@make_transform offset:int factor:int\n"
+            "    closure value:int extra:int move offset:int factor:int => "
+            "value * factor + extra + offset -> transform\n"
+            "    transform -> back\n"
+            "@main\n"
+            "    2 -> make_adder -> add_two\n"
+            "    2 -> make_transform 3 -> transform\n"
+            "    [] -> empty\n"
+            "    empty -> collections.add add_two -> one_callback\n"
+            "    one_callback -> collections.add transform -> callbacks\n"
+        )
+    append_mismatch = subprocess.run(
+        [FLOWC, "check", append_mismatch_source],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert append_mismatch.returncode != 0 and (
+        "closure list values must have the same concrete type"
+        in append_mismatch.stderr + append_mismatch.stdout
+    ), (
+        f"w54 accepted different concrete closure environments while appending: "
+        f"rc={append_mismatch.returncode} out={append_mismatch.stdout!r} "
+        f"err={append_mismatch.stderr!r}"
+    )
+
+
+def run_closure_map_storage_checks(td: str):
+    example = os.path.join(
+        FLOW_DIR, "examples/phase2/98-wave75-closure-map-storage.flow"
+    )
+    expected = "25\n15\n"
+    native = os.path.join(td, "wave75_closure_map_storage")
+    build = subprocess.run(
+        [FLOWC, "build", example, "-o", native, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert build.returncode == 0, (
+        f"closure map storage failed to compile: "
+        f"rc={build.returncode} out={build.stdout!r} err={build.stderr!r}"
+    )
+    run = subprocess.run(
+        [native], env=ZR_ENV, capture_output=True, text=True, timeout=10
+    )
+    assert run.returncode == 0 and run.stdout == expected, (
+        f"closure map storage native output mismatch: "
+        f"rc={run.returncode} out={run.stdout!r} err={run.stderr!r}"
+    )
+    bytecode = os.path.join(td, "wave75_closure_map_storage.flowc")
+    bytecode_build = subprocess.run(
+        [FLOW, "build", example, "-o", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert bytecode_build.returncode == 0, (
+        f"closure map storage bytecode failed to compile: "
+        f"rc={bytecode_build.returncode} out={bytecode_build.stdout!r} "
+        f"err={bytecode_build.stderr!r}"
+    )
+    vm_run = subprocess.run(
+        [FLOW, "debug", "run", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert vm_run.returncode == 0 and vm_run.stdout == expected, (
+        f"closure map storage VM output mismatch: "
+        f"rc={vm_run.returncode} out={vm_run.stdout!r} err={vm_run.stderr!r}"
+    )
+
+    negative_cases = (
+        (
+            "mixed_closure_environment",
+            "use collections\n"
+            "@make_adder offset:int\n"
+            "    closure value:int move offset:int => value + offset -> add\n"
+            "    add -> back\n"
+            "@make_transform offset:int factor:int\n"
+            "    closure value:int extra:int move offset:int factor:int => "
+            "value * factor + extra + offset -> transform\n"
+            "    transform -> back\n"
+            "@main\n"
+            "    2 -> make_adder -> add_two\n"
+            "    2 -> make_transform 3 -> transform\n"
+            "    collections.map_new -> empty\n"
+            "    empty -> collections.put \"a\" add_two -> one\n"
+            "    one -> collections.put \"b\" transform -> mixed\n",
+            "closure map values must have the same concrete type",
+        ),
+        (
+            "ordinary_value_first",
+            "use collections\n"
+            "@make_adder offset:int\n"
+            "    closure value:int move offset:int => value + offset -> add\n"
+            "    add -> back\n"
+            "@main\n"
+            "    2 -> make_adder -> add_two\n"
+            "    collections.map_new -> empty\n"
+            "    empty -> collections.put \"n\" 5 -> ordinary\n"
+            "    ordinary -> collections.put \"f\" add_two -> mixed\n",
+            "closure map source must be an empty or closure map",
+        ),
+        (
+            "closure_value_first",
+            "use collections\n"
+            "@make_adder offset:int\n"
+            "    closure value:int move offset:int => value + offset -> add\n"
+            "    add -> back\n"
+            "@main\n"
+            "    2 -> make_adder -> add_two\n"
+            "    collections.map_new -> empty\n"
+            "    empty -> collections.put \"f\" add_two -> callbacks\n"
+            "    callbacks -> collections.put \"n\" 5 -> mixed\n",
+            "closure maps cannot mix closure and non-closure values",
+        ),
+        (
+            "fallback_environment_mismatch",
+            "use collections\n"
+            "@make_adder offset:int\n"
+            "    closure value:int move offset:int => value + offset -> add\n"
+            "    add -> back\n"
+            "@make_transform offset:int factor:int\n"
+            "    closure value:int extra:int move offset:int factor:int => "
+            "value * factor + extra + offset -> transform\n"
+            "    transform -> back\n"
+            "@main\n"
+            "    2 -> make_adder -> add_two\n"
+            "    2 -> make_transform 3 -> transform\n"
+            "    collections.map_new -> empty\n"
+            "    empty -> collections.put \"a\" add_two -> callbacks\n"
+            "    callbacks -> collections.get_or \"a\" transform -> invalid\n",
+            "closure map fallback must have the same concrete type",
+        ),
+    )
+    for label, source, diagnostic in negative_cases:
+        source_path = os.path.join(td, f"wave75_closure_map_{label}.flow")
+        with open(source_path, "w", encoding="utf-8") as fh:
+            fh.write(source)
+        result = subprocess.run(
+            [FLOWC, "check", source_path],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode != 0 and diagnostic in (
+            result.stderr + result.stdout
+        ), (
+            f"closure map storage accepted invalid case {label}: "
+            f"rc={result.returncode} out={result.stdout!r} "
+            f"err={result.stderr!r}"
+        )
 
 
 def run_w55_closure_callback_param_checks(td: str):
@@ -2894,8 +3259,68 @@ def run_structural_closure_option_return_checks(td: str):
         f"rc={vm_run.returncode} out={vm_run.stdout!r} err={vm_run.stderr!r}"
     )
 
+    payload_example = os.path.join(
+        FLOW_DIR, "examples/phase2/96-wave72-option-closure-payloads.flow"
+    )
+    expected_payload_example = (
+        "true\nalpha\ntrue\nbeta\ntrue\ntrue\nfalse\n"
+    )
+    payload_native = os.path.join(td, "wave72_option_closure_payloads")
+    payload_build = subprocess.run(
+        [FLOWC, "build", payload_example, "-o", payload_native, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert payload_build.returncode == 0, (
+        f"Option callable payload example failed to compile: "
+        f"rc={payload_build.returncode} out={payload_build.stdout!r} "
+        f"err={payload_build.stderr!r}"
+    )
+    payload_run = subprocess.run(
+        [payload_native], env=ZR_ENV, capture_output=True, text=True, timeout=10
+    )
+    assert (
+        payload_run.returncode == 0
+        and payload_run.stdout == expected_payload_example
+    ), (
+        f"Option callable payload native output mismatch: "
+        f"rc={payload_run.returncode} out={payload_run.stdout!r} "
+        f"err={payload_run.stderr!r}"
+    )
+    payload_bytecode = os.path.join(td, "wave72_option_closure_payloads.flowc")
+    payload_bytecode_build = subprocess.run(
+        [FLOW, "build", payload_example, "-o", payload_bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert payload_bytecode_build.returncode == 0, (
+        f"Option callable payload bytecode build failed: "
+        f"rc={payload_bytecode_build.returncode} "
+        f"out={payload_bytecode_build.stdout!r} "
+        f"err={payload_bytecode_build.stderr!r}"
+    )
+    payload_vm_run = subprocess.run(
+        [FLOW, "debug", "run", payload_bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert (
+        payload_vm_run.returncode == 0
+        and payload_vm_run.stdout == expected_payload_example
+    ), (
+        f"Option callable payload VM output mismatch: "
+        f"rc={payload_vm_run.returncode} out={payload_vm_run.stdout!r} "
+        f"err={payload_vm_run.stderr!r}"
+    )
+
     cases = (
         ("int", "int", "17", "18", "17", "18"),
+        ("string", "string", '"alpha"', '"beta"', "alpha", "beta"),
+        ("bool", "bool", "true", "false", "true", "false"),
     )
     matrix_lines = ["use io", "use option"]
     matrix_main_lines = []
@@ -3019,6 +3444,63 @@ def run_structural_closure_option_return_checks(td: str):
 
     invalid_cases = (
         (
+            "string_payload_mismatch",
+            "use io\n"
+            "@option_bool value:string present:bool\n"
+            "    loop present -> optional\n"
+            "        stop true\n"
+            "    optional -> back\n"
+            "@make_wrong present:bool\n"
+            "    closure value:string move present:bool => "
+            "value -> option_bool present -> optional\n"
+            "    optional -> back\n"
+            "@apply callback:fn(string) -> Option<string>\n"
+            '    ["value"] | map call callback -> options\n'
+            "    options -> io.show\n"
+            "@main\n"
+            "    true -> make_wrong -> wrong_callback\n"
+            "    wrong_callback -> apply -> done\n",
+            "structural callable return type mismatch",
+        ),
+        (
+            "bool_payload_mismatch",
+            "use io\n"
+            "@option_string value:bool present:bool\n"
+            "    loop present -> optional\n"
+            '        stop "wrong payload"\n'
+            "    optional -> back\n"
+            "@make_wrong present:bool\n"
+            "    closure value:bool move present:bool => "
+            "value -> option_string present -> optional\n"
+            "    optional -> back\n"
+            "@apply callback:fn(bool) -> Option<bool>\n"
+            "    [true] | map call callback -> options\n"
+            "    options -> io.show\n"
+            "@main\n"
+            "    true -> make_wrong -> wrong_callback\n"
+            "    wrong_callback -> apply -> done\n",
+            "structural callable return type mismatch",
+        ),
+        (
+            "unsupported_float",
+            "use io\n"
+            "@option_float value:float present:bool\n"
+            "    loop present -> optional\n"
+            "        stop value\n"
+            "    optional -> back\n"
+            "@make_wrong present:bool\n"
+            "    closure value:float move present:bool => "
+            "value -> option_float present -> optional\n"
+            "    optional -> back\n"
+            "@apply callback:fn(float) -> Option<float>\n"
+            "    1.5 -> callback -> optional\n"
+            "    optional -> io.show\n"
+            "@main\n"
+            "    true -> make_wrong -> wrong_callback\n"
+            "    wrong_callback -> apply -> done\n",
+            "unsupported structural callable return type: Option<float>",
+        ),
+        (
             "payload_mismatch",
             "use io\n"
             "@option_string value:int present:bool\n"
@@ -3036,66 +3518,6 @@ def run_structural_closure_option_return_checks(td: str):
             "    true -> make_wrong -> wrong_callback\n"
             "    wrong_callback -> apply -> done\n",
             "structural callable return type mismatch",
-        ),
-        (
-            "unsupported_bool",
-            "use io\n"
-            "@option_bool present:bool\n"
-            "    true -> set value\n"
-            "    loop present -> optional\n"
-            "        stop value\n"
-            "    optional -> back\n"
-            "@make_bool present:bool\n"
-            "    closure value:int move present:bool => "
-            "present -> option_bool -> optional\n"
-            "    optional -> back\n"
-            "@apply callback:fn(int) -> Option<bool>\n"
-            "    [1] | map call callback -> options\n"
-            "    options -> io.show\n"
-            "@main\n"
-            "    true -> make_bool -> callback\n"
-            "    callback -> apply -> done\n",
-            "unsupported structural callable return type: Option<bool>",
-        ),
-        (
-            "unsupported_string",
-            "use io\n"
-            "@option_string present:bool\n"
-            '    "payload" -> set value\n'
-            "    loop present -> optional\n"
-            "        stop value\n"
-            "    optional -> back\n"
-            "@make_string present:bool\n"
-            "    closure value:int move present:bool => "
-            "present -> option_string -> optional\n"
-            "    optional -> back\n"
-            "@apply callback:fn(int) -> Option<string>\n"
-            "    [1] | map call callback -> options\n"
-            "    options -> io.show\n"
-            "@main\n"
-            "    true -> make_string -> callback\n"
-            "    callback -> apply -> done\n",
-            "unsupported structural callable return type: Option<string>",
-        ),
-        (
-            "unsupported_float",
-            "use io\n"
-            "@option_float present:bool\n"
-            "    0.5 -> set value\n"
-            "    loop present -> optional\n"
-            "        stop value\n"
-            "    optional -> back\n"
-            "@make_float present:bool\n"
-            "    closure value:int move present:bool => "
-            "present -> option_float -> optional\n"
-            "    optional -> back\n"
-            "@apply callback:fn(int) -> Option<float>\n"
-            "    [1] | map call callback -> options\n"
-            "    options -> io.show\n"
-            "@main\n"
-            "    true -> make_float -> callback\n"
-            "    callback -> apply -> done\n",
-            "unsupported structural callable return type: Option<float>",
         ),
         (
             "unsupported_aggregate",
@@ -3156,6 +3578,92 @@ def run_structural_closure_option_return_checks(td: str):
             f"rc={invalid.returncode} out={invalid.stdout!r} "
             f"err={invalid.stderr!r}"
         )
+
+
+def run_structural_closure_struct_return_checks(td: str):
+    example = os.path.join(
+        FLOW_DIR, "examples/phase2/97-wave73-closure-struct-return.flow"
+    )
+    expected = "3\ntag\n[tag]\n7\ntag\n[tag]\n1\n2\n42\n43\n17\n30\n5\n"
+    native = os.path.join(td, "wave73_closure_struct_return")
+    build = subprocess.run(
+        [FLOWC, "build", example, "-o", native, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert build.returncode == 0, (
+        f"struct callable return example failed to compile: "
+        f"rc={build.returncode} out={build.stdout!r} err={build.stderr!r}"
+    )
+    run = subprocess.run(
+        [native], env=ZR_ENV, capture_output=True, text=True, timeout=10
+    )
+    assert run.returncode == 0 and run.stdout == expected, (
+        f"struct callable return native output mismatch: "
+        f"rc={run.returncode} out={run.stdout!r} err={run.stderr!r}"
+    )
+
+    bytecode = os.path.join(td, "wave73_closure_struct_return.flowc")
+    bytecode_build = subprocess.run(
+        [FLOW, "build", example, "-o", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert bytecode_build.returncode == 0, (
+        f"struct callable return bytecode build failed: "
+        f"rc={bytecode_build.returncode} out={bytecode_build.stdout!r} "
+        f"err={bytecode_build.stderr!r}"
+    )
+    vm_run = subprocess.run(
+        [FLOW, "debug", "run", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert vm_run.returncode == 0 and vm_run.stdout == expected, (
+        f"struct callable return VM output mismatch: "
+        f"rc={vm_run.returncode} out={vm_run.stdout!r} err={vm_run.stderr!r}"
+    )
+
+    mismatch_source = os.path.join(td, "wave73_struct_identity_mismatch.flow")
+    with open(mismatch_source, "w", encoding="utf-8") as fh:
+        fh.write(
+            "use io\n"
+            "#ClosurePoint\n"
+            "    x:int\n"
+            "    label:string\n"
+            "    tags:list<string>\n"
+            "#OtherPoint\n"
+            "    x:int\n"
+            "    label:string\n"
+            "    tags:list<string>\n"
+            "@make_other\n"
+            '    closure value:int move => OtherPoint value "other" ["other"] -> point\n'
+            "    point -> back\n"
+            "@accept_point callback:fn(int) -> #ClosurePoint\n"
+            "    [1] | map call callback -> points\n"
+            "    points -> io.show\n"
+            "@main\n"
+            "    make_other -> callback\n"
+            "    callback -> accept_point -> done\n"
+        )
+    mismatch = subprocess.run(
+        [FLOWC, "check", mismatch_source],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert mismatch.returncode != 0 and (
+        "structural callable return type mismatch"
+        in mismatch.stderr + mismatch.stdout
+    ), (
+        f"structural callable accepted a same-layout different struct: "
+        f"rc={mismatch.returncode} out={mismatch.stdout!r} "
+        f"err={mismatch.stderr!r}"
+    )
 
 
 def run_structural_closure_result_return_checks(td: str):
@@ -3503,15 +4011,17 @@ def main():
         run_w52_closure_return_type_checks(td)
         run_w53_nested_named_closure_alias_checks(td)
         run_w54_escaping_closure_value_checks(td)
+        run_closure_map_storage_checks(td)
         run_w55_closure_callback_param_checks(td)
         run_w56_closure_callback_param_ops_checks(td)
         run_w57_closure_callback_param_option_result_checks(td)
         run_structural_closure_callable_checks(td)
         run_structural_closure_option_return_checks(td)
+        run_structural_closure_struct_return_checks(td)
         run_structural_closure_result_return_checks(td)
         run_w63_closure_capture_immutability_checks(td)
         run_native_list_return_type_check(td)
-        wh_sz, wc_sz, wh_node = run_wasm_selfhosted_check(td)
+        wh_sz, wc_sz, wh_node, wclosure_sz = run_wasm_selfhosted_check(td)
         sup_verified = run_supported_138_probes(td)
         m_total, m_sup, m_part, m_def = run_matrix_audit()
         p1 = os.path.join(td, "c1.flowpkg")
@@ -3562,6 +4072,10 @@ def main():
         "list_storage=OK list_type_mismatch_neg=1/1 "
         "capture_alloc_churn=OK"
     )
+    print(
+        "WAVE75_CLOSURE_MAP_STORAGE=OK native_vm=OK capture_gc_churn=OK "
+        "negative_cases=4/4"
+    )
     print("WAVE55_CLOSURE_CALLBACK_PARAM=OK map=returned_closure native_vm=OK")
     print(
         "WAVE56_CLOSURE_CALLBACK_PARAMS=OK "
@@ -3592,6 +4106,10 @@ def main():
     )
     print("WAVE63_CLOSURE_CAPTURES=OK read_only=native_vm=OK mutation_neg=1/1")
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
+    print(
+        f"WASM_CLOSURES=OK bytes={wclosure_sz} native_vm_wasm_parity={wh_node} "
+        "negative_cases=7 multi_capture=OK"
+    )
     print(f"SUPPORTED_193_CONFORMANCE=OK covered={sup_verified}/193")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")
     if failures:

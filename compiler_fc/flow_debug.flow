@@ -3610,6 +3610,16 @@ use char
                                                                                 st_i -> collections.add clnew_id -> st_i
                                                                                 st_s -> collections.add "" -> st_s
                                                                                 true -> op_ok
+                                                                        fname_s == "map_new"
+                                                                            yes ->
+                                                                                me_key -> collections.count -> cmnew_off
+                                                                                mp_off -> collections.count -> cmnew_id
+                                                                                mp_off -> collections.add cmnew_off -> mp_off
+                                                                                mp_len -> collections.add 0 -> mp_len
+                                                                                st_k -> collections.add 7 -> st_k
+                                                                                st_i -> collections.add cmnew_id -> st_i
+                                                                                st_s -> collections.add "" -> st_s
+                                                                                true -> op_ok
                                                                         fname_s == "clear"
                                                                             yes ->
                                                                                 st_k -> collections.last | 0 -> cclr_vk

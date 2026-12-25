@@ -1,0 +1,45 @@
+use io
+
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@make_multiplier factor:int
+    closure value:int move factor:int => value * factor -> multiply
+    multiply -> back
+
+@make_factor_adder offset:int factor:int
+    closure value:int move offset:int factor:int => value + factor -> add_factor
+    add_factor -> back
+
+@make_offset_adder offset:int factor:int
+    closure value:int move offset:int factor:int => value + offset -> add_offset
+    add_offset -> back
+
+@apply callback:fn(int) -> int
+    1 -> callback -> first
+    3 -> callback -> third
+    first -> io.show
+    third -> io.show
+    0 -> back
+
+@main
+    10 -> make_adder -> add_ten
+    3 -> make_multiplier -> times_three
+    1 -> add_ten -> direct_one
+    4 -> add_ten -> direct_four
+    4 -> times_three -> direct_twelve
+    6 -> times_three -> direct_eighteen
+    direct_one -> io.show
+    direct_four -> io.show
+    direct_twelve -> io.show
+    direct_eighteen -> io.show
+    add_ten -> apply -> ignored
+    times_three -> apply -> ignored_again
+    3 -> make_factor_adder 10 -> add_factor
+    3 -> make_offset_adder 10 -> add_offset
+    1 -> add_factor -> factor_result
+    1 -> add_offset -> offset_result
+    factor_result -> io.show
+    offset_result -> io.show
+    0 -> back

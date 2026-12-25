@@ -4036,6 +4036,107 @@ use result
         i + 1 -> i
     found -> back
 
+@b4c_callable_struct_field_default field_type:string
+    field_type == "int"
+        yes ->
+            "0" -> back
+    field_type == "bool"
+        yes ->
+            "false" -> back
+    field_type == "string"
+        yes ->
+            "\"\"" -> back
+    field_type == "float"
+        yes ->
+            "0.0" -> back
+    field_type == "list<int>"
+        yes ->
+            "[0]" -> back
+    field_type == "list<string>"
+        yes ->
+            "[\"\"]" -> back
+    field_type == "list<bool>"
+        yes ->
+            "[false]" -> back
+    field_type == "list<list<int>>"
+        yes ->
+            "[[0]]" -> back
+    field_type == "list<list<string>>"
+        yes ->
+            "[[\"\"]]" -> back
+    field_type == "list<list<bool>>"
+        yes ->
+            "[[false]]" -> back
+    "" -> back
+
+@b4c_struct_callable_marker source:string struct_name:string
+    source -> text.split "\n" -> lines
+    lines -> collections.count -> line_count
+    false -> set found_struct
+    false -> set in_struct
+    false -> set unsupported
+    empty_strs -> set field_values
+    0 -> set line_idx
+    loop line_count
+        line_idx >= line_count
+            yes ->
+                stop
+        lines -> collections.at line_idx | "" -> raw_line
+        raw_line -> text.trim -> line
+        "#" -> text.append struct_name -> struct_header
+        false -> set is_target_header
+        line == struct_header
+            yes ->
+                true -> is_target_header
+                true -> found_struct
+                true -> in_struct
+        in_struct -> set scan_struct_line
+        is_target_header
+            yes ->
+                false -> set scan_struct_line
+        scan_struct_line
+            yes ->
+                line -> text.starts_with "@" -> is_next_function
+                line -> text.starts_with "#" -> is_next_struct
+                is_next_function or is_next_struct -> is_next_declaration
+                is_next_declaration
+                    yes ->
+                        false -> in_struct
+                        stop
+                line -> text.is_empty -> is_blank
+                line -> text.starts_with "//" -> is_comment
+                is_blank or is_comment -> skip_field
+                skip_field == false
+                    yes ->
+                        line -> text.split ":" -> field_parts
+                        field_parts -> collections.count -> field_part_count
+                        field_part_count != 2
+                            yes ->
+                                true -> unsupported
+                                stop
+                        field_parts -> collections.at 1 | "" -> text.trim -> field_type
+                        field_type -> b4c_callable_struct_field_default -> field_value
+                        field_value -> text.is_empty -> unsupported_field_type
+                        unsupported_field_type
+                            yes ->
+                                true -> unsupported
+                                stop
+                        field_values -> collections.add field_value -> field_values
+        line_idx + 1 -> line_idx
+    found_struct == false
+        yes ->
+            "" -> back
+    unsupported
+        yes ->
+            "" -> back
+    field_values -> collections.count -> field_count
+    field_count == 0
+        yes ->
+            "" -> back
+    field_values -> text.join " " -> joined_fields
+    struct_name -> text.append " " -> text.append joined_fields -> constructor
+    "    " -> text.append constructor -> text.append " -> back" -> back
+
 @b4c_join_arrow_parts parts:list<string> count:int
     "" -> set result
     0 -> set idx
@@ -4268,6 +4369,9 @@ use result
     empty_str_map -> set closure_struct_index_types
     empty_str_map -> set closure_struct_vars
     empty_str_map -> set closure_list_vars
+    empty_str_map -> set closure_map_vars
+    empty_int_map -> set empty_closure_lists
+    empty_int_map -> set empty_closure_maps
     empty_int_map -> set closure_struct_type_names
     src_lines -> loop pre_line
         pre_line -> text.trim -> pre_trimmed
@@ -4323,6 +4427,9 @@ use result
                 empty_str_map -> set closure_callback_invokers
                 empty_str_map -> set closure_struct_vars
                 empty_str_map -> set closure_list_vars
+                empty_str_map -> set closure_map_vars
+                empty_int_map -> set empty_closure_lists
+                empty_int_map -> set empty_closure_maps
                 trimmed_line -> text.remove 0 | "" -> header_decl
                 trimmed_line -> b4c_merge_callable_header_tokens -> header_tokens
                 header_tokens -> collections.at 0 | "" -> current_function_name
@@ -4408,6 +4515,11 @@ use result
                         value_expr -> text.trim -> value_expr
                         value_arrow_parts -> collections.last | "" -> value_name
                         value_name -> text.trim -> value_name
+                        value_name -> text.starts_with "set " -> value_name_is_set
+                        value_name_is_set
+                            yes ->
+                                value_name -> text.byte_length -> value_name_length
+                                value_name -> b4_substr 4 value_name_length -> text.trim -> value_name
                         value_expr -> split_args -> value_expr_tokens
                         value_expr_tokens -> collections.at 0 | "" -> value_expr_head
                         closure_struct_type_names -> collections.contains_key value_expr_head -> is_struct_constructor
@@ -4437,11 +4549,34 @@ use result
                                                     src_line -> line_err2 "closure type mismatch for struct field " constructor_arg_name
                                     constructor_arg_idx + 1 -> constructor_arg_idx
                                 closure_struct_vars -> collections.put value_name value_expr_head -> closure_struct_vars
+                        empty_closure_maps -> collections.put value_name 0 -> empty_closure_maps
+                        value_arrow_count == 2 -> is_direct_map_copy
+                        is_direct_map_copy
+                            yes ->
+                                closure_map_vars -> collections.contains_key value_expr_head -> value_expr_is_closure_map
+                                value_expr_is_closure_map
+                                    yes ->
+                                        closure_map_vars -> collections.get_or value_expr_head "" -> copied_map_closure_type
+                                        closure_map_vars -> collections.put value_name copied_map_closure_type -> closure_map_vars
+                                empty_closure_maps -> collections.get_or value_expr_head 0 -> value_expr_is_empty_map
+                                value_expr_is_empty_map == 1
+                                    yes ->
+                                        empty_closure_maps -> collections.put value_name 1 -> empty_closure_maps
+                        value_expr_head == "collections.map_new" -> creates_empty_map
+                        creates_empty_map
+                            yes ->
+                                empty_closure_maps -> collections.put value_name 1 -> empty_closure_maps
                         value_expr -> text.starts_with "[" -> is_list_literal
+                        empty_closure_lists -> collections.put value_name 0 -> empty_closure_lists
                         is_list_literal
                             yes ->
                                 value_expr -> text.remove 0 | "" -> list_literal_open_removed
                                 list_literal_open_removed -> text.remove_last -> list_literal_inner
+                                list_literal_inner -> text.trim -> list_literal_inner
+                                list_literal_inner -> text.is_empty -> is_empty_list_literal
+                                is_empty_list_literal
+                                    yes ->
+                                        empty_closure_lists -> collections.put value_name 1 -> empty_closure_lists
                                 list_literal_inner -> text.split "," -> list_items
                                 list_items -> collections.count -> list_item_count
                                 false -> set has_closure_list_item
@@ -4486,6 +4621,9 @@ use result
                                 collection_access_stage -> split_args -> collection_access_tokens
                                 collection_access_tokens -> collections.at 0 | "" -> collection_access_head
                                 collection_access_head == "collections.at" -> is_collections_at
+                                collection_access_head == "collections.add" -> is_collections_add
+                                collection_access_head == "collections.put" -> is_collections_put
+                                collection_access_head == "collections.get_or" -> is_collections_get_or
                                 collection_unwrap_stage == "option.unwrap" -> is_option_unwrap
                                 is_collections_at
                                     yes ->
@@ -4500,6 +4638,86 @@ use result
                                                         closure_invokers -> collections.put value_name extracted_closure_invoker -> closure_invokers
                                                         closure_callback_invoker_by_type -> collections.get_or extracted_closure_type "" -> extracted_callback_invoker
                                                         closure_callback_invokers -> collections.put value_name extracted_callback_invoker -> closure_callback_invokers
+                                is_collections_put
+                                    yes ->
+                                        collection_access_tokens -> collections.at 2 | "" -> map_added_value_name
+                                        closure_types -> collections.contains_key map_added_value_name -> map_added_value_is_closure
+                                        closure_map_vars -> collections.contains_key collection_source_name -> source_is_closure_map
+                                        empty_closure_maps -> collections.get_or collection_source_name 0 -> source_is_empty_map
+                                        source_is_empty_map == 1 -> source_map_is_empty
+                                        source_is_closure_map or source_map_is_empty -> source_map_accepts_closure
+                                        source_map_accepts_closure
+                                            yes ->
+                                                map_added_value_is_closure
+                                                    yes ->
+                                                        closure_types -> collections.get_or map_added_value_name "" -> map_added_closure_type
+                                                        source_is_closure_map
+                                                            yes ->
+                                                                closure_map_vars -> collections.get_or collection_source_name "" -> source_map_closure_type
+                                                                map_added_closure_type != source_map_closure_type
+                                                                    yes ->
+                                                                        src_line -> line_err "closure map values must have the same concrete type"
+                                                            no ->
+                                                                map_added_closure_type -> set source_map_closure_type
+                                                        closure_map_vars -> collections.put value_name source_map_closure_type -> closure_map_vars
+                                                    no ->
+                                                        source_is_closure_map
+                                                            yes ->
+                                                                src_line -> line_err "closure maps cannot mix closure and non-closure values"
+                                            no ->
+                                                map_added_value_is_closure
+                                                    yes ->
+                                                        src_line -> line_err "closure map source must be an empty or closure map"
+                                is_collections_get_or
+                                    yes ->
+                                        closure_map_vars -> collections.contains_key collection_source_name -> source_is_closure_map
+                                        source_is_closure_map
+                                            yes ->
+                                                collection_access_tokens -> collections.at 2 | "" -> map_fallback_name
+                                                closure_types -> collections.contains_key map_fallback_name -> fallback_is_closure
+                                                fallback_is_closure == false
+                                                    yes ->
+                                                        src_line -> line_err "closure map fallback must have the same concrete type"
+                                                closure_types -> collections.get_or map_fallback_name "" -> map_fallback_closure_type
+                                                closure_map_vars -> collections.get_or collection_source_name "" -> source_map_closure_type
+                                                map_fallback_closure_type != source_map_closure_type
+                                                    yes ->
+                                                        src_line -> line_err "closure map fallback must have the same concrete type"
+                                                closure_types -> collections.put value_name source_map_closure_type -> closure_types
+                                                closure_invoker_by_type -> collections.get_or source_map_closure_type "" -> map_closure_invoker
+                                                closure_invokers -> collections.put value_name map_closure_invoker -> closure_invokers
+                                                closure_callback_invoker_by_type -> collections.get_or source_map_closure_type "" -> map_callback_invoker
+                                                closure_callback_invokers -> collections.put value_name map_callback_invoker -> closure_callback_invokers
+                                is_collections_add
+                                    yes ->
+                                        collection_access_tokens -> collections.at 1 | "" -> added_value_name
+                                        closure_types -> collections.contains_key added_value_name -> added_value_is_closure
+                                        closure_list_vars -> collections.contains_key collection_source_name -> source_is_closure_list
+                                        empty_closure_lists -> collections.get_or collection_source_name 0 -> source_is_empty_list
+                                        source_is_empty_list == 1 -> source_is_empty
+                                        source_is_closure_list or source_is_empty -> source_list_accepts_closure
+                                        source_list_accepts_closure
+                                            yes ->
+                                                added_value_is_closure
+                                                    yes ->
+                                                        closure_types -> collections.get_or added_value_name "" -> added_closure_type
+                                                        source_is_closure_list
+                                                            yes ->
+                                                                closure_list_vars -> collections.get_or collection_source_name "" -> source_closure_type
+                                                                added_closure_type != source_closure_type
+                                                                    yes ->
+                                                                        src_line -> line_err "closure list values must have the same concrete type"
+                                                            no ->
+                                                                added_closure_type -> set source_closure_type
+                                                        closure_list_vars -> collections.put value_name source_closure_type -> closure_list_vars
+                                                    no ->
+                                                        source_is_closure_list
+                                                            yes ->
+                                                                src_line -> line_err "closure lists cannot mix closure and non-closure values"
+                                            no ->
+                                                added_value_is_closure
+                                                    yes ->
+                                                        src_line -> line_err "closure list source must be an empty or closure list"
                         value_expr -> text.contains "." -> has_field_access
                         value_expr -> text.contains " -> " -> has_inner_pipeline
                         has_field_access
@@ -5431,6 +5649,8 @@ use result
             source -> back
     empty_strs -> set supported_option_return_types
     supported_option_return_types -> collections.add "Option<int>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<string>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<bool>" -> supported_option_return_types
     empty_strs -> set supported_result_return_types
     supported_result_return_types -> collections.add "Result<int,string>" -> supported_result_return_types
     supported_result_return_types -> collections.add "Result<int,#RangeError>" -> supported_result_return_types
@@ -5806,8 +6026,13 @@ use result
                                     yes ->
                                         expected_return_type == "Option<int>"
                                             yes ->
-                                                " __flow_callable_marker:int" -> set return_check_params
-                                                "    loop true -> optional\n        stop __flow_callable_marker\n    optional -> back" -> set return_check_body
+                                                "    loop true -> optional\n        stop 0\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<string>"
+                                            yes ->
+                                                "    loop true -> optional\n        stop \"\"\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<bool>"
+                                            yes ->
+                                                "    loop true -> optional\n        stop true\n    optional -> back" -> set return_check_body
                                 supported_result_return_types -> collections.contains expected_return_type -> is_supported_result_return_type
                                 is_supported_result_return_type
                                     yes ->
@@ -5820,6 +6045,14 @@ use result
                                         expected_return_type == "Result<int,#MathError>"
                                             yes ->
                                                 "    2 -> math.pow 3 -> back" -> set return_check_body
+                                expected_return_type -> text.starts_with "#" -> is_struct_return_type
+                                is_struct_return_type
+                                    yes ->
+                                        expected_return_type -> text.starts_with "#__FlowClosureEnv_" -> is_closure_environment_return_type
+                                        is_closure_environment_return_type == false
+                                            yes ->
+                                                expected_return_type -> text.remove 0 | "" -> struct_constructor_name
+                                                source -> b4c_struct_callable_marker struct_constructor_name -> return_check_body
                                 return_check_body -> text.is_empty -> unsupported_return_type
                                 unsupported_return_type
                                     yes ->

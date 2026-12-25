@@ -1,0 +1,27 @@
+use collections
+use io
+
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@make_transform offset:int factor:int
+    closure value:int extra:int move offset:int factor:int => value * factor + extra + offset -> transform
+    transform -> back
+
+@main
+    10 -> make_adder -> add_ten
+    20 -> make_adder -> add_twenty
+    2 -> make_transform 3 -> transform
+    collections.map_new -> empty_map
+    empty_map -> collections.put "first" add_ten -> one_callback
+    one_callback -> collections.put "second" add_twenty -> callbacks
+    callbacks -> set callbacks_copy
+    callbacks_copy -> collections.get_or "second" add_ten -> second_callback
+    5 -> second_callback -> second_result
+    second_result -> io.show
+    loop 10000
+        [1, 2, 3, 4] -> churn
+    callbacks_copy -> collections.get_or "first" add_ten -> first_callback
+    5 -> first_callback -> first_result
+    first_result -> io.show

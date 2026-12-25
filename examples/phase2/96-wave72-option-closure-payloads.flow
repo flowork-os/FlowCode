@@ -1,0 +1,41 @@
+use io
+use option
+
+@wrap_string value:string present:bool
+    loop present -> optional
+        stop value
+    optional -> back
+
+@make_string present:bool
+    closure value:string move present:bool => value -> wrap_string present -> optional
+    optional -> back
+
+@apply_string callback:fn(string) -> Option<string>
+    "alpha" -> callback -> first
+    "beta" -> callback -> second
+    first -> option.is_some -> io.show
+    first -> option.unwrap -> io.show
+    second -> option.is_some -> io.show
+    second -> option.unwrap -> io.show
+
+@wrap_bool value:bool present:bool
+    loop present -> optional
+        stop value
+    optional -> back
+
+@make_bool present:bool
+    closure value:bool move present:bool => value -> wrap_bool present -> optional
+    optional -> back
+
+@apply_bool callback:fn(bool) -> Option<bool>
+    true -> callback -> first
+    false -> callback -> second
+    first -> option.is_some -> io.show
+    first -> option.unwrap -> io.show
+    second -> option.is_none -> io.show
+
+@main
+    true -> make_string -> string_callback
+    string_callback -> apply_string -> strings_done
+    true -> make_bool -> bool_callback
+    bool_callback -> apply_bool -> bool_done

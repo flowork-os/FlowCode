@@ -42,7 +42,10 @@ use option
     5 -> transform 4 -> scaled
     scaled -> io.show
     [13, 17] -> make_reader -> reader
+    [] -> empty_readers
+    empty_readers -> collections.add reader -> reader_list
     loop 10000
         [1, 2, 3, 4] -> churn
-    0 -> reader -> first
+    reader_list -> collections.at 0 -> option.unwrap -> retained_reader
+    0 -> retained_reader -> first
     first -> io.show

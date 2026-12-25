@@ -1,0 +1,81 @@
+use collections
+use io
+use math
+use option
+use result
+
+#ClosurePoint
+    x:int
+    label:string
+    tags:list<string>
+
+@make_point tag:string
+    closure value:int move tag:string => ClosurePoint value tag [tag] -> point
+    point -> back
+
+@show_point point:#ClosurePoint
+    point.x -> io.show
+    point.label -> io.show
+    point.tags -> io.show
+
+@apply_points callback:fn(int) -> #ClosurePoint
+    3 -> callback -> first
+    first -> show_point
+    7 -> callback -> second
+    second -> show_point
+
+@make_reader
+    [1, 2] -> set captured
+    captured -> set alias
+    closure index:int move captured:list<int> => captured -> collections.at index -> option.unwrap -> read
+    [8, 9] -> set alias
+    read -> back
+
+@make_point_adder point:#ClosurePoint
+    closure value:int move point:#ClosurePoint => point.x + value -> add
+    add -> back
+
+@make_map_reader values:map<string,int>
+    closure key:string move values:map<string,int> => values -> collections.get_or key 0 -> read
+    read -> back
+
+@make_option_reader value:Option<int>
+    closure ignored:int move value:Option<int> => value -> option.unwrap -> read
+    read -> back
+
+@make_result_reader value:Result<int,#RangeError>
+    closure ignored:int move value:Result<int,#RangeError> => value -> result.unwrap -> read
+    read -> back
+
+@main
+    "tag" -> make_point -> callback
+    callback -> apply_points -> done
+    make_reader -> reader
+    0 -> reader -> io.show
+    1 -> reader -> io.show
+    ClosurePoint 40 "snapshot" ["stored"] -> captured_point
+    captured_point -> set point_alias
+    captured_point -> make_point_adder -> point_adder
+    ClosurePoint 90 "replacement" ["other"] -> replacement_point
+    mem.replace point_alias replacement_point -> prior_point
+    2 -> point_adder -> first_sum
+    first_sum -> io.show
+    3 -> point_adder -> second_sum
+    second_sum -> io.show
+    ["captured": 17] -> set captured_map
+    captured_map -> set map_alias
+    captured_map -> make_map_reader -> map_reader
+    ["captured": 99] -> set replacement_map
+    mem.replace map_alias replacement_map -> prior_map
+    loop 10000
+        [1, 2, 3, 4] -> churn
+    "captured" -> map_reader -> map_value
+    map_value -> io.show
+    [30] -> collections.at 0 -> option_value
+    option_value -> make_option_reader -> option_reader
+    0 -> option_reader -> option_value_result
+    option_value_result -> io.show
+    5 -> math.clamp 0 10 -> result_value
+    result_value -> make_result_reader -> result_reader
+    0 -> result_reader -> result_payload
+    result_payload -> io.show
