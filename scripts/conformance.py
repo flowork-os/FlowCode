@@ -2355,6 +2355,38 @@ def run_closure_map_storage_checks(td: str):
         )
 
 
+def run_closure_file_handle_lifetime_checks(td: str):
+    example = os.path.join(
+        FLOW_DIR, "examples/phase2/99-closure-file-handle-lifetime.flow"
+    )
+    native = os.path.join(td, "closure_file_handle_lifetime")
+    build = subprocess.run(
+        [FLOWC, "build", example, "-o", native, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert build.returncode == 0, (
+        f"closure file-handle lifetime failed to compile: "
+        f"rc={build.returncode} out={build.stdout!r} err={build.stderr!r}"
+    )
+    work = os.path.join(td, "closure_file_handle_lifetime_work")
+    os.makedirs(work, exist_ok=True)
+    run = subprocess.run(
+        [native], cwd=work, env=ZR_ENV, capture_output=True, text=True, timeout=10
+    )
+    expected = (
+        "open_failed=0,closed_failed=1,close_after_close_failed=true,"
+        "reused_failed=1,handle_changed=true,reused_close_failed=true,"
+        "live_written=4,active_contents=stale,contents=live\n"
+    )
+    assert run.returncode == 0 and run.stdout == expected, (
+        f"closure file-handle lifetime output mismatch: "
+        f"rc={run.returncode} out={run.stdout!r} err={run.stderr!r}"
+    )
+    print("CLOSURE_FILE_HANDLE_LIFETIME=OK")
+
+
 def run_w55_closure_callback_param_checks(td: str):
     example = os.path.join(
         FLOW_DIR, "examples/phase2/87-closure-callback-parameter.flow"
@@ -4012,6 +4044,7 @@ def main():
         run_w53_nested_named_closure_alias_checks(td)
         run_w54_escaping_closure_value_checks(td)
         run_closure_map_storage_checks(td)
+        run_closure_file_handle_lifetime_checks(td)
         run_w55_closure_callback_param_checks(td)
         run_w56_closure_callback_param_ops_checks(td)
         run_w57_closure_callback_param_option_result_checks(td)

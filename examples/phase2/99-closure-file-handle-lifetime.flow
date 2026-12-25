@@ -1,0 +1,26 @@
+use fs
+use io
+use result
+
+@make_writer handle:int
+    closure value:int move handle:int => fs.write_chunk handle "stale" -> result.is_err -> failed
+    failed -> back
+
+@main
+    fs.open "closure-handle-a.txt" "w" -> result.unwrap -> first
+    first -> make_writer -> stale_writer
+    0 -> stale_writer -> open_failed
+    fs.close first -> result.unwrap -> _
+    0 -> stale_writer -> closed_failed
+    fs.close first -> result.is_err -> close_after_close_failed
+    fs.open "closure-handle-b.txt" "w" -> result.unwrap -> second
+    first != second -> handle_changed
+    fs.close first -> result.is_err -> reused_close_failed
+    fs.write_chunk second "live" -> result.unwrap -> live_written
+    0 -> stale_writer -> reused_failed
+    fs.close second -> result.unwrap -> _
+    fs.read "closure-handle-a.txt" -> result.unwrap -> active_contents
+    fs.read "closure-handle-b.txt" -> result.unwrap -> contents
+    "open_failed=$open_failed,closed_failed=$closed_failed,close_after_close_failed=$close_after_close_failed,reused_failed=$reused_failed,handle_changed=$handle_changed,reused_close_failed=$reused_close_failed,live_written=$live_written,active_contents=$active_contents,contents=$contents" -> io.show
+    fs.remove "closure-handle-a.txt" -> result.unwrap -> _
+    fs.remove "closure-handle-b.txt" -> result.unwrap -> _

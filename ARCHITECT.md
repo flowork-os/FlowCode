@@ -46,7 +46,7 @@ bin/flow_debug                         conservative mark-sweep GC)
 ### Design Pillars
 
 1. **Zero runtime dependencies:** Every binary in `bin/` is a static two-segment W^X Linux `x86_64` ELF64 executable (`ET_EXEC`, `EM_X86_64`) with no dynamic linker, no `DT_NEEDED`, and no external libc dependency.
-2. **Self-hosted fixed point:** `bin/flowc` compiles its own merged source (`compiler_fc/flowc.flow`, `2,402,775` B) into a byte-identical binary (`1,491,091` B).
+2. **Self-hosted fixed point:** `bin/flowc` compiles its own merged source (`compiler_fc/flowc.flow`, `2,404,858` B) into a byte-identical binary (`1,493,819` B).
 3. **Explicit capabilities & failure semantics:** Side effects flow through explicit standard-library modules (`io`, `fs`, `sys`, `debug`). Errors and absence are represented explicitly via `Option<T>` and `Result<T, E>` with `| propagate` or lazy fallbacks.
 4. **Strict freestanding isolation:** Hardware intrinsics (`port.*`, `mmio.*`, `cpu.*`) and fixed-address `@global` bindings exist exclusively inside `flow_freestanding`; hosted OS modules and syscalls are rejected at compile time. Global bindings alias caller-selected physical addresses and do not allocate or validate the kernel memory map.
 5. **Deterministic outputs:** `.flowc` (`FLWC` v1/v2), formatted source (`flow_fmt`), and `.flowpkg` (`FLPK` v2 with v1 compatibility) use canonical encoding/order and integrity checks.
@@ -55,14 +55,14 @@ bin/flow_debug                         conservative mark-sweep GC)
 
 ## 2. Active Repository & Module Inventory
 
-### 2.1 Self-Hosted Sources (`compiler_fc/`, total `93,895` lines including generated `flowc.flow`)
+### 2.1 Self-Hosted Sources (`compiler_fc/`, total `93,941` lines including generated `flowc.flow`)
 
 | File | Lines | Size (B) | Responsibility |
 |---|---:|---:|---|
 | `compiler_fc/flow.flow` | 243 | 14,170 | Unified CLI dispatcher (`bin/flow`); resolves sibling tools and routes compiler, formatter, test, debugger, package, LSP, and freestanding commands. |
-| `compiler_fc/flowc.flow` | 40,247 | 2,402,775 | Merged self-hosted compiler (`main.flow` + `native_x64.flow`) generated via `scripts/gen-flowc.py`. |
+| `compiler_fc/flowc.flow` | 40,270 | 2,404,858 | Merged self-hosted compiler (`main.flow` + `native_x64.flow`) generated via `scripts/gen-flowc.py`. |
 | `compiler_fc/main.flow` | 13,974 | 951,963 | Lexer, indentation-aware parser, module loader, type checker, compile-time preprocessing (Waves 39–76 closure lowering, exact structural returns, concrete environment tracking through homogeneous list/map storage, and move-capture validation), and deterministic `FLWC v1`/`v2` bytecode emitter. Unsupported Option/Result, aggregate, and closure-container forms remain explicit boundaries. |
-| `compiler_fc/native_x64.flow` | 25,681 | 1,432,194 | Native Linux `x86_64` ELF64 machine-code backend, runtime/GC emitter, optimization passes, execution-budget support, six-round closure return/error inference, structural callable scalar and primitive-list return validation through two list levels, and differing-Result-branch rejection. |
+| `compiler_fc/native_x64.flow` | 25,704 | 1,434,277 | Native Linux `x86_64` ELF64 machine-code backend, runtime/GC emitter, optimization passes, execution-budget support, generation-checked revocable file handles, six-round closure return/error inference, structural callable scalar and primitive-list return validation through two list levels, and differing-Result-branch rejection. |
 | `compiler_fc/flow_fmt.flow` | 288 | 8,854 | Deterministic 4-space indentation formatter. |
 | `compiler_fc/flow_test.flow` | 267 | 9,840 | Native test runner for `#[test]` and `@test_*` functions. |
 | `compiler_fc/flow_debug.flow` | 6,388 | 556,371 | `.flowc` inspector, disassembler, VM, interactive debugger, and symbolication; includes map initialization for `collections.map_new`, closure-map value transport, and finite-float value formatting. |
@@ -71,12 +71,12 @@ bin/flow_debug                         conservative mark-sweep GC)
 | `compiler_fc/flow_freestanding.flow` | 1,799 | 90,229 | Freestanding `@no_std` / `@kernel` compiler for Multiboot2, PVH, UEFI PE32+, raw `--flat`, fixed-address globals, and isolated raw-memory primitives. |
 | `compiler_fc/flow_wasm.flow` | 2,463 | 156,944 | Self-hosted WebAssembly v1 compiler with objects, maps, mark-sweep GC, and a bounded multiple-integer-capture closure subset. |
 
-### 2.2 Prebuilt Release Toolchain (`bin/`, total `2,171,446` B)
+### 2.2 Prebuilt Release Toolchain (`bin/`, total `2,174,174` B)
 
 | Binary | Size (B) | SHA-256 |
 |---|---:|---|
 | `bin/flow` | 17,819 | `2f85256b37878a56ba9115fb6cec2878a0cf25b1e7d91d09d06f1333f4733fc3` |
-| `bin/flowc` | 1,491,091 | `98bc710fb15a71e10e2e46fa59c70f61393d3132f7023f8483afec03353eb379` |
+| `bin/flowc` | 1,493,819 | `b5bf999cf32d83011bf66b784b2c9c8616744ec31d92db91a179f20a31b7c81b` |
 | `bin/flow_fmt` | 17,227 | `9c1a91ff8c708f0356b98e3d61413076552335c79a328933744d8eaae268c405` |
 | `bin/flow_test` | 25,147 | `e6e3926febaacf114d0e71bb4faf0d83918cf5e8ad0e9fe7054acec016568a9e` |
 | `bin/flow_debug` | 280,029 | `598497212955f5f86ee25c9815d8ca8392ed04f28b57e52ef978f6c32ba5149f` |
@@ -108,7 +108,7 @@ The reusable native host in `examples/phase4/task_counter_host/` uses the Slint 
 ## 3. Compilation Pipeline (Source → Artifact → Native ELF64)
 
 1. **CLI Routing (`bin/flow`):** Parses subcommand, validates argument presence, and invokes the sibling tool inside `bin/`.
-2. **Preprocessing & Module Loading (`flowc`):** Resolves local `.flow` imports relative to the entry project directory, rewrites `use module as alias` references, rejects import cycles and private (`_`-prefixed) member references, and runs the source prepasses. Waves 39–57 lower explicitly typed inline closures and local named reusable callback aliases for list and Option/Result operations; Wave 54 adds generated concrete environment structs and invokers for returned/stored closures. Waves 55–57 support typed closure parameters as list/Option/Result callbacks. Wave 60 specializes structural `fn(Args...) -> Return` callback parameters to concrete environment types and checks input arity/types; Waves 61–68 validate scalar, one-level primitive-list, and exact depth-two primitive-list returns. Waves 69–72 verify `Option<int|string|bool>` callback returns with explicit rejection of unsupported payloads; Waves 70–71 cover selected `Result` returns and reject differing-payload branches. Wave 73 adds typed struct-return markers and exact struct identity checks. Exact signature matching rejects unsupported nested and aggregate signatures. The generic-aware argument splitter preserves `->` in collection-valued callable signatures. The native prepass carries Result error-payload metadata through direct/forward returns and validates branch consistency. Closure bodies support multi-stage pipelines; typed `move` captures are forwarded, nested aliases forward calls/captures, and moved bindings are rejected. Native `filter_map` and `for_each` validate callback return types (`Option<T>` and `unit`). Broader storage, complete ownership/resource semantics, VM float arithmetic/comparison, and end-to-end lifecycle remain open; no `.flowc` wire-format change has been introduced.
+2. **Preprocessing & Module Loading (`flowc`):** Resolves local `.flow` imports relative to the entry project directory, rewrites `use module as alias` references, rejects import cycles and private (`_`-prefixed) member references, and runs the source prepasses. Waves 39–57 lower explicitly typed inline closures and local named reusable callback aliases for list and Option/Result operations; Wave 54 adds generated concrete environment structs and invokers for returned/stored closures. Waves 55–57 support typed closure parameters as list/Option/Result callbacks. Wave 60 specializes structural `fn(Args...) -> Return` callback parameters to concrete environment types and checks input arity/types; Waves 61–68 validate scalar, one-level primitive-list, and exact depth-two primitive-list returns. Waves 69–72 verify `Option<int|string|bool>` callback returns with explicit rejection of unsupported payloads; Waves 70–71 cover selected `Result` returns and reject differing-payload branches. Wave 73 adds typed struct-return markers and exact struct identity checks. Exact signature matching rejects unsupported nested and aggregate signatures. The generic-aware argument splitter preserves `->` in collection-valued callable signatures. The native prepass carries Result error-payload metadata through direct/forward returns and validates branch consistency. Closure bodies support multi-stage pipelines; typed `move` captures are forwarded, nested aliases forward calls/captures, and moved bindings are rejected. Native `filter_map` and `for_each` validate callback return types (`Option<T>` and `unit`). Native file-handle captures use copyable, generation-checked revocable tokens; broader ownership/drop types, VM float arithmetic/comparison, WASM storage parity, and end-to-end lifecycle remain open. No `.flowc` wire-format change has been introduced.
 3. **Lexing & Parsing:** Converts UTF-8 source into positioned tokens with significant 4-space indentation blocks (`INDENT`/`DEDENT`), string interpolation segments (`$id`), struct/enum declarations, pipelines (`->`), and `#[test]` attributes.
 4. **Static Checking & Diagnostics:** Validates symbol scopes, immutability, function/stdlib signatures, `#Enum`/`match` exhaustiveness and duplicate-arm absence, and emits non-fatal unused-result warnings (`--no-warnings` suppresses warnings only, never errors).
 5. **Deterministic Bytecode Emission (`FLWC` v1/v2):** Emits `FLWC v1` for enum-free programs and `FLWC v2` (adds `enums` table and opcodes `39..41`) when enums are declared. All counts and tables are ordered deterministically with zero timestamps or host paths.
@@ -172,6 +172,8 @@ Detailed contract: [doc/NATIVE_ABI_V1.md](./doc/NATIVE_ABI_V1.md).
 ### 5.4 Hosted Linux Syscalls Used
 
 `sys_read` (`0`), `sys_write` (`1`), `sys_close` (`3`), `sys_stat` (`4`), `sys_lstat` (`6`), `sys_mmap` (`9`), `sys_munmap` (`11`), `sys_rename` (`82`), `sys_mkdir` (`83`), `sys_rmdir` (`84`), `sys_unlink` (`87`), `sys_getdents64` (`217`), `sys_clock_gettime` (`228`), `sys_openat` (`257` with `O_NOFOLLOW` on writes), `sys_exit` (`60`).
+
+The native file runtime keeps 64 records of 32 bytes in a 4 KiB mapping and stores 64 generation counters in the remaining table area. A public handle is `generation * 64 + slot + 1`; handle operations resolve both the slot and generation and reject inactive or stale tokens. Handles are copyable aliases, so `fs.close` invalidates every alias; a reused slot receives a new generation. Explicit close remains the normal resource policy, with close-all cleanup on process exit. This prevents a captured stale handle from affecting a later file but does not provide unique ownership or deterministic `Drop`.
 
 ---
 
