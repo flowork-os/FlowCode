@@ -1,0 +1,40 @@
+use collections
+use io
+use result
+
+@wrap_int_once values:list<int>
+    [values] -> nested
+    nested -> back
+
+@wrap_int_twice values:list<list<int>>
+    [values] -> nested
+    nested -> back
+
+@wrap_int_thrice values:list<list<list<int>>>
+    [values] -> nested
+    nested -> back
+
+@make_taker values:list<list<list<list<int>>>>
+    closure count:int move values:list<list<list<list<int>>>> => values -> collections.take count -> result
+    result -> back
+
+@make_skipper values:list<list<list<list<int>>>>
+    closure count:int move values:list<list<list<list<int>>>> => values -> collections.skip count -> result
+    result -> back
+
+@apply_taker callback:fn(int) -> Result<list<list<list<list<int>>>>,#BoundsError>
+    1 -> callback -> taken
+    taken -> result.is_ok -> io.show
+    taken -> result.unwrap -> collections.count -> io.show
+    -1 -> callback -> failed
+    failed -> result.is_err -> io.show
+
+@main
+    [4, 5] -> wrap_int_once -> once
+    once -> wrap_int_twice -> twice
+    twice -> wrap_int_thrice -> values
+    values -> make_taker -> take_callback
+    take_callback -> apply_taker -> take_done
+    values -> make_skipper -> skip_callback
+    skip_callback -> apply_taker -> skip_done
+    0 -> back

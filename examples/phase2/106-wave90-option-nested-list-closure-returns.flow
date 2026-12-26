@@ -1,0 +1,33 @@
+use io
+use option
+
+@wrap_int values:list<int>
+    [values] -> nested
+    nested -> back
+
+@make_optional values:list<list<int>> present:bool
+    loop present -> result
+        stop values
+    result -> back
+
+@make_callback present:bool
+    closure value:list<int> move present:bool => value -> wrap_int -> make_optional present -> result
+    result -> back
+
+@apply_some callback:fn(list<int>) -> Option<list<list<int>>>
+    [1] -> callback -> first
+    first -> option.is_some -> io.show
+    first -> option.unwrap -> io.show
+    [2] -> callback -> second
+    second -> option.unwrap -> io.show
+
+@apply_none callback:fn(list<int>) -> Option<list<list<int>>>
+    [3] -> callback -> result
+    result -> option.is_none -> io.show
+
+@main
+    true -> make_callback -> some_callback
+    some_callback -> apply_some -> some_done
+    false -> make_callback -> none_callback
+    none_callback -> apply_none -> none_done
+    0 -> back

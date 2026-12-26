@@ -304,11 +304,6 @@ use char
     exponent == 2047
         yes ->
             "non-finite float constants are not supported by flow_debug VM" -> debug.fail
-    negative
-        yes ->
-            unsigned_bits == 0
-                yes ->
-                    "0" -> back
     0.0 -> set significand
     0 -> set scale_exponent
     exponent == 0
@@ -323,7 +318,17 @@ use char
     negative
         yes ->
             0.0 - decoded -> decoded
-    "${decoded}" -> back
+    decoded -> back
+
+// Keep the legacy unit tag 14; use 19 for list payloads to avoid its collision.
+@vm_option_wrap_kind payload_kind:int
+    payload_kind == 0
+        yes ->
+            14 -> back
+    payload_kind == 4
+        yes ->
+            19 -> back
+    payload_kind + 10 -> back
 
 @vm_fmt_val vk:int vi:int vs:string dbg:bool depth:int ar_off:list<int> ar_len:list<int> ar_tag:list<int> el_k:list<int> el_i:list<int> el_s:list<string> mp_off:list<int> mp_len:list<int> me_key:list<string> me_k:list<int> me_i:list<int> me_s:list<string> st_names:list<string> st_fstarts:list<int> st_fcounts:list<int> st_fnames:list<string>
     depth > 16
@@ -428,15 +433,20 @@ use char
         yes ->
             "Some(())" -> back
     vk >= 11 -> is_sm_lo
-    vk <= 17 -> is_sm_hi
+    vk <= 18 -> is_sm_hi
     is_sm_lo and is_sm_hi
         yes ->
             vk - 10 -> f_inner_k
             depth + 1 -> nd_sm
             f_inner_k -> vm_fmt_val vi vs dbg nd_sm ar_off ar_len ar_tag el_k el_i el_s mp_off mp_len me_key me_k me_i me_s st_names st_fstarts st_fcounts st_fnames -> f_inner_s
             "Some(" -> text.append f_inner_s -> text.append ")" -> back
+    vk == 19
+        yes ->
+            depth + 1 -> nd_list_option
+            4 -> vm_fmt_val vi vs dbg nd_list_option ar_off ar_len ar_tag el_k el_i el_s mp_off mp_len me_key me_k me_i me_s st_names st_fstarts st_fcounts st_fnames -> f_inner_s
+            "Some(" -> text.append f_inner_s -> text.append ")" -> back
     vk >= 20 -> is_ok_lo
-    vk <= 27 -> is_ok_hi
+    vk <= 28 -> is_ok_hi
     is_ok_lo and is_ok_hi
         yes ->
             vk - 20 -> f_inner_k
@@ -551,6 +561,9 @@ use char
             lk == 14
                 yes ->
                     0 -> back
+            lk == 19
+                yes ->
+                    4 -> vm_cmp_val li ls 4 ri rs depth ar_off ar_len el_k el_i el_s -> back
             lk >= 11 -> cmp_s_lo
             lk <= 13 -> cmp_s_hi
             cmp_s_lo and cmp_s_hi
@@ -1551,9 +1564,16 @@ use char
                                                 ck == 2
                                                     yes ->
                                                         c_ints -> collections.at oa | 0 -> float_bits
-                                                        float_bits -> vm_float_from_bits -> float_text
+                                                        float_bits -> vm_float_from_bits -> float_value
+                                                        0 - 9223372036854775807 - 1 -> float_int_min
+                                                        float_bits == float_int_min -> is_negative_zero
+                                                        is_negative_zero
+                                                            yes ->
+                                                                "0" -> float_text
+                                                            no ->
+                                                                "${float_value}" -> float_text
                                                         st_k -> collections.add 8 -> st_k
-                                                        st_i -> collections.add 0 -> st_i
+                                                        st_i -> collections.add float_bits -> st_i
                                                         st_s -> collections.add float_text -> st_s
                                                 true -> op_ok
 
@@ -1697,6 +1717,8 @@ use char
                                                             yes ->
                                                                 "unsupported float unary operation in flow_debug VM" -> debug.fail
                                                         vs -> text.starts_with "-" -> has_negative_sign
+                                                        0 - 9223372036854775807 - 1 -> float_sign_bit
+                                                        vi -> math.bit_xor float_sign_bit -> negated_bits
                                                         vs == "0" -> is_positive_zero
                                                         vs == "-0" -> is_negative_zero
                                                         is_positive_zero or is_negative_zero -> is_zero
@@ -1711,7 +1733,7 @@ use char
                                                                     no ->
                                                                         "-" -> text.append vs -> negative_text
                                                         st_k -> collections.add 8 -> st_k
-                                                        st_i -> collections.add 0 -> st_i
+                                                        st_i -> collections.add negated_bits -> st_i
                                                         st_s -> collections.add negative_text -> st_s
                                                     no ->
                                                         oa == 0
@@ -2604,34 +2626,83 @@ use char
                                                                                 true -> op_ok
                                                                         fname_s == "clamp"
                                                                             yes ->
-                                                                                st_i -> collections.last | 0 -> chi
+                                                                                st_k -> collections.last | 0 -> c_hi_kind
+                                                                                st_i -> collections.last | 0 -> chi_bits
+                                                                                st_s -> collections.last | "" -> chi_text
                                                                                 st_k -> collections.remove_last -> st_k
                                                                                 st_i -> collections.remove_last -> st_i
                                                                                 st_s -> collections.remove_last -> st_s
-                                                                                st_i -> collections.last | 0 -> clo
+                                                                                st_k -> collections.last | 0 -> c_lo_kind
+                                                                                st_i -> collections.last | 0 -> clo_bits
+                                                                                st_s -> collections.last | "" -> clo_text
                                                                                 st_k -> collections.remove_last -> st_k
                                                                                 st_i -> collections.remove_last -> st_i
                                                                                 st_s -> collections.remove_last -> st_s
-                                                                                st_i -> collections.last | 0 -> cval
+                                                                                st_k -> collections.last | 0 -> c_value_kind
+                                                                                st_i -> collections.last | 0 -> cval_bits
+                                                                                st_s -> collections.last | "" -> cval_text
                                                                                 st_k -> collections.remove_last -> st_k
                                                                                 st_i -> collections.remove_last -> st_i
                                                                                 st_s -> collections.remove_last -> st_s
-                                                                                clo > chi
+                                                                                c_hi_kind == 8 and c_lo_kind == 8 -> c_bounds_are_float
+                                                                                c_bounds_are_float and c_value_kind == 8 -> c_all_float
+                                                                                c_all_float
                                                                                     yes ->
-                                                                                        st_k -> collections.add 33 -> st_k
-                                                                                        st_i -> collections.add 0 -> st_i
-                                                                                        st_s -> collections.add "RangeError { message: minimum exceeds maximum }" -> st_s
+                                                                                        cval_bits -> vm_float_from_bits -> cval_float
+                                                                                        clo_bits -> vm_float_from_bits -> clo_float
+                                                                                        chi_bits -> vm_float_from_bits -> chi_float
+                                                                                        clo_float > chi_float -> c_reversed
+                                                                                        clo_float != clo_float -> c_min_nan
+                                                                                        chi_float != chi_float -> c_max_nan
+                                                                                        c_reversed or c_min_nan -> c_invalid_bounds_1
+                                                                                        c_invalid_bounds_1 or c_max_nan -> c_invalid_bounds
+                                                                                        c_invalid_bounds
+                                                                                            yes ->
+                                                                                                st_k -> collections.add 33 -> st_k
+                                                                                                st_i -> collections.add 0 -> st_i
+                                                                                                st_s -> collections.add "RangeError { message: minimum exceeds maximum }" -> st_s
+                                                                                            no ->
+                                                                                                cval_float -> set c_result_float
+                                                                                                cval_bits -> set c_result_bits
+                                                                                                cval_text -> set c_result_text
+                                                                                                cval_float < clo_float
+                                                                                                    yes ->
+                                                                                                        clo_float -> c_result_float
+                                                                                                        clo_bits -> c_result_bits
+                                                                                                        clo_text -> c_result_text
+                                                                                                cval_float > chi_float
+                                                                                                    yes ->
+                                                                                                        chi_float -> c_result_float
+                                                                                                        chi_bits -> c_result_bits
+                                                                                                        chi_text -> c_result_text
+                                                                                                st_k -> collections.add 28 -> st_k
+                                                                                                st_i -> collections.add c_result_bits -> st_i
+                                                                                                st_s -> collections.add c_result_text -> st_s
                                                                                     no ->
-                                                                                        cval -> set cres
-                                                                                        cres < clo
+                                                                                        chi_bits -> set chi
+                                                                                        clo_bits -> set clo
+                                                                                        cval_bits -> set cval
+                                                                                        c_hi_kind == 1 and c_lo_kind == 1 -> c_bounds_are_int
+                                                                                        c_bounds_are_int and c_value_kind == 1 -> c_all_int
+                                                                                        c_all_int == false
                                                                                             yes ->
-                                                                                                clo -> cres
-                                                                                        cres > chi
+                                                                                                "math.clamp expects three matching numeric values in flow_debug VM" -> debug.fail
+                                                                                        clo > chi
                                                                                             yes ->
-                                                                                                chi -> cres
-                                                                                        st_k -> collections.add 21 -> st_k
-                                                                                        st_i -> collections.add cres -> st_i
-                                                                                        st_s -> collections.add "" -> st_s
+                                                                                                st_k -> collections.add 33 -> st_k
+                                                                                                st_i -> collections.add 0 -> st_i
+                                                                                                st_s -> collections.add "RangeError { message: minimum exceeds maximum }" -> st_s
+                                                                                            no ->
+                                                                                                cval -> set cres
+                                                                                                cres < clo
+                                                                                                    yes ->
+                                                                                                        clo -> cres
+                                                                                                cres > chi
+                                                                                                    yes ->
+                                                                                                        chi -> cres
+                                                                                                st_k -> collections.add 21 -> st_k
+                                                                                                st_i -> collections.add cres -> st_i
+                                                                                                st_s -> collections.add "" -> st_s
                                                                                 true -> op_ok
                                                                         fname_s == "checked_add"
                                                                             yes ->
@@ -2890,7 +2961,7 @@ use char
                                                                                 st_i -> collections.remove_last -> st_i
                                                                                 st_s -> collections.remove_last -> st_s
                                                                                 vk >= 11 -> o_lo
-                                                                                vk <= 14 -> o_hi
+                                                                                vk <= 19 -> o_hi
                                                                                 o_lo and o_hi -> o_ok
                                                                                 0 -> set obv
                                                                                 o_ok
@@ -2926,6 +2997,12 @@ use char
                                                                                 vk == 14
                                                                                     yes ->
                                                                                         0 -> uk
+                                                                                vk == 19
+                                                                                    yes ->
+                                                                                        4 -> uk
+                                                                                vk == 18
+                                                                                    yes ->
+                                                                                        8 -> uk
                                                                                 vk == 15
                                                                                     yes ->
                                                                                         5 -> uk
@@ -2982,7 +3059,11 @@ use char
                                                                                             yes ->
                                                                                                 20 -> okr_pk
                                                                                             no ->
-                                                                                                okr_ok + 10 -> okr_pk
+                                                                                                okr_ok == 19
+                                                                                                    yes ->
+                                                                                                        24 -> okr_pk
+                                                                                                    no ->
+                                                                                                        okr_ok + 10 -> okr_pk
                                                                                         st_k -> collections.add okr_pk -> st_k
                                                                                         st_i -> collections.add okr_oi -> st_i
                                                                                         st_s -> collections.add okr_os -> st_s
@@ -3003,6 +3084,12 @@ use char
                                                                                 exp_k == 14
                                                                                     yes ->
                                                                                         0 -> exp_uk
+                                                                                exp_k == 19
+                                                                                    yes ->
+                                                                                        4 -> exp_uk
+                                                                                exp_k == 18
+                                                                                    yes ->
+                                                                                        8 -> exp_uk
                                                                                 exp_k >= 11 -> exp_lo
                                                                                 exp_k <= 13 -> exp_hi
                                                                                 exp_lo and exp_hi -> exp_ok
@@ -3025,7 +3112,7 @@ use char
                                                                                 st_i -> collections.remove_last -> st_i
                                                                                 st_s -> collections.remove_last -> st_s
                                                                                 vk >= 20 -> rk_lo
-                                                                                vk <= 27 -> rk_hi
+                                                                                vk <= 28 -> rk_hi
                                                                                 rk_lo and rk_hi -> rk_ok
                                                                                 0 -> set rbv
                                                                                 rk_ok
@@ -3061,7 +3148,7 @@ use char
                                                                                 st_i -> collections.remove_last -> st_i
                                                                                 st_s -> collections.remove_last -> st_s
                                                                                 vk >= 20 -> ur_lo
-                                                                                vk <= 27 -> ur_hi
+                                                                                vk <= 28 -> ur_hi
                                                                                 ur_lo and ur_hi -> ur_ok
                                                                                 ur_ok == false
                                                                                     yes ->
@@ -3084,7 +3171,7 @@ use char
                                                                                 st_i -> collections.remove_last -> st_i
                                                                                 st_s -> collections.remove_last -> st_s
                                                                                 rexp_k >= 20 -> rexp_lo
-                                                                                rexp_k <= 27 -> rexp_hi
+                                                                                rexp_k <= 28 -> rexp_hi
                                                                                 rexp_lo and rexp_hi -> rexp_ok
                                                                                 rexp_ok == false
                                                                                     yes ->
@@ -3172,11 +3259,7 @@ use char
                                                                                         el_k -> collections.at epos | 0 -> ek_v
                                                                                         el_i -> collections.at epos | 0 -> ei_v
                                                                                         el_s -> collections.at epos | "" -> es_v
-                                                                                        ek_v == 0
-                                                                                            yes ->
-                                                                                                14 -> wk
-                                                                                            no ->
-                                                                                                ek_v + 10 -> wk
+                                                                                        ek_v -> vm_option_wrap_kind -> wk
                                                                                         st_k -> collections.add wk -> st_k
                                                                                         st_i -> collections.add ei_v -> st_i
                                                                                         st_s -> collections.add es_v -> st_s
@@ -3220,11 +3303,7 @@ use char
                                                                                     find_idx + 1 -> find_idx
                                                                                 find_found
                                                                                     yes ->
-                                                                                        find_ek == 0
-                                                                                            yes ->
-                                                                                                14 -> find_wrap_kind
-                                                                                            no ->
-                                                                                                find_ek + 10 -> find_wrap_kind
+                                                                                        find_ek -> vm_option_wrap_kind -> find_wrap_kind
                                                                                         st_k -> collections.add find_wrap_kind -> st_k
                                                                                         st_i -> collections.add find_ei -> st_i
                                                                                         st_s -> collections.add find_es -> st_s
@@ -3246,11 +3325,7 @@ use char
                                                                                         el_k -> collections.at boff | 0 -> ek_v
                                                                                         el_i -> collections.at boff | 0 -> ei_v
                                                                                         el_s -> collections.at boff | "" -> es_v
-                                                                                        ek_v == 0
-                                                                                            yes ->
-                                                                                                14 -> wk
-                                                                                            no ->
-                                                                                                ek_v + 10 -> wk
+                                                                                        ek_v -> vm_option_wrap_kind -> wk
                                                                                         st_k -> collections.add wk -> st_k
                                                                                         st_i -> collections.add ei_v -> st_i
                                                                                         st_s -> collections.add es_v -> st_s
@@ -3273,11 +3348,7 @@ use char
                                                                                         el_k -> collections.at epos | 0 -> ek_v
                                                                                         el_i -> collections.at epos | 0 -> ei_v
                                                                                         el_s -> collections.at epos | "" -> es_v
-                                                                                        ek_v == 0
-                                                                                            yes ->
-                                                                                                14 -> wk
-                                                                                            no ->
-                                                                                                ek_v + 10 -> wk
+                                                                                        ek_v -> vm_option_wrap_kind -> wk
                                                                                         st_k -> collections.add wk -> st_k
                                                                                         st_i -> collections.add ei_v -> st_i
                                                                                         st_s -> collections.add es_v -> st_s
@@ -3408,11 +3479,7 @@ use char
                                                                                     mg_i + 1 -> mg_i
                                                                                 mg_found == 1
                                                                                     yes ->
-                                                                                        mg_vk == 0
-                                                                                            yes ->
-                                                                                                14 -> mg_wk
-                                                                                            no ->
-                                                                                                mg_vk + 10 -> mg_wk
+                                                                                        mg_vk -> vm_option_wrap_kind -> mg_wk
                                                                                         st_k -> collections.add mg_wk -> st_k
                                                                                         st_i -> collections.add mg_vi -> st_i
                                                                                         st_s -> collections.add mg_vs -> st_s
@@ -4810,10 +4877,10 @@ use char
                                                 oa == 0
                                                     yes ->
                                                         cb_wk >= 11 -> cb_is_some_lo
-                                                        cb_wk <= 14 -> cb_is_some_hi
+                                                        cb_wk <= 19 -> cb_is_some_hi
                                                         cb_is_some_lo and cb_is_some_hi -> cb_match
                                                         cb_wk >= 20 -> cb_is_ok_lo
-                                                        cb_wk <= 23 -> cb_is_ok_hi
+                                                        cb_wk <= 28 -> cb_is_ok_hi
                                                         cb_is_ok_lo and cb_is_ok_hi -> cb_ok_match
                                                         cb_match or cb_ok_match -> cb_match
                                                 oa == 1
@@ -4824,10 +4891,10 @@ use char
                                                 oa == 2
                                                     yes ->
                                                         cb_wk >= 11 -> cb_is_some_lo2
-                                                        cb_wk <= 14 -> cb_is_some_hi2
+                                                        cb_wk <= 19 -> cb_is_some_hi2
                                                         cb_is_some_lo2 and cb_is_some_hi2 -> cb_match
                                                         cb_wk >= 20 -> cb_is_ok_lo2
-                                                        cb_wk <= 23 -> cb_is_ok_hi2
+                                                        cb_wk <= 28 -> cb_is_ok_hi2
                                                         cb_is_ok_lo2 and cb_is_ok_hi2 -> cb_ok_match2
                                                         cb_match or cb_ok_match2 -> cb_match
                                                 cb_match
@@ -4860,13 +4927,17 @@ use char
                                                                         cb_wk - 30 -> cb_payload_kind
                                                                     no ->
                                                                         cb_wk >= 20 -> cb_result_lo
-                                                                        cb_wk <= 23 -> cb_result_hi
+                                                                        cb_wk <= 28 -> cb_result_hi
                                                                         cb_result_lo and cb_result_hi -> cb_result_payload
                                                                         cb_result_payload
                                                                             yes ->
                                                                                 cb_wk - 20 -> cb_payload_kind
                                                                             no ->
-                                                                                cb_wk - 10 -> cb_payload_kind
+                                                                                cb_wk == 19
+                                                                                    yes ->
+                                                                                        4 -> cb_payload_kind
+                                                                                    no ->
+                                                                                        cb_wk - 10 -> cb_payload_kind
                                                         st_k -> collections.add cb_payload_kind -> st_k
                                                         st_i -> collections.add cb_wi -> st_i
                                                         st_s -> collections.add cb_ws -> st_s
@@ -5248,7 +5319,7 @@ use char
                                                                 ret_cbop == 1
                                                                     yes ->
                                                                         ret_cbwrap >= 20 -> ret_is_result
-                                                                        ret_cbwrap <= 23 -> ret_is_ok
+                                                                        ret_cbwrap <= 28 -> ret_is_ok
                                                                         ret_is_result and ret_is_ok -> ret_wrap_base
                                                                         ret_wrap_base
                                                                             yes ->
@@ -5265,7 +5336,11 @@ use char
                                                                     yes ->
                                                                         14 -> ret_wrapped_kind
                                                                     no ->
-                                                                        ret_wrapped_kind0 -> ret_wrapped_kind
+                                                                        ret_base == 10
+                                                                            yes ->
+                                                                                ret_payload_kind -> vm_option_wrap_kind -> ret_wrapped_kind
+                                                                            no ->
+                                                                                ret_wrapped_kind0 -> ret_wrapped_kind
                                                                 st_k -> collections.remove_last -> st_k
                                                                 st_k -> collections.add ret_wrapped_kind -> st_k
                                                 ret_cbop >= 4
@@ -5288,7 +5363,7 @@ use char
                                                                     yes ->
                                                                         st_k -> collections.last | 0 -> ret_filter_map_kind
                                                                         ret_filter_map_kind >= 11 -> ret_fm_lo
-                                                                        ret_filter_map_kind <= 14 -> ret_fm_hi
+                                                                        ret_filter_map_kind <= 19 -> ret_fm_hi
                                                                         ret_fm_lo and ret_fm_hi -> ret_col_append
                                                                 ret_cbop == 6
                                                                     yes ->
@@ -5304,7 +5379,11 @@ use char
                                                                                     yes ->
                                                                                         0 -> ret_col_val_kind
                                                                                     no ->
-                                                                                        ret_filter_map_kind - 10 -> ret_col_val_kind
+                                                                                        ret_filter_map_kind == 19
+                                                                                            yes ->
+                                                                                                4 -> ret_col_val_kind
+                                                                                            no ->
+                                                                                                ret_filter_map_kind - 10 -> ret_col_val_kind
                                                                                 st_i -> collections.last | 0 -> ret_col_val_int
                                                                                 st_s -> collections.last | "" -> ret_col_val_str
                                                                         ret_cbop == 8
@@ -5765,6 +5844,12 @@ use char
                                                         st_i -> collections.add 0 -> st_i
                                                         st_s -> collections.add "" -> st_s
                                                         true -> p_unwrapped
+                                                vk == 19
+                                                    yes ->
+                                                        st_k -> collections.add 4 -> st_k
+                                                        st_i -> collections.add vi -> st_i
+                                                        st_s -> collections.add vs -> st_s
+                                                        true -> p_unwrapped
                                                 vk >= 11 -> p1_lo
                                                 vk <= 13 -> p1_hi
                                                 p1_lo and p1_hi -> p1_ok
@@ -5865,6 +5950,12 @@ use char
                                                 vk == 14
                                                     yes ->
                                                         0 -> uk
+                                                vk == 19
+                                                    yes ->
+                                                        4 -> uk
+                                                vk == 18
+                                                    yes ->
+                                                        8 -> uk
                                                 vk >= 11 -> u1_lo
                                                 vk <= 13 -> u1_hi
                                                 u1_lo and u1_hi -> u1_ok
@@ -5872,7 +5963,7 @@ use char
                                                     yes ->
                                                         vk - 10 -> uk
                                                 vk >= 20 -> u2_lo
-                                                vk <= 27 -> u2_hi
+                                                vk <= 28 -> u2_hi
                                                 u2_lo and u2_hi -> u2_ok
                                                 u2_ok
                                                     yes ->
@@ -5913,11 +6004,7 @@ use char
                                                 st_k -> collections.remove_last -> st_k
                                                 st_i -> collections.remove_last -> st_i
                                                 st_s -> collections.remove_last -> st_s
-                                                vk == 0
-                                                    yes ->
-                                                        14 -> wk
-                                                    no ->
-                                                        vk + 10 -> wk
+                                                vk -> vm_option_wrap_kind -> wk
                                                 st_k -> collections.add wk -> st_k
                                                 st_i -> collections.add vi -> st_i
                                                 st_s -> collections.add vs -> st_s

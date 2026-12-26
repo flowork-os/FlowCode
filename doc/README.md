@@ -10,7 +10,7 @@ User-facing specifications, roadmap, completion archive, feature matrix, and ver
 | [REQUIREMENT.md](./REQUIREMENT.md) | **Mandatory developer prerequisites & install steps** (core host, QEMU, EDK2 OVMF, `nasm`, `gcc`, `node`, `rustc`/`cargo` + `wasm32`) |
 | [ROADMAP.md](./ROADMAP.md) | **Open `[ ]` items only** (`28` remaining inventory entries + open Phase 5, 8 & 11 work) |
 | [DONE.md](./DONE.md) | Completed milestones and `193` `SUPPORTED` features |
-| [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) | Active **9-binary** SHA-256 manifest (`2,141,647` B) and verification summary |
+| [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) | Active **9-binary** SHA-256 manifest (`2,186,760` B) and verification summary |
 | [TEST_RESULTS.md](./TEST_RESULTS.md) | Verification runs, conformance checks, and memory measurements |
 | [FEATURE_MATRIX.md](./FEATURE_MATRIX.md) | Canonical 221-entry feature audit (`193` Supported · `1` Partial · `27` Deferred) |
 | [FLOWCODE_V1_SPEC.md](./FLOWCODE_V1_SPEC.md) | FlowCode v1 language and standard-library contract |

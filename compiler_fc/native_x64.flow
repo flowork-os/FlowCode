@@ -12829,6 +12829,8 @@ use debug
                                 str_lens -> collections.at poc | 0 -> pml2
                                 bytes_eq_str data pmst pmln "collections" -> pis_c
                                 bytes_eq_str data pms2 pml2 "find" -> pis_f
+                                bytes_eq_str data pms2 pml2 "take" -> pis_tk
+                                bytes_eq_str data pms2 pml2 "skip" -> pis_sk
                                 bytes_eq_str data pmst pmln "fs" -> pis_fs
                                 bytes_eq_str data pmst pmln "mem" -> pis_mem
                                 bytes_eq_str data pmst pmln "packed" -> pis_packed
@@ -13295,6 +13297,37 @@ use debug
                                                 psw_n - 2 -> psw_i
                                                 p_ts -> collections.at psw_i | 4 -> psw_l
                                         5 + psw_l * 16 -> pr_t
+                                        6 -> p_last_err_ty
+                                pis_c and pis_tk
+                                    yes ->
+                                        p_ts -> collections.count -> ptk_n
+                                        4 -> set ptk_l
+                                        ptk_n >= 2
+                                            yes ->
+                                                ptk_n - 2 -> ptk_i
+                                                p_ts -> collections.at ptk_i | 4 -> ptk_l
+                                        ptk_l / 16 -> set ptk_e
+                                        ptk_e == 0
+                                            yes ->
+                                                1 -> ptk_e
+                                        4 + ptk_e * 16 -> ptk_list
+                                        5 + ptk_list * 16 -> pr_t
+                                        6 -> p_last_err_ty
+                                pis_c and pis_sk
+                                    yes ->
+                                        p_ts -> collections.count -> psk_n
+                                        4 -> set psk_l
+                                        psk_n >= 2
+                                            yes ->
+                                                psk_n - 2 -> psk_i
+                                                p_ts -> collections.at psk_i | 4 -> psk_l
+                                        psk_l / 16 -> set psk_e
+                                        psk_e == 0
+                                            yes ->
+                                                1 -> psk_e
+                                        4 + psk_e * 16 -> psk_list
+                                        5 + psk_list * 16 -> pr_t
+                                        6 -> p_last_err_ty
                                 pis_c and pis_lwc
                                     yes ->
                                         69 -> pr_t

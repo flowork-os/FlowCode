@@ -1,0 +1,41 @@
+use io
+
+@make offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@apply_list callbacks:wasm_list<fn(int) -> int>
+    callbacks -> callback_alias
+    wasm_list.get callback_alias 0 -> callback
+    4 -> callback -> result
+    result -> io.show
+    0 -> back
+
+@apply_map callbacks:wasm_map<fn(int) -> int>
+    callbacks -> callback_alias
+    wasm_map.get callback_alias 3 -> callback
+    5 -> callback -> result
+    result -> io.show
+    0 -> back
+
+@apply_both seed:int callbacks:wasm_list<fn(int) -> int> lookup:wasm_map<fn(int) -> int>
+    wasm_list.get callbacks 0 -> list_callback
+    seed -> list_callback -> list_result
+    list_result -> io.show
+    wasm_map.get lookup 3 -> map_callback
+    7 -> map_callback -> map_result
+    map_result -> io.show
+    0 -> back
+
+@main
+    7 -> make -> callback
+    wasm_list.new 1 -> callbacks
+    wasm_list.push callbacks callback -> ignored_push
+    wasm_map.new 1 -> lookup
+    wasm_map.set lookup 3 callback -> ignored_set
+    apply_list callbacks -> ignored_direct_list
+    callbacks -> apply_list -> ignored_piped_list
+    apply_map lookup -> ignored_direct_map
+    lookup -> apply_map -> ignored_piped_map
+    6 -> apply_both callbacks lookup -> ignored_explicit_collections
+    0 -> back

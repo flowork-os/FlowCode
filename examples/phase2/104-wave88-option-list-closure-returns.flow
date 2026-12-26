@@ -1,0 +1,32 @@
+use io
+use option
+
+@make_optional_values value:int present:bool
+    loop present -> result
+        value + 1 -> next_value
+        [value, next_value] -> values
+        stop values
+    result -> back
+
+@make_values_callback present:bool
+    closure value:int move present:bool => value -> make_optional_values present -> result
+    result -> back
+
+@apply_values_callback callback:fn(int) -> Option<list<int>>
+    3 -> callback -> some_values
+    5 -> callback -> second_values
+    some_values -> option.is_some -> io.show
+    some_values -> option.unwrap -> io.show
+    second_values -> option.is_some -> io.show
+    second_values -> option.unwrap -> io.show
+
+@main
+    2 -> make_optional_values true -> direct_values
+    direct_values -> option.is_some -> io.show
+    direct_values -> option.unwrap -> io.show
+    true -> make_values_callback -> callback
+    callback -> apply_values_callback -> applied
+    false -> make_values_callback -> empty_callback
+    1 -> empty_callback -> empty_values
+    empty_values -> option.is_none -> io.show
+    0 -> back

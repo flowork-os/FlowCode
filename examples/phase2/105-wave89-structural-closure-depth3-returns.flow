@@ -1,0 +1,84 @@
+use io
+
+@wrap_int_once values:list<int>
+    [values] -> nested
+    nested -> back
+
+@wrap_int_twice values:list<list<int>>
+    [values] -> nested
+    nested -> back
+
+@make_int_triple offset:int
+    closure value:int move offset:int => [offset] -> wrap_int_once -> wrap_int_twice -> nested
+    nested -> back
+
+@apply_int_triple callback:fn(int) -> list<list<list<int>>>
+    1 -> callback -> first
+    first -> io.show
+    2 -> callback -> second
+    second -> io.show
+
+@wrap_string_once values:list<string>
+    [values] -> nested
+    nested -> back
+
+@wrap_string_twice values:list<list<string>>
+    [values] -> nested
+    nested -> back
+
+@make_string_triple label:string
+    closure value:int move label:string => [label] -> wrap_string_once -> wrap_string_twice -> nested
+    nested -> back
+
+@apply_string_triple callback:fn(int) -> list<list<list<string>>>
+    1 -> callback -> first
+    first -> io.show
+    2 -> callback -> second
+    second -> io.show
+
+@wrap_bool_once values:list<bool>
+    [values] -> nested
+    nested -> back
+
+@wrap_bool_twice values:list<list<bool>>
+    [values] -> nested
+    nested -> back
+
+@make_bool_triple flag:bool
+    closure value:int move flag:bool => [flag] -> wrap_bool_once -> wrap_bool_twice -> nested
+    nested -> back
+
+@apply_bool_triple callback:fn(int) -> list<list<list<bool>>>
+    1 -> callback -> first
+    first -> io.show
+    2 -> callback -> second
+    second -> io.show
+
+@wrap_float_once values:list<float>
+    [values] -> nested
+    nested -> back
+
+@wrap_float_twice values:list<list<float>>
+    [values] -> nested
+    nested -> back
+
+@make_float_triple factor:float
+    closure value:int move factor:float => [factor] -> wrap_float_once -> wrap_float_twice -> nested
+    nested -> back
+
+@apply_float_triple callback:fn(int) -> list<list<list<float>>>
+    1 -> callback -> first
+    first -> io.show
+    2 -> callback -> second
+    second -> io.show
+
+@main
+    3 -> make_int_triple -> int_callback
+    int_callback -> apply_int_triple -> int_done
+    "tag" -> make_string_triple -> string_callback
+    string_callback -> apply_string_triple -> string_done
+    true -> make_bool_triple -> bool_callback
+    bool_callback -> apply_bool_triple -> bool_done
+    2.5 -> make_float_triple -> float_callback
+    float_callback -> apply_float_triple -> float_done
+    0 -> back

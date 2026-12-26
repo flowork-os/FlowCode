@@ -1,0 +1,36 @@
+use collections
+use io
+use option
+
+@make_optional value:int present:bool
+    loop present -> optional
+        value -> item
+        [item] -> inner
+        [inner] -> middle
+        [middle] -> outer
+        [outer] -> nested
+        stop nested
+    optional -> back
+
+@make_callback present:bool
+    closure value:int move present:bool => value -> make_optional present -> optional
+    optional -> back
+
+@apply_some callback:fn(int) -> Option<list<list<list<list<int>>>>>
+    1 -> callback -> first
+    first -> option.is_some -> io.show
+    first -> option.unwrap -> io.show
+    2 -> callback -> second
+    second -> option.is_some -> io.show
+    second -> option.unwrap -> io.show
+
+@apply_none callback:fn(int) -> Option<list<list<list<list<int>>>>>
+    3 -> callback -> result
+    result -> option.is_none -> io.show
+
+@main
+    true -> make_callback -> some_callback
+    some_callback -> apply_some -> some_done
+    false -> make_callback -> none_callback
+    none_callback -> apply_none -> none_done
+    0 -> back

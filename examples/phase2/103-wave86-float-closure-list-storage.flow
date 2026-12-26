@@ -1,0 +1,38 @@
+use collections
+use io
+use option
+
+@make_float factor:float
+    closure value:int move factor:float => factor -> get
+    get -> back
+
+@main
+    2.5 -> make_float -> first_callback
+    -3.5 -> make_float -> second_callback
+
+    [] -> empty_callbacks
+    empty_callbacks -> set empty_alias
+    empty_alias -> collections.add first_callback -> first_callback_list
+    first_callback_list -> set callback_alias
+    callback_alias -> collections.add second_callback -> callbacks
+
+    callbacks -> collections.at 0 -> option.unwrap -> loaded_first
+    1 -> loaded_first -> first_value
+    first_value -> io.show
+    2 -> loaded_first -> first_value_again
+    first_value_again -> io.show
+
+    callbacks -> collections.at 1 -> option.unwrap -> loaded_second
+    1 -> loaded_second -> second_value
+    second_value -> io.show
+    2 -> loaded_second -> second_value_again
+    second_value_again -> io.show
+
+    loop 10000
+        [1, 2, 3, 4] -> churn
+
+    3 -> loaded_first -> first_after_churn
+    first_after_churn -> io.show
+    3 -> loaded_second -> second_after_churn
+    second_after_churn -> io.show
+    0 -> back

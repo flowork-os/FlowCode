@@ -1,0 +1,37 @@
+use io
+
+@make_float factor:float
+    closure value:int move factor:float => factor -> get
+    get -> back
+
+@main
+    wasm_f64.from_int 2 -> first_factor
+    first_factor -> make_float -> first_callback
+    wasm_f64.from_int 7 -> second_factor
+    second_factor -> make_float -> second_callback
+
+    wasm_list.new 1 -> callbacks
+    callbacks -> list_alias
+    wasm_list.push list_alias first_callback -> first_length
+    wasm_list.push list_alias second_callback -> second_length
+    wasm_list.set list_alias 1 first_callback -> replaced
+    wasm_list.get callbacks 0 -> list_callback
+    1 -> list_callback -> list_value
+    list_value -> io.show
+    2 -> list_callback -> list_value_again
+    list_value_again -> io.show
+    wasm_list.get callbacks 1 -> replaced_callback
+    1 -> replaced_callback -> replaced_value
+    replaced_value -> io.show
+    2 -> replaced_callback -> replaced_value_again
+    replaced_value_again -> io.show
+
+    wasm_map.new 1 -> callback_map
+    callback_map -> map_alias
+    wasm_map.set map_alias 3 second_callback -> stored
+    wasm_map.get callback_map 3 -> map_callback
+    1 -> map_callback -> map_value
+    map_value -> io.show
+    2 -> map_callback -> map_value_again
+    map_value_again -> io.show
+    0 -> back

@@ -1,0 +1,51 @@
+use collections
+use io
+use option
+
+@wrap_once values:list<int>
+    [values] -> wrapped
+    wrapped -> back
+
+@make_optional values:list<list<int>> present:bool
+    loop present -> result
+        stop values
+    result -> back
+
+@make_callback present:bool
+    closure values:list<int> move present:bool => values -> wrap_once -> make_optional present -> result
+    result -> back
+
+@apply_some callback:fn(list<int>) -> Option<list<list<int>>>
+    [4, 5] -> callback -> found
+    found -> option.is_some -> io.show
+    found -> option.unwrap -> collections.count -> io.show
+    found -> option.unwrap -> collections.at 0 -> option.unwrap -> collections.count -> io.show
+
+@apply_none callback:fn(list<int>) -> Option<list<list<int>>>
+    [4, 5] -> callback -> missing
+    missing -> option.is_none -> io.show
+
+@main
+    true -> make_callback -> callback
+    false -> make_callback -> none_callback
+    [callback] -> callbacks
+    loop 31
+        callbacks -> collections.add callback -> set callbacks
+    callbacks -> collections.at 31 -> option.unwrap -> retained
+    callbacks -> collections.add none_callback -> callbacks_with_none
+    callbacks_with_none -> collections.at 32 -> option.unwrap -> retained_none
+    collections.map_new -> empty_map
+    empty_map -> set callbacks_map
+    callbacks_map -> collections.put "some" callback -> some_map
+    some_map -> collections.put "none" none_callback -> callbacks_map
+    callbacks_map -> set callbacks_map_alias
+    callbacks_map_alias -> collections.get_or "some" callback -> retained_map
+    callbacks_map_alias -> collections.get_or "none" none_callback -> retained_map_none
+    loop 128
+        collections.list_new -> set churn
+        churn -> collections.add 17 -> set churn
+    retained -> apply_some -> some_done
+        retained_none -> apply_none -> none_done
+            retained_map -> apply_some -> map_some_done
+                retained_map_none -> apply_none -> map_none_done
+    0 -> back

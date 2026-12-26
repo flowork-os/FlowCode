@@ -1,0 +1,19 @@
+use collections
+use io
+use result
+
+@make_nested_taker values:list<list<int>>
+    closure count:int move values:list<list<int>> => values -> collections.take count -> taken
+    taken -> back
+
+@apply_nested_taker callback:fn(int) -> Result<list<list<int>>,#BoundsError>
+    1 -> callback -> successful
+    successful -> result.is_ok -> io.show
+    successful -> result.unwrap -> collections.count -> io.show
+    -1 -> callback -> failed
+    failed -> result.is_err -> io.show
+
+@main
+    [[4, 5], [6]] -> make_nested_taker -> callback
+    callback -> apply_nested_taker -> done
+    0 -> back

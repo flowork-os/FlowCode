@@ -1,0 +1,36 @@
+use io
+
+@make_float_sum left:float right:float
+    closure value:int move left:float right:float => wasm_f64.add left right -> result
+    result -> back
+
+@make_float_difference left:float right:float
+    closure value:int move left:float right:float => wasm_f64.sub left right -> result
+    result -> back
+
+@make_float_product left:float right:float
+    closure value:int move left:float right:float => wasm_f64.mul left right -> result
+    result -> back
+
+@make_float_quotient left:float right:float
+    closure value:int move left:float right:float => wasm_f64.div left right -> result
+    result -> back
+
+@apply_float_sum callback:fn(int) -> float
+    0 -> callback -> first
+    first -> io.show
+    1 -> callback -> second
+    second -> io.show
+
+@main
+    wasm_f64.from_int 12 -> left
+    wasm_f64.from_int 3 -> right
+    left -> make_float_sum right -> sum
+    sum -> apply_float_sum -> sum_done
+    left -> make_float_difference right -> difference
+    difference -> apply_float_sum -> difference_done
+    left -> make_float_product right -> product
+    product -> apply_float_sum -> product_done
+    left -> make_float_quotient right -> quotient
+    quotient -> apply_float_sum -> quotient_done
+    0 -> back

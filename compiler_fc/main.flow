@@ -4613,6 +4613,18 @@ use result
                                 has_closure_list_item
                                     yes ->
                                         closure_list_vars -> collections.put value_name list_closure_type -> closure_list_vars
+                        value_arrow_count == 2 -> is_direct_list_copy
+                        is_direct_list_copy
+                            yes ->
+                                closure_list_vars -> collections.contains_key value_expr_head -> value_expr_is_closure_list
+                                value_expr_is_closure_list
+                                    yes ->
+                                        closure_list_vars -> collections.get_or value_expr_head "" -> copied_list_closure_type
+                                        closure_list_vars -> collections.put value_name copied_list_closure_type -> closure_list_vars
+                                empty_closure_lists -> collections.get_or value_expr_head 0 -> value_expr_is_empty_list
+                                value_expr_is_empty_list == 1
+                                    yes ->
+                                        empty_closure_lists -> collections.put value_name 1 -> empty_closure_lists
                         value_arrow_count >= 3
                             yes ->
                                 value_arrow_parts -> collections.at 0 | "" -> text.trim -> collection_source_name
@@ -5649,12 +5661,46 @@ use result
             source -> back
     empty_strs -> set supported_option_return_types
     supported_option_return_types -> collections.add "Option<int>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<float>" -> supported_option_return_types
     supported_option_return_types -> collections.add "Option<string>" -> supported_option_return_types
     supported_option_return_types -> collections.add "Option<bool>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<list<int>>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<list<string>>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<list<bool>>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<list<float>>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<list<list<int>>>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<list<list<string>>>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<list<list<bool>>>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<list<list<float>>>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<list<list<list<int>>>>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<list<list<list<string>>>>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<list<list<list<bool>>>>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<list<list<list<float>>>>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<list<list<list<list<int>>>>>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<list<list<list<list<string>>>>>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<list<list<list<list<bool>>>>>" -> supported_option_return_types
+    supported_option_return_types -> collections.add "Option<list<list<list<list<float>>>>>" -> supported_option_return_types
     empty_strs -> set supported_result_return_types
     supported_result_return_types -> collections.add "Result<int,string>" -> supported_result_return_types
     supported_result_return_types -> collections.add "Result<int,#RangeError>" -> supported_result_return_types
     supported_result_return_types -> collections.add "Result<int,#MathError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<float,#RangeError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<list<int>,#BoundsError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<list<string>,#BoundsError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<list<bool>,#BoundsError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<list<float>,#BoundsError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<list<list<int>>,#BoundsError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<list<list<string>>,#BoundsError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<list<list<bool>>,#BoundsError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<list<list<float>>,#BoundsError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<list<list<list<int>>>,#BoundsError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<list<list<list<string>>>,#BoundsError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<list<list<list<bool>>>,#BoundsError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<list<list<list<float>>>,#BoundsError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<list<list<list<list<int>>>>,#BoundsError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<list<list<list<list<string>>>>,#BoundsError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<list<list<list<list<bool>>>>,#BoundsError>" -> supported_result_return_types
+    supported_result_return_types -> collections.add "Result<list<list<list<list<float>>>>,#BoundsError>" -> supported_result_return_types
     empty_str_map -> set closure_arg_types
     empty_str_map -> set closure_invoker_names
     src_lines -> loop invoker_line
@@ -5790,6 +5836,9 @@ use result
     empty_strs -> set generated_return_checks
     empty_strs -> set out_lines
     empty_str_map -> set local_closure_types
+    empty_str_map -> set local_closure_list_types
+    empty_str_map -> set local_closure_map_types
+    empty_str_map -> set local_empty_closure_maps
     "" -> set current_fn
     false -> set skipping_template
     0 -> set specialization_seq
@@ -5810,6 +5859,9 @@ use result
                     no ->
                         false -> set skipping_template
                         empty_str_map -> set local_closure_types
+                        empty_str_map -> set local_closure_list_types
+                        empty_str_map -> set local_closure_map_types
+                        empty_str_map -> set local_empty_closure_maps
                         rewrite_tokens -> collections.count -> rewrite_token_count
                         1 -> rewrite_token_idx
                         loop rewrite_token_count
@@ -6021,18 +6073,95 @@ use result
                                 expected_return_type == "list<list<float>>"
                                     yes ->
                                         "    0.0 -> __flow_callable_marker_float\n    [[__flow_callable_marker_float]] -> back" -> set return_check_body
+                                expected_return_type == "list<list<list<int>>>"
+                                    yes ->
+                                        " __flow_callable_marker:int" -> set return_check_params
+                                        "    [[__flow_callable_marker]] -> __flow_callable_marker_list2\n    [__flow_callable_marker_list2] -> back" -> set return_check_body
+                                expected_return_type == "list<list<list<string>>>"
+                                    yes ->
+                                        "    \"\" -> __flow_callable_marker_string\n    [[__flow_callable_marker_string]] -> __flow_callable_marker_list2\n    [__flow_callable_marker_list2] -> back" -> set return_check_body
+                                expected_return_type == "list<list<list<bool>>>"
+                                    yes ->
+                                        "    false -> __flow_callable_marker_bool\n    [[__flow_callable_marker_bool]] -> __flow_callable_marker_list2\n    [__flow_callable_marker_list2] -> back" -> set return_check_body
+                                expected_return_type == "list<list<list<float>>>"
+                                    yes ->
+                                        "    0.0 -> __flow_callable_marker_float\n    [[__flow_callable_marker_float]] -> __flow_callable_marker_list2\n    [__flow_callable_marker_list2] -> back" -> set return_check_body
+                                expected_return_type == "list<list<list<list<int>>>>"
+                                    yes ->
+                                        " __flow_callable_marker:int" -> set return_check_params
+                                        "    [__flow_callable_marker] -> __flow_callable_marker_list1\n    [__flow_callable_marker_list1] -> __flow_callable_marker_list2\n    [__flow_callable_marker_list2] -> __flow_callable_marker_list3\n    [__flow_callable_marker_list3] -> back" -> set return_check_body
+                                expected_return_type == "list<list<list<list<string>>>>"
+                                    yes ->
+                                        "    \"\" -> __flow_callable_marker_string\n    [__flow_callable_marker_string] -> __flow_callable_marker_list1\n    [__flow_callable_marker_list1] -> __flow_callable_marker_list2\n    [__flow_callable_marker_list2] -> __flow_callable_marker_list3\n    [__flow_callable_marker_list3] -> back" -> set return_check_body
+                                expected_return_type == "list<list<list<list<bool>>>>"
+                                    yes ->
+                                        "    false -> __flow_callable_marker_bool\n    [__flow_callable_marker_bool] -> __flow_callable_marker_list1\n    [__flow_callable_marker_list1] -> __flow_callable_marker_list2\n    [__flow_callable_marker_list2] -> __flow_callable_marker_list3\n    [__flow_callable_marker_list3] -> back" -> set return_check_body
+                                expected_return_type == "list<list<list<list<float>>>>"
+                                    yes ->
+                                        "    0.0 -> __flow_callable_marker_float\n    [__flow_callable_marker_float] -> __flow_callable_marker_list1\n    [__flow_callable_marker_list1] -> __flow_callable_marker_list2\n    [__flow_callable_marker_list2] -> __flow_callable_marker_list3\n    [__flow_callable_marker_list3] -> back" -> set return_check_body
                                 supported_option_return_types -> collections.contains expected_return_type -> is_supported_option_return_type
                                 is_supported_option_return_type
                                     yes ->
                                         expected_return_type == "Option<int>"
                                             yes ->
                                                 "    loop true -> optional\n        stop 0\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<float>"
+                                            yes ->
+                                                "    loop true -> optional\n        0.0 -> __flow_callable_marker_float\n        stop __flow_callable_marker_float\n    optional -> back" -> set return_check_body
                                         expected_return_type == "Option<string>"
                                             yes ->
                                                 "    loop true -> optional\n        stop \"\"\n    optional -> back" -> set return_check_body
                                         expected_return_type == "Option<bool>"
                                             yes ->
                                                 "    loop true -> optional\n        stop true\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<list<int>>"
+                                            yes ->
+                                                "    loop true -> optional\n        [0] -> __flow_callable_marker_list\n        stop __flow_callable_marker_list\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<list<string>>"
+                                            yes ->
+                                                "    loop true -> optional\n        [\"\"] -> __flow_callable_marker_list\n        stop __flow_callable_marker_list\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<list<bool>>"
+                                            yes ->
+                                                "    loop true -> optional\n        [true] -> __flow_callable_marker_list\n        stop __flow_callable_marker_list\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<list<float>>"
+                                            yes ->
+                                                "    loop true -> optional\n        0.0 -> __flow_callable_marker_float\n        [__flow_callable_marker_float] -> __flow_callable_marker_list\n        stop __flow_callable_marker_list\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<list<list<int>>>"
+                                            yes ->
+                                                "    loop true -> optional\n        0 -> __flow_callable_marker_item\n        [__flow_callable_marker_item] -> __flow_callable_marker_inner\n        [__flow_callable_marker_inner] -> __flow_callable_marker_list\n        stop __flow_callable_marker_list\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<list<list<string>>>"
+                                            yes ->
+                                                "    loop true -> optional\n        \"\" -> __flow_callable_marker_item\n        [__flow_callable_marker_item] -> __flow_callable_marker_inner\n        [__flow_callable_marker_inner] -> __flow_callable_marker_list\n        stop __flow_callable_marker_list\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<list<list<bool>>>"
+                                            yes ->
+                                                "    loop true -> optional\n        false -> __flow_callable_marker_item\n        [__flow_callable_marker_item] -> __flow_callable_marker_inner\n        [__flow_callable_marker_inner] -> __flow_callable_marker_list\n        stop __flow_callable_marker_list\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<list<list<float>>>"
+                                            yes ->
+                                                "    loop true -> optional\n        0.0 -> __flow_callable_marker_item\n        [__flow_callable_marker_item] -> __flow_callable_marker_inner\n        [__flow_callable_marker_inner] -> __flow_callable_marker_list\n        stop __flow_callable_marker_list\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<list<list<list<int>>>>"
+                                            yes ->
+                                                "    loop true -> optional\n        0 -> __flow_callable_marker_item\n        [__flow_callable_marker_item] -> __flow_callable_marker_inner\n        [__flow_callable_marker_inner] -> __flow_callable_marker_middle\n        [__flow_callable_marker_middle] -> __flow_callable_marker_list\n        stop __flow_callable_marker_list\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<list<list<list<string>>>>"
+                                            yes ->
+                                                "    loop true -> optional\n        \"\" -> __flow_callable_marker_item\n        [__flow_callable_marker_item] -> __flow_callable_marker_inner\n        [__flow_callable_marker_inner] -> __flow_callable_marker_middle\n        [__flow_callable_marker_middle] -> __flow_callable_marker_list\n        stop __flow_callable_marker_list\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<list<list<list<bool>>>>"
+                                            yes ->
+                                                "    loop true -> optional\n        false -> __flow_callable_marker_item\n        [__flow_callable_marker_item] -> __flow_callable_marker_inner\n        [__flow_callable_marker_inner] -> __flow_callable_marker_middle\n        [__flow_callable_marker_middle] -> __flow_callable_marker_list\n        stop __flow_callable_marker_list\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<list<list<list<float>>>>"
+                                            yes ->
+                                                "    loop true -> optional\n        0.0 -> __flow_callable_marker_item\n        [__flow_callable_marker_item] -> __flow_callable_marker_inner\n        [__flow_callable_marker_inner] -> __flow_callable_marker_middle\n        [__flow_callable_marker_middle] -> __flow_callable_marker_list\n        stop __flow_callable_marker_list\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<list<list<list<list<int>>>>>"
+                                            yes ->
+                                                "    loop true -> optional\n        0 -> __flow_callable_marker_item\n        [__flow_callable_marker_item] -> __flow_callable_marker_inner\n        [__flow_callable_marker_inner] -> __flow_callable_marker_middle\n        [__flow_callable_marker_middle] -> __flow_callable_marker_outer\n        [__flow_callable_marker_outer] -> __flow_callable_marker_list\n        stop __flow_callable_marker_list\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<list<list<list<list<string>>>>>"
+                                            yes ->
+                                                "    loop true -> optional\n        \"\" -> __flow_callable_marker_item\n        [__flow_callable_marker_item] -> __flow_callable_marker_inner\n        [__flow_callable_marker_inner] -> __flow_callable_marker_middle\n        [__flow_callable_marker_middle] -> __flow_callable_marker_outer\n        [__flow_callable_marker_outer] -> __flow_callable_marker_list\n        stop __flow_callable_marker_list\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<list<list<list<list<bool>>>>>"
+                                            yes ->
+                                                "    loop true -> optional\n        false -> __flow_callable_marker_item\n        [__flow_callable_marker_item] -> __flow_callable_marker_inner\n        [__flow_callable_marker_inner] -> __flow_callable_marker_middle\n        [__flow_callable_marker_middle] -> __flow_callable_marker_outer\n        [__flow_callable_marker_outer] -> __flow_callable_marker_list\n        stop __flow_callable_marker_list\n    optional -> back" -> set return_check_body
+                                        expected_return_type == "Option<list<list<list<list<float>>>>>"
+                                            yes ->
+                                                "    loop true -> optional\n        0.0 -> __flow_callable_marker_item\n        [__flow_callable_marker_item] -> __flow_callable_marker_inner\n        [__flow_callable_marker_inner] -> __flow_callable_marker_middle\n        [__flow_callable_marker_middle] -> __flow_callable_marker_outer\n        [__flow_callable_marker_outer] -> __flow_callable_marker_list\n        stop __flow_callable_marker_list\n    optional -> back" -> set return_check_body
                                 supported_result_return_types -> collections.contains expected_return_type -> is_supported_result_return_type
                                 is_supported_result_return_type
                                     yes ->
@@ -6045,6 +6174,58 @@ use result
                                         expected_return_type == "Result<int,#MathError>"
                                             yes ->
                                                 "    2 -> math.pow 3 -> back" -> set return_check_body
+                                        expected_return_type == "Result<float,#RangeError>"
+                                            yes ->
+                                                "    1.0 -> math.clamp 0.0 2.0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<list<int>,#BoundsError>"
+                                            yes ->
+                                                " __flow_callable_marker:list<int>" -> set return_check_params
+                                                "    __flow_callable_marker -> collections.take 0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<list<string>,#BoundsError>"
+                                            yes ->
+                                                "    [\"\"] -> __flow_callable_marker\n    __flow_callable_marker -> collections.take 0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<list<bool>,#BoundsError>"
+                                            yes ->
+                                                "    [false] -> __flow_callable_marker\n    __flow_callable_marker -> collections.take 0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<list<float>,#BoundsError>"
+                                            yes ->
+                                                "    0.0 -> __flow_callable_marker_float\n    [__flow_callable_marker_float] -> __flow_callable_marker\n    __flow_callable_marker -> collections.take 0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<list<list<int>>,#BoundsError>"
+                                            yes ->
+                                                "    [[0]] -> __flow_callable_marker\n    __flow_callable_marker -> collections.take 0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<list<list<string>>,#BoundsError>"
+                                            yes ->
+                                                "    [[\"\"]] -> __flow_callable_marker\n    __flow_callable_marker -> collections.take 0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<list<list<bool>>,#BoundsError>"
+                                            yes ->
+                                                "    false -> __flow_callable_marker_item\n    [__flow_callable_marker_item] -> __flow_callable_marker_inner\n    [__flow_callable_marker_inner] -> __flow_callable_marker\n    __flow_callable_marker -> collections.take 0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<list<list<float>>,#BoundsError>"
+                                            yes ->
+                                                "    0.0 -> __flow_callable_marker_item\n    [__flow_callable_marker_item] -> __flow_callable_marker_inner\n    [__flow_callable_marker_inner] -> __flow_callable_marker\n    __flow_callable_marker -> collections.take 0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<list<list<list<int>>>,#BoundsError>"
+                                            yes ->
+                                                "    0 -> __flow_callable_marker_item\n    [__flow_callable_marker_item] -> __flow_callable_marker_inner\n    [__flow_callable_marker_inner] -> __flow_callable_marker_middle\n    [__flow_callable_marker_middle] -> __flow_callable_marker\n    __flow_callable_marker -> collections.take 0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<list<list<list<string>>>,#BoundsError>"
+                                            yes ->
+                                                "    \"\" -> __flow_callable_marker_item\n    [__flow_callable_marker_item] -> __flow_callable_marker_inner\n    [__flow_callable_marker_inner] -> __flow_callable_marker_middle\n    [__flow_callable_marker_middle] -> __flow_callable_marker\n    __flow_callable_marker -> collections.take 0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<list<list<list<bool>>>,#BoundsError>"
+                                            yes ->
+                                                "    false -> __flow_callable_marker_item\n    [__flow_callable_marker_item] -> __flow_callable_marker_inner\n    [__flow_callable_marker_inner] -> __flow_callable_marker_middle\n    [__flow_callable_marker_middle] -> __flow_callable_marker\n    __flow_callable_marker -> collections.take 0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<list<list<list<float>>>,#BoundsError>"
+                                            yes ->
+                                                "    0.0 -> __flow_callable_marker_item\n    [__flow_callable_marker_item] -> __flow_callable_marker_inner\n    [__flow_callable_marker_inner] -> __flow_callable_marker_middle\n    [__flow_callable_marker_middle] -> __flow_callable_marker\n    __flow_callable_marker -> collections.take 0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<list<list<list<list<int>>>>,#BoundsError>"
+                                            yes ->
+                                                "    0 -> __flow_callable_marker_item\n    [__flow_callable_marker_item] -> __flow_callable_marker_inner\n    [__flow_callable_marker_inner] -> __flow_callable_marker_middle\n    [__flow_callable_marker_middle] -> __flow_callable_marker_outer\n    [__flow_callable_marker_outer] -> __flow_callable_marker\n    __flow_callable_marker -> collections.take 0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<list<list<list<list<string>>>>,#BoundsError>"
+                                            yes ->
+                                                "    \"\" -> __flow_callable_marker_item\n    [__flow_callable_marker_item] -> __flow_callable_marker_inner\n    [__flow_callable_marker_inner] -> __flow_callable_marker_middle\n    [__flow_callable_marker_middle] -> __flow_callable_marker_outer\n    [__flow_callable_marker_outer] -> __flow_callable_marker\n    __flow_callable_marker -> collections.take 0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<list<list<list<list<bool>>>>,#BoundsError>"
+                                            yes ->
+                                                "    false -> __flow_callable_marker_item\n    [__flow_callable_marker_item] -> __flow_callable_marker_inner\n    [__flow_callable_marker_inner] -> __flow_callable_marker_middle\n    [__flow_callable_marker_middle] -> __flow_callable_marker_outer\n    [__flow_callable_marker_outer] -> __flow_callable_marker\n    __flow_callable_marker -> collections.take 0 -> back" -> set return_check_body
+                                        expected_return_type == "Result<list<list<list<list<float>>>>,#BoundsError>"
+                                            yes ->
+                                                "    0.0 -> __flow_callable_marker_item\n    [__flow_callable_marker_item] -> __flow_callable_marker_inner\n    [__flow_callable_marker_inner] -> __flow_callable_marker_middle\n    [__flow_callable_marker_middle] -> __flow_callable_marker_outer\n    [__flow_callable_marker_outer] -> __flow_callable_marker\n    __flow_callable_marker -> collections.take 0 -> back" -> set return_check_body
                                 expected_return_type -> text.starts_with "#" -> is_struct_return_type
                                 is_struct_return_type
                                     yes ->
@@ -6122,6 +6303,180 @@ use result
                                 type_result != "back"
                                     yes ->
                                         local_closure_types -> collections.put type_result type_return -> local_closure_types
+                        rewrite_arrow_parts -> collections.at 0 | "" -> closure_collection_source
+                        closure_collection_source -> text.trim -> closure_collection_source
+                        closure_collection_source -> text.starts_with "[" -> closure_list_literal
+                        closure_list_literal
+                            yes ->
+                                closure_collection_source -> text.remove 0 | "" -> list_open_removed
+                                list_open_removed -> text.remove_last -> list_literal_items_text
+                                list_literal_items_text -> text.trim -> list_literal_items_text
+                                list_literal_items_text -> text.split "," -> list_literal_items
+                                list_literal_items -> collections.count -> list_literal_item_count
+                                false -> set list_items_are_closures
+                                true -> set list_items_share_type
+                                "" -> set literal_closure_list_type
+                                0 -> set literal_item_idx
+                                loop list_literal_item_count
+                                    literal_item_idx >= list_literal_item_count
+                                        yes ->
+                                            stop
+                                    list_literal_items -> collections.at literal_item_idx | "" -> literal_item_name
+                                    literal_item_name -> text.trim -> literal_item_name
+                                    local_closure_types -> collections.contains_key literal_item_name -> literal_item_is_closure
+                                    literal_item_is_closure
+                                        yes ->
+                                            local_closure_types -> collections.get_or literal_item_name "" -> literal_item_type
+                                            list_items_are_closures
+                                                yes ->
+                                                    literal_item_type != literal_closure_list_type
+                                                        yes ->
+                                                            false -> set list_items_share_type
+                                                no ->
+                                                    true -> set list_items_are_closures
+                                                    literal_item_type -> set literal_closure_list_type
+                                        no ->
+                                            false -> set list_items_share_type
+                                    literal_item_idx + 1 -> literal_item_idx
+                                list_literal_item_count > 0 -> has_list_literal_items
+                                list_items_are_closures and list_items_share_type and has_list_literal_items
+                                    yes ->
+                                        rewrite_arrow_parts -> collections.last | "" -> closure_list_target
+                                        closure_list_target -> text.trim -> closure_list_target
+                                        closure_list_target != "back"
+                                            yes ->
+                                                local_closure_list_types -> collections.put closure_list_target literal_closure_list_type -> local_closure_list_types
+                        closure_collection_source == "collections.map_new" -> creates_local_empty_map
+                        creates_local_empty_map
+                            yes ->
+                                rewrite_arrow_parts -> collections.last | "" -> empty_map_target
+                                empty_map_target -> text.trim -> empty_map_target
+                                empty_map_target != "back"
+                                    yes ->
+                                        local_empty_closure_maps -> collections.put empty_map_target 1 -> local_empty_closure_maps
+                        rewrite_arrow_count == 2
+                            yes ->
+                                local_closure_list_types -> collections.contains_key closure_collection_source -> source_is_closure_list_alias
+                                source_is_closure_list_alias
+                                    yes ->
+                                        local_closure_list_types -> collections.get_or closure_collection_source "" -> copied_closure_list_type
+                                        rewrite_arrow_parts -> collections.last | "" -> closure_list_alias_target
+                                        closure_list_alias_target -> text.trim -> closure_list_alias_target
+                                        closure_list_alias_target -> text.starts_with "set " -> closure_list_alias_is_set
+                                        closure_list_alias_is_set
+                                            yes ->
+                                                closure_list_alias_target -> text.byte_length -> closure_list_alias_length
+                                                closure_list_alias_target -> b4_substr 4 closure_list_alias_length -> text.trim -> closure_list_alias_target
+                                        closure_list_alias_target != "back"
+                                            yes ->
+                                                local_closure_list_types -> collections.put closure_list_alias_target copied_closure_list_type -> local_closure_list_types
+                                local_closure_map_types -> collections.contains_key closure_collection_source -> source_is_closure_map_alias
+                                source_is_closure_map_alias
+                                    yes ->
+                                        local_closure_map_types -> collections.get_or closure_collection_source "" -> copied_closure_map_type
+                                        rewrite_arrow_parts -> collections.last | "" -> closure_map_alias_target
+                                        closure_map_alias_target -> text.trim -> closure_map_alias_target
+                                        closure_map_alias_target -> text.starts_with "set " -> closure_map_alias_is_set
+                                        closure_map_alias_is_set
+                                            yes ->
+                                                closure_map_alias_target -> text.byte_length -> closure_map_alias_length
+                                                closure_map_alias_target -> b4_substr 4 closure_map_alias_length -> text.trim -> closure_map_alias_target
+                                        closure_map_alias_target != "back"
+                                            yes ->
+                                                local_closure_map_types -> collections.put closure_map_alias_target copied_closure_map_type -> local_closure_map_types
+                                local_empty_closure_maps -> collections.get_or closure_collection_source 0 -> source_is_empty_map_alias
+                                source_is_empty_map_alias == 1
+                                    yes ->
+                                        rewrite_arrow_parts -> collections.last | "" -> empty_map_alias_target
+                                        empty_map_alias_target -> text.trim -> empty_map_alias_target
+                                        empty_map_alias_target -> text.starts_with "set " -> empty_map_alias_is_set
+                                        empty_map_alias_is_set
+                                            yes ->
+                                                empty_map_alias_target -> text.byte_length -> empty_map_alias_length
+                                                empty_map_alias_target -> b4_substr 4 empty_map_alias_length -> text.trim -> empty_map_alias_target
+                                        empty_map_alias_target != "back"
+                                            yes ->
+                                                local_empty_closure_maps -> collections.put empty_map_alias_target 1 -> local_empty_closure_maps
+                        rewrite_arrow_count >= 3
+                            yes ->
+                                rewrite_arrow_parts -> collections.at 1 | "" -> closure_collection_access
+                                closure_collection_access -> text.trim -> closure_collection_access
+                                closure_collection_access -> split_args -> closure_collection_tokens
+                                closure_collection_tokens -> collections.at 0 | "" -> closure_collection_head
+                                closure_collection_head == "collections.add" -> is_closure_list_append
+                                closure_collection_head == "collections.at" -> is_closure_list_at
+                                closure_collection_head == "collections.put" -> is_closure_map_put
+                                closure_collection_head == "collections.get_or" -> is_closure_map_get
+                                local_closure_list_types -> collections.contains_key closure_collection_source -> source_is_closure_list
+                                is_closure_list_append and source_is_closure_list
+                                    yes ->
+                                        closure_collection_tokens -> collections.at 1 | "" -> appended_closure_name
+                                        local_closure_types -> collections.contains_key appended_closure_name -> append_value_is_closure
+                                        append_value_is_closure
+                                            yes ->
+                                                local_closure_types -> collections.get_or appended_closure_name "" -> appended_closure_type
+                                                local_closure_list_types -> collections.get_or closure_collection_source "" -> append_source_closure_type
+                                                appended_closure_type == append_source_closure_type -> append_type_matches
+                                                append_type_matches
+                                                    yes ->
+                                                        rewrite_arrow_parts -> collections.last | "" -> append_list_target
+                                                        append_list_target -> text.trim -> append_list_target
+                                                        append_list_target != "back"
+                                                            yes ->
+                                                                local_closure_list_types -> collections.put append_list_target append_source_closure_type -> local_closure_list_types
+                                is_closure_list_at
+                                    yes ->
+                                        rewrite_arrow_parts -> collections.at 2 | "" -> closure_collection_unwrap
+                                        closure_collection_unwrap -> text.trim -> closure_collection_unwrap
+                                        closure_collection_unwrap == "option.unwrap" -> unwraps_closure_list_item
+                                        source_is_closure_list and unwraps_closure_list_item
+                                            yes ->
+                                                local_closure_list_types -> collections.get_or closure_collection_source "" -> extracted_list_closure_type
+                                                rewrite_arrow_parts -> collections.last | "" -> extracted_closure_target
+                                                extracted_closure_target -> text.trim -> extracted_closure_target
+                                                local_closure_types -> collections.put extracted_closure_target extracted_list_closure_type -> local_closure_types
+                                is_closure_map_put
+                                    yes ->
+                                        closure_collection_tokens -> collections.at 2 | "" -> added_map_closure_name
+                                        local_closure_types -> collections.contains_key added_map_closure_name -> added_map_value_is_closure
+                                        local_closure_map_types -> collections.contains_key closure_collection_source -> source_is_typed_closure_map
+                                        local_empty_closure_maps -> collections.get_or closure_collection_source 0 -> source_is_empty_map_flag
+                                        source_is_empty_map_flag == 1 -> source_is_empty_closure_map
+                                        source_is_typed_closure_map or source_is_empty_closure_map -> source_accepts_closure_map
+                                        added_map_value_is_closure and source_accepts_closure_map
+                                            yes ->
+                                                local_closure_types -> collections.get_or added_map_closure_name "" -> added_map_closure_type
+                                                source_is_typed_closure_map
+                                                    yes ->
+                                                        local_closure_map_types -> collections.get_or closure_collection_source "" -> source_map_closure_type
+                                                        added_map_closure_type == source_map_closure_type -> map_value_matches_closure_type
+                                                    no ->
+                                                        true -> map_value_matches_closure_type
+                                                map_value_matches_closure_type
+                                                    yes ->
+                                                        rewrite_arrow_parts -> collections.last | "" -> closure_map_put_target
+                                                        closure_map_put_target -> text.trim -> closure_map_put_target
+                                                        closure_map_put_target != "back"
+                                                            yes ->
+                                                                local_closure_map_types -> collections.put closure_map_put_target added_map_closure_type -> local_closure_map_types
+                                is_closure_map_get
+                                    yes ->
+                                        local_closure_map_types -> collections.contains_key closure_collection_source -> source_is_typed_closure_map_for_get
+                                        source_is_typed_closure_map_for_get
+                                            yes ->
+                                                local_closure_map_types -> collections.get_or closure_collection_source "" -> extracted_map_closure_type
+                                                closure_collection_tokens -> collections.at 2 | "" -> closure_map_fallback_name
+                                                local_closure_types -> collections.contains_key closure_map_fallback_name -> fallback_is_closure
+                                                fallback_is_closure == false
+                                                    yes ->
+                                                        source_line -> line_err "closure map fallback must have the same concrete type"
+                                                local_closure_types -> collections.get_or closure_map_fallback_name "" -> map_fallback_closure_type
+                                                map_fallback_closure_type != extracted_map_closure_type
+                                                    yes ->
+                                                        source_line -> line_err "closure map fallback must have the same concrete type"
+                                                rewrite_arrow_parts -> collections.last | "" -> extracted_map_closure_target
+                                                extracted_map_closure_target -> text.trim -> extracted_map_closure_target
+                                                local_closure_types -> collections.put extracted_map_closure_target extracted_map_closure_type -> local_closure_types
         skipping_template == false
             yes ->
                 out_lines -> collections.add rewritten_line -> out_lines

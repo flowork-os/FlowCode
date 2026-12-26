@@ -1,0 +1,46 @@
+use io
+
+@make_float factor:float
+    closure value:int move factor:float => factor -> get
+    get -> back
+
+@apply_list callbacks:wasm_list<fn(int) -> float>
+    callbacks -> callback_alias
+    wasm_list.get callback_alias 0 -> callback
+    1 -> callback -> result
+    result -> io.show
+    0 -> back
+
+@apply_map callbacks:wasm_map<fn(int) -> float>
+    callbacks -> callback_alias
+    wasm_map.get callback_alias 3 -> callback
+    1 -> callback -> result
+    result -> io.show
+    0 -> back
+
+@apply_both seed:int callbacks:wasm_list<fn(int) -> float> lookup:wasm_map<fn(int) -> float>
+    wasm_list.get callbacks 0 -> list_callback
+    seed -> list_callback -> list_result
+    list_result -> io.show
+    wasm_map.get lookup 3 -> map_callback
+    seed -> map_callback -> map_result
+    map_result -> io.show
+    0 -> back
+
+@main
+    wasm_f64.from_int 2 -> first_factor
+    first_factor -> make_float -> first_callback
+    wasm_f64.from_int 7 -> second_factor
+    second_factor -> make_float -> second_callback
+
+    wasm_list.new 1 -> callbacks
+    wasm_list.push callbacks first_callback -> list_length
+    wasm_map.new 1 -> lookup
+    wasm_map.set lookup 3 second_callback -> map_size
+
+    apply_list callbacks -> direct_list
+    callbacks -> apply_list -> piped_list
+    apply_map lookup -> direct_map
+    lookup -> apply_map -> piped_map
+    6 -> apply_both callbacks lookup -> both
+    0 -> back

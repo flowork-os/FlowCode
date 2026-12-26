@@ -1,0 +1,15 @@
+use io
+
+@make_float_callback factor:float
+    closure value:int move factor:float => factor -> get_factor
+    get_factor -> back
+
+@apply_float_callback ignored:int callback:fn(int) -> float
+    1 -> callback -> value
+    value -> io.show
+    0 -> back
+
+@main
+    0.5 -> make_float_callback -> callback
+    0 -> apply_float_callback callback -> ignored_first
+    0 -> apply_float_callback callback -> ignored_second

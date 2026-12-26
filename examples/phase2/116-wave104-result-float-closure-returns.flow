@@ -1,0 +1,29 @@
+use io
+use math
+use result
+
+@make_clamp_callback min:float max:float
+    closure value:float move min:float max:float => value -> math.clamp min max -> outcome
+    outcome -> back
+
+@apply_valid callback:fn(float) -> Result<float,#RangeError>
+    1.5 -> callback -> outcome
+    outcome -> io.show
+    outcome -> result.is_ok -> io.show
+    outcome -> result.unwrap -> io.show
+    outcome -> result.expect "clamp failed" -> io.show
+
+@apply_invalid callback:fn(float) -> Result<float,#RangeError>
+    1.5 -> callback -> outcome
+    outcome -> io.show
+    outcome -> result.is_err -> io.show
+
+@main
+    0.0 -> set valid_min
+    2.0 -> set valid_max
+    valid_min -> make_clamp_callback valid_max -> valid_callback
+    valid_callback -> apply_valid -> valid_done
+    2.0 -> set invalid_min
+    0.0 -> set invalid_max
+    invalid_min -> make_clamp_callback invalid_max -> invalid_callback
+    invalid_callback -> apply_invalid -> invalid_done

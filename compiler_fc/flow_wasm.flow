@@ -168,6 +168,11 @@ use debug
     t -> convert.to_int -> result.is_ok -> ok
     ok -> back
 
+@wm_collection_param_key function_name:string param_index:int
+    param_index -> convert.to_str -> index_text
+    function_name -> text.append ":" -> text.append index_text -> key
+    key -> back
+
 @wm_has_identifier source:string needle:string
     source -> text.split "//" -> comment_parts
     comment_parts -> collections.at 0 | "" -> code
@@ -286,6 +291,7 @@ use debug
                     capture_header_idx + 1 -> capture_header_idx
                 expr -> text.split " " -> expr_parts
                 expr_parts -> collections.count -> expr_count
+                false -> set closure_uses_float_op
                 expr_count == 1
                     yes ->
                         expr_parts -> collections.at 0 | "" -> expr_operand
@@ -306,56 +312,72 @@ use debug
                         expr_parts -> collections.at 0 | "" -> expr_left
                         expr_parts -> collections.at 1 | "" -> expr_op
                         expr_parts -> collections.at 2 | "" -> expr_right
-                        expr_left -> is_int_lit -> left_is_number
-                        expr_left == arg_name -> left_is_arg
-                        false -> set left_is_capture
-                        closure_captures -> loop capture_name
-                            expr_left == capture_name
-                                yes ->
-                                    true -> left_is_capture
-                        capture_float_names -> collections.contains_key expr_left -> left_is_float_capture
-                        left_is_float_capture
+                        expr_left == "wasm_f64.add" -> is_float_add
+                        expr_left == "wasm_f64.sub" -> is_float_sub
+                        expr_left == "wasm_f64.mul" -> is_float_mul
+                        expr_left == "wasm_f64.div" -> is_float_div
+                        is_float_add or is_float_sub -> is_float_op_a
+                        is_float_mul or is_float_div -> is_float_op_b
+                        is_float_op_a or is_float_op_b -> is_float_op
+                        is_float_op
                             yes ->
-                                "WASM closure float captures may only be returned directly" -> debug.fail
-                        left_is_number or left_is_arg -> left_valid_a
-                        left_valid_a or left_is_capture -> left_valid
-                        expr_right -> is_int_lit -> right_is_number
-                        expr_right == arg_name -> right_is_arg
-                        false -> set right_is_capture
-                        closure_captures -> loop capture_name
-                            expr_right == capture_name
-                                yes ->
-                                    true -> right_is_capture
-                        capture_float_names -> collections.contains_key expr_right -> right_is_float_capture
-                        right_is_float_capture
-                            yes ->
-                                "WASM closure float captures may only be returned directly" -> debug.fail
-                        right_is_number or right_is_arg -> right_valid_a
-                        right_valid_a or right_is_capture -> right_valid
-                        false -> set op_valid
-                        expr_op == "+"
-                            yes ->
-                                true -> op_valid
-                        expr_op == "-"
-                            yes ->
-                                true -> op_valid
-                        expr_op == "*"
-                            yes ->
-                                true -> op_valid
-                        expr_op == "/"
-                            yes ->
-                                true -> op_valid
-                        expr_op == "%"
-                            yes ->
-                                true -> op_valid
-                        left_valid and right_valid and op_valid -> expr_valid
-                        expr_valid == false
-                            yes ->
-                                "WASM closure body supports int arguments, int captures, and directly returned float captures with integer operators" -> debug.fail
+                                capture_float_names -> collections.contains_key expr_op -> left_is_float_capture
+                                capture_float_names -> collections.contains_key expr_right -> right_is_float_capture
+                                left_is_float_capture and right_is_float_capture -> closure_uses_float_op
+                                closure_uses_float_op == false
+                                    yes ->
+                                        "WASM float closure arithmetic requires two moved float captures" -> debug.fail
+                            no ->
+                                expr_left -> is_int_lit -> left_is_number
+                                expr_left == arg_name -> left_is_arg
+                                false -> set left_is_capture
+                                closure_captures -> loop capture_name
+                                    expr_left == capture_name
+                                        yes ->
+                                            true -> left_is_capture
+                                capture_float_names -> collections.contains_key expr_left -> left_is_float_capture
+                                left_is_float_capture
+                                    yes ->
+                                        "WASM closure float captures may only be returned directly" -> debug.fail
+                                left_is_number or left_is_arg -> left_valid_a
+                                left_valid_a or left_is_capture -> left_valid
+                                expr_right -> is_int_lit -> right_is_number
+                                expr_right == arg_name -> right_is_arg
+                                false -> set right_is_capture
+                                closure_captures -> loop capture_name
+                                    expr_right == capture_name
+                                        yes ->
+                                            true -> right_is_capture
+                                capture_float_names -> collections.contains_key expr_right -> right_is_float_capture
+                                right_is_float_capture
+                                    yes ->
+                                        "WASM closure float captures may only be returned directly" -> debug.fail
+                                right_is_number or right_is_arg -> right_valid_a
+                                right_valid_a or right_is_capture -> right_valid
+                                false -> set op_valid
+                                expr_op == "+"
+                                    yes ->
+                                        true -> op_valid
+                                expr_op == "-"
+                                    yes ->
+                                        true -> op_valid
+                                expr_op == "*"
+                                    yes ->
+                                        true -> op_valid
+                                expr_op == "/"
+                                    yes ->
+                                        true -> op_valid
+                                expr_op == "%"
+                                    yes ->
+                                        true -> op_valid
+                                left_valid and right_valid and op_valid -> expr_valid
+                                expr_valid == false
+                                    yes ->
+                                        "WASM closure body supports int arguments, int captures, and directly returned float captures with integer operators" -> debug.fail
                 expr_count != 1 and expr_count != 3
                     yes ->
                         "WASM closure body must be one int literal, local, or binary integer expression" -> debug.fail
-                false -> set closure_returns_float
+                closure_uses_float_op -> set closure_returns_float
                 expr_count == 1
                     yes ->
                         expr_parts -> collections.at 0 | "" -> closure_result_expr
@@ -829,6 +851,8 @@ use debug
     empty_int_map -> fn_idx_map
     empty_int_map -> fn_pcount_map
     empty_int_map -> fn_closure_arg_map
+    empty_int_map -> fn_closure_float_arg_map
+    empty_int_map -> fn_collection_param_types
     empty_int_map -> fn_returns_closure
     empty_int_map -> fn_returns_float_closure
     empty_int_map -> closure_float_ids
@@ -868,36 +892,87 @@ use debug
                             pe == false
                                 yes ->
                                     pt2 -> text.contains ":fn(" -> is_fn_param
-                                    is_fn_param
+                                    pt2 -> text.contains ":wasm_list<" -> is_wasm_list_param
+                                    pt2 -> text.contains ":wasm_map<" -> is_wasm_map_param
+                                    is_wasm_list_param or is_wasm_map_param -> is_wasm_collection_param
+                                    is_wasm_collection_param
                                         yes ->
-                                            pt2 -> text.split ":" -> ptype_parts
-                                            ptype_parts -> collections.at 1 | "" -> ptype
-                                            ptype != "fn(int)"
+                                            pt2 -> text.split ":" -> collection_type_parts
+                                            collection_type_parts -> collections.at 1 | "" -> collection_type
+                                            is_wasm_list_param
                                                 yes ->
-                                                    "WASM supports only callback parameters of type fn(int) -> int" -> debug.fail
+                                                    collection_type != "wasm_list<fn(int)"
+                                                        yes ->
+                                                            "WASM closure collection parameters must use wasm_list/map<fn(int) -> int/float>" -> debug.fail
+                                                no ->
+                                                    collection_type != "wasm_map<fn(int)"
+                                                        yes ->
+                                                            "WASM closure collection parameters must use wasm_list/map<fn(int) -> int/float>" -> debug.fail
                                             pi + 1 -> arrow_index
                                             parts -> collections.at arrow_index | "" -> arrow_token
                                             arrow_token != "->"
                                                 yes ->
-                                                    "WASM callback parameter must have signature fn(int) -> int" -> debug.fail
+                                                    "WASM closure collection parameter must use fn(int) -> int or fn(int) -> float" -> debug.fail
                                             arrow_index + 1 -> return_index
                                             parts -> collections.at return_index | "" -> return_type
-                                            return_type != "int"
+                                            return_type != "int>"
                                                 yes ->
-                                                    "WASM callback parameter must have signature fn(int) -> int" -> debug.fail
-                                            fn_closure_arg_map -> collections.contains_key fname -> already_has_closure_param
-                                            already_has_closure_param
+                                                    return_type != "float>"
+                                                        yes ->
+                                                            "WASM closure collection parameter must use fn(int) -> int or fn(int) -> float" -> debug.fail
+                                            return_type == "float>" -> collection_returns_float
+                                            fname -> wm_collection_param_key pc -> collection_param_key
+                                            is_wasm_list_param
                                                 yes ->
-                                                    "WASM supports at most one callback parameter per function" -> debug.fail
-                                            fn_closure_arg_map -> collections.put fname pc -> fn_closure_arg_map
+                                                    collection_returns_float
+                                                        yes ->
+                                                            fn_collection_param_types -> collections.put collection_param_key 3 -> fn_collection_param_types
+                                                        no ->
+                                                            fn_collection_param_types -> collections.put collection_param_key 1 -> fn_collection_param_types
+                                                no ->
+                                                    collection_returns_float
+                                                        yes ->
+                                                            fn_collection_param_types -> collections.put collection_param_key 4 -> fn_collection_param_types
+                                                        no ->
+                                                            fn_collection_param_types -> collections.put collection_param_key 2 -> fn_collection_param_types
                                             2 -> set skip_type_tokens
                                             pc + 1 -> pc
                                         no ->
-                                            pt2 -> text.contains "fn(" -> unsupported_fn_param
-                                            unsupported_fn_param
+                                            is_fn_param
                                                 yes ->
-                                                    "WASM supports only callback parameters of type fn(int) -> int" -> debug.fail
-                                            pc + 1 -> pc
+                                                    pt2 -> text.split ":" -> ptype_parts
+                                                    ptype_parts -> collections.at 1 | "" -> ptype
+                                                    ptype != "fn(int)"
+                                                        yes ->
+                                                            "WASM supports only callback parameters of type fn(int) -> int" -> debug.fail
+                                                    pi + 1 -> arrow_index
+                                                    parts -> collections.at arrow_index | "" -> arrow_token
+                                                    arrow_token != "->"
+                                                        yes ->
+                                                            "WASM callback parameter must have signature fn(int) -> int" -> debug.fail
+                                                    arrow_index + 1 -> return_index
+                                                    parts -> collections.at return_index | "" -> return_type
+                                                    return_type != "int"
+                                                        yes ->
+                                                            return_type != "float"
+                                                                yes ->
+                                                                    "WASM callback parameter must have signature fn(int) -> int or fn(int) -> float" -> debug.fail
+                                                    fn_closure_arg_map -> collections.contains_key fname -> already_has_closure_param
+                                                    already_has_closure_param
+                                                        yes ->
+                                                            "WASM supports at most one callback parameter per function" -> debug.fail
+                                                    fn_closure_arg_map -> collections.put fname pc -> fn_closure_arg_map
+                                                    return_type == "float"
+                                                        yes ->
+                                                            fn_closure_float_arg_map -> collections.put fname pc -> fn_closure_float_arg_map
+                                                    2 -> set skip_type_tokens
+                                                    pc + 1 -> pc
+                                                no ->
+                                                    pt2 -> text.contains "fn(" -> unsupported_fn_param
+                                                    unsupported_fn_param
+                                                        yes ->
+                                                            "WASM supports only callback parameters of type fn(int) -> int" -> debug.fail
+                                                    pc + 1 -> pc
                     pi + 1 -> pi
                 fn_names -> collections.count -> fi
                 fn_names -> collections.add fname -> fn_names
@@ -1003,9 +1078,11 @@ use debug
         empty_int_map -> loc_map
         empty_int_map -> loc_is_closure
         empty_int_map -> loc_is_float_closure
+        empty_int_map -> loc_is_float_returning_callback
         empty_int_map -> loc_is_float_value
         empty_int_map -> loc_is_closure_map
         empty_int_map -> loc_is_closure_list
+        empty_int_map -> loc_wasm_collection_kind
         empty_str_map -> loc_map_root
         empty_str_map -> loc_list_root
         empty_int_map -> loc_is_str
@@ -1035,20 +1112,47 @@ use debug
                             htok2 -> text.split ":" -> hp
                             hp -> collections.at 0 | "" -> pname
                             loc_map -> collections.put pname lcount -> loc_map
-                            htok2 -> text.contains ":fn(" -> is_fn_param
-                            is_fn_param
+                            fname -> wm_collection_param_key lcount -> collection_param_key
+                            fn_collection_param_types -> collections.get_or collection_param_key 0 -> collection_param_type
+                            collection_param_type != 0
                                 yes ->
-                                    hp -> collections.at 1 | "" -> ptype
-                                    ptype == "fn(int)"
+                                    collection_param_type == 1 or collection_param_type == 3
                                         yes ->
-                                            loc_is_closure -> collections.put pname 1 -> loc_is_closure
-                                            2 -> set skip_type_tokens
+                                            loc_wasm_collection_kind -> collections.put pname 1 -> loc_wasm_collection_kind
+                                            loc_list_root -> collections.put pname pname -> loc_list_root
+                                            collection_param_type == 3
+                                                yes ->
+                                                    loc_is_closure_list -> collections.put pname 2 -> loc_is_closure_list
+                                                no ->
+                                                    loc_is_closure_list -> collections.put pname 1 -> loc_is_closure_list
                                         no ->
-                                            "WASM supports only callback parameters of type fn(int) -> int" -> debug.fail
-                            htok2 -> text.contains ":float" -> is_float_param
-                            is_float_param
-                                yes ->
-                                    loc_is_float_value -> collections.put pname 1 -> loc_is_float_value
+                                            loc_wasm_collection_kind -> collections.put pname 2 -> loc_wasm_collection_kind
+                                            loc_map_root -> collections.put pname pname -> loc_map_root
+                                            collection_param_type == 4
+                                                yes ->
+                                                    loc_is_closure_map -> collections.put pname 2 -> loc_is_closure_map
+                                                no ->
+                                                    loc_is_closure_map -> collections.put pname 1 -> loc_is_closure_map
+                                    2 -> set skip_type_tokens
+                                no ->
+                                    htok2 -> text.contains ":fn(" -> is_fn_param
+                                    is_fn_param
+                                        yes ->
+                                            hp -> collections.at 1 | "" -> ptype
+                                            ptype == "fn(int)"
+                                                yes ->
+                                                    loc_is_closure -> collections.put pname 1 -> loc_is_closure
+                                                    fn_closure_float_arg_map -> collections.get_or fname -1 -> float_callback_index
+                                                    float_callback_index == lcount
+                                                        yes ->
+                                                            loc_is_float_returning_callback -> collections.put pname 1 -> loc_is_float_returning_callback
+                                                    2 -> set skip_type_tokens
+                                                no ->
+                                                    "WASM supports only callback parameters of type fn(int) -> int" -> debug.fail
+                                    htok2 -> text.contains ":float" -> is_float_param
+                                    is_float_param
+                                        yes ->
+                                            loc_is_float_value -> collections.put pname 1 -> loc_is_float_value
                             lcount + 1 -> lcount
             pi + 1 -> pi
 
@@ -1384,12 +1488,13 @@ use debug
                                             st0_is_float_value != 0
                                                 yes ->
                                                     true -> s0_is_float_value
-                                            loc_map_root -> collections.contains_key st0 -> st0_is_map
+                                            loc_wasm_collection_kind -> collections.get_or st0 0 -> st0_collection_kind
+                                            st0_collection_kind == 2 -> st0_is_map
                                             st0_is_map
                                                 yes ->
                                                     true -> s0_is_map
                                                     loc_map_root -> collections.get_or st0 "" -> s0_map_root
-                                            loc_list_root -> collections.contains_key st0 -> st0_is_list
+                                            st0_collection_kind == 1 -> st0_is_list
                                             st0_is_list
                                                 yes ->
                                                     true -> s0_is_list
@@ -1641,6 +1746,10 @@ use debug
                                             lno -> convert.to_str -> lno_s
                                             "wasm_list.len expects 1 arg at line " -> text.append lno_s -> debug.fail
                                     toks -> collections.at 1 | "" -> wl_a1
+                                    loc_wasm_collection_kind -> collections.get_or wl_a1 0 -> wl_kind
+                                    wl_kind != 1
+                                        yes ->
+                                            "WASM list operation requires a wasm_list value" -> debug.fail
                                     loc_map -> collections.get_or wl_a1 0 -> wl_s1
                                     body -> push_u8 32 -> push_uleb wl_s1 -> push_u8 167 -> push_u8 36 -> push_uleb 1 -> body
                                     body -> push_u8 35 -> push_uleb 1 -> push_u8 65 -> push_sleb 32768 -> push_u8 73 -> push_u8 35 -> push_uleb 1 -> push_u8 65 -> push_sleb 65512 -> push_u8 75 -> push_u8 114 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> body
@@ -1657,6 +1766,10 @@ use debug
                                             "wasm_list.get expects 2 args at line " -> text.append lno_s -> debug.fail
                                     toks -> collections.at 1 | "" -> wl_a1
                                     toks -> collections.at 2 | "" -> wl_a2
+                                    loc_wasm_collection_kind -> collections.get_or wl_a1 0 -> wl_kind
+                                    wl_kind != 1
+                                        yes ->
+                                            "WASM list operation requires a wasm_list value" -> debug.fail
                                     loc_map -> collections.get_or wl_a1 0 -> wl_s1
                                     body -> push_u8 32 -> push_uleb wl_s1 -> push_u8 167 -> push_u8 36 -> push_uleb 1 -> body
                                     wl_a2 -> is_int_lit -> wl_i2
@@ -1682,9 +1795,12 @@ use debug
                                         yes ->
                                             wl_a1 -> set wl_list_root
                                     loc_is_closure_list -> collections.get_or wl_list_root 0 -> wl_list_kind
-                                    wl_list_kind == 1
+                                    wl_list_kind == 1 or wl_list_kind == 2
                                         yes ->
                                             true -> s0_is_closure
+                                            wl_list_kind == 2
+                                                yes ->
+                                                    true -> s0_is_float_closure
                                     true -> emitted_expr
                     emitted_expr == false
                         yes ->
@@ -1698,6 +1814,10 @@ use debug
                                     toks -> collections.at 1 | "" -> wl_a1
                                     toks -> collections.at 2 | "" -> wl_a2
                                     toks -> collections.at 3 | "" -> wl_a3
+                                    loc_wasm_collection_kind -> collections.get_or wl_a1 0 -> wl_kind
+                                    wl_kind != 1
+                                        yes ->
+                                            "WASM list operation requires a wasm_list value" -> debug.fail
                                     loc_map -> collections.get_or wl_a1 0 -> wl_s1
                                     body -> push_u8 32 -> push_uleb wl_s1 -> push_u8 167 -> push_u8 36 -> push_uleb 1 -> body
                                     wl_a2 -> is_int_lit -> wl_i2
@@ -1725,10 +1845,16 @@ use debug
                                     loc_is_closure_list -> collections.get_or wl_list_root 0 -> wl_list_kind
                                     loc_is_closure -> collections.get_or wl_a3 0 -> wl_value_is_closure
                                     loc_is_float_closure -> collections.get_or wl_a3 0 -> wl_value_is_float_closure
-                                    wl_value_is_float_closure != 0
+                                    wl_list_kind == 1 and wl_value_is_float_closure != 0
                                         yes ->
-                                            "WASM collections cannot store float-returning closures" -> debug.fail
+                                            "WASM closure list cannot mix closure return types" -> debug.fail
+                                    wl_list_kind == 2 and wl_value_is_float_closure == 0
+                                        yes ->
+                                            "WASM closure list cannot mix closure return types" -> debug.fail
                                     wl_list_kind == 1 and wl_value_is_closure == 0
+                                        yes ->
+                                            "WASM closure list cannot store a non-closure value" -> debug.fail
+                                    wl_list_kind == 2 and wl_value_is_closure == 0
                                         yes ->
                                             "WASM closure list cannot store a non-closure value" -> debug.fail
                                     wl_list_kind == -1 and wl_value_is_closure != 0
@@ -1738,7 +1864,11 @@ use debug
                                         yes ->
                                             wl_value_is_closure != 0
                                                 yes ->
-                                                    loc_is_closure_list -> collections.put wl_list_root 1 -> loc_is_closure_list
+                                                    wl_value_is_float_closure != 0
+                                                        yes ->
+                                                            loc_is_closure_list -> collections.put wl_list_root 2 -> loc_is_closure_list
+                                                        no ->
+                                                            loc_is_closure_list -> collections.put wl_list_root 1 -> loc_is_closure_list
                                                 no ->
                                                     loc_is_closure_list -> collections.put wl_list_root -1 -> loc_is_closure_list
                                     body -> push_u8 36 -> push_uleb 4 -> body
@@ -1763,6 +1893,10 @@ use debug
                                             "wasm_list.push expects 2 args at line " -> text.append lno_s -> debug.fail
                                     toks -> collections.at 1 | "" -> wl_a1
                                     toks -> collections.at 2 | "" -> wl_a2
+                                    loc_wasm_collection_kind -> collections.get_or wl_a1 0 -> wl_kind
+                                    wl_kind != 1
+                                        yes ->
+                                            "WASM list operation requires a wasm_list value" -> debug.fail
                                     loc_map -> collections.get_or wl_a1 0 -> wl_s1
                                     body -> push_u8 32 -> push_uleb wl_s1 -> push_u8 167 -> push_u8 36 -> push_uleb 1 -> body
                                     wl_a2 -> is_int_lit -> wl_i2
@@ -1782,10 +1916,16 @@ use debug
                                     loc_is_closure_list -> collections.get_or wl_list_root 0 -> wl_list_kind
                                     loc_is_closure -> collections.get_or wl_a2 0 -> wl_value_is_closure
                                     loc_is_float_closure -> collections.get_or wl_a2 0 -> wl_value_is_float_closure
-                                    wl_value_is_float_closure != 0
+                                    wl_list_kind == 1 and wl_value_is_float_closure != 0
                                         yes ->
-                                            "WASM collections cannot store float-returning closures" -> debug.fail
+                                            "WASM closure list cannot mix closure return types" -> debug.fail
+                                    wl_list_kind == 2 and wl_value_is_float_closure == 0
+                                        yes ->
+                                            "WASM closure list cannot mix closure return types" -> debug.fail
                                     wl_list_kind == 1 and wl_value_is_closure == 0
+                                        yes ->
+                                            "WASM closure list cannot store a non-closure value" -> debug.fail
+                                    wl_list_kind == 2 and wl_value_is_closure == 0
                                         yes ->
                                             "WASM closure list cannot store a non-closure value" -> debug.fail
                                     wl_list_kind == -1 and wl_value_is_closure != 0
@@ -1795,7 +1935,11 @@ use debug
                                         yes ->
                                             wl_value_is_closure != 0
                                                 yes ->
-                                                    loc_is_closure_list -> collections.put wl_list_root 1 -> loc_is_closure_list
+                                                    wl_value_is_float_closure != 0
+                                                        yes ->
+                                                            loc_is_closure_list -> collections.put wl_list_root 2 -> loc_is_closure_list
+                                                        no ->
+                                                            loc_is_closure_list -> collections.put wl_list_root 1 -> loc_is_closure_list
                                                 no ->
                                                     loc_is_closure_list -> collections.put wl_list_root -1 -> loc_is_closure_list
                                     // header bounds check
@@ -1953,6 +2097,10 @@ use debug
                                                 yes ->
                                                     "wasm_map.len expects 1 arg" -> debug.fail
                                             toks -> collections.at 1 | "" -> w36_a1
+                                            loc_wasm_collection_kind -> collections.get_or w36_a1 0 -> w36_kind
+                                            w36_kind != 2
+                                                yes ->
+                                                    "WASM map operation requires a wasm_map value" -> debug.fail
                                             loc_map -> collections.get_or w36_a1 0 -> w36_s1
                                             body -> push_u8 32 -> push_uleb w36_s1 -> push_u8 167 -> push_u8 36 -> push_uleb 1 -> body
                                             body -> wm_hdr_chk 1 -> push_u8 35 -> push_uleb 1 -> push_u8 41 -> push_uleb 3 -> push_uleb 0 -> body
@@ -1964,6 +2112,10 @@ use debug
                                                     "wasm_map.has expects 2 args" -> debug.fail
                                             toks -> collections.at 1 | "" -> w36_a1
                                             toks -> collections.at 2 | "" -> w36_a2
+                                            loc_wasm_collection_kind -> collections.get_or w36_a1 0 -> w36_kind
+                                            w36_kind != 2
+                                                yes ->
+                                                    "WASM map operation requires a wasm_map value" -> debug.fail
                                             loc_map -> collections.get_or w36_a1 0 -> w36_s1
                                             w36_a2 -> is_int_lit -> w36_i2
                                             w36_i2
@@ -1982,6 +2134,10 @@ use debug
                                                     "wasm_map.get expects 2 args" -> debug.fail
                                             toks -> collections.at 1 | "" -> w36_a1
                                             toks -> collections.at 2 | "" -> w36_a2
+                                            loc_wasm_collection_kind -> collections.get_or w36_a1 0 -> w36_kind
+                                            w36_kind != 2
+                                                yes ->
+                                                    "WASM map operation requires a wasm_map value" -> debug.fail
                                             loc_map -> collections.get_or w36_a1 0 -> w36_s1
                                             w36_a2 -> is_int_lit -> w36_i2
                                             w36_i2
@@ -1998,9 +2154,12 @@ use debug
                                                 yes ->
                                                     w36_a1 -> set w36_map_root
                                             loc_is_closure_map -> collections.get_or w36_map_root 0 -> w36_map_kind
-                                            w36_map_kind == 1
+                                            w36_map_kind == 1 or w36_map_kind == 2
                                                 yes ->
                                                     true -> s0_is_closure
+                                                    w36_map_kind == 2
+                                                        yes ->
+                                                            true -> s0_is_float_closure
                                             true -> emitted_expr
                                     st0_head == "wasm_map.del"
                                         yes ->
@@ -2009,6 +2168,10 @@ use debug
                                                     "wasm_map.del expects 2 args" -> debug.fail
                                             toks -> collections.at 1 | "" -> w36_a1
                                             toks -> collections.at 2 | "" -> w36_a2
+                                            loc_wasm_collection_kind -> collections.get_or w36_a1 0 -> w36_kind
+                                            w36_kind != 2
+                                                yes ->
+                                                    "WASM map operation requires a wasm_map value" -> debug.fail
                                             loc_map -> collections.get_or w36_a1 0 -> w36_s1
                                             w36_a2 -> is_int_lit -> w36_i2
                                             w36_i2
@@ -2028,6 +2191,10 @@ use debug
                                             toks -> collections.at 1 | "" -> w36_a1
                                             toks -> collections.at 2 | "" -> w36_a2
                                             toks -> collections.at 3 | "" -> w36_a3
+                                            loc_wasm_collection_kind -> collections.get_or w36_a1 0 -> w36_kind
+                                            w36_kind != 2
+                                                yes ->
+                                                    "WASM map operation requires a wasm_map value" -> debug.fail
                                             loc_map -> collections.get_or w36_a1 0 -> w36_s1
                                             w36_a2 -> is_int_lit -> w36_i2
                                             w36_i2
@@ -2049,10 +2216,16 @@ use debug
                                             loc_is_closure_map -> collections.get_or w36_map_root 0 -> w36_map_kind
                                             loc_is_closure -> collections.get_or w36_a3 0 -> w36_value_is_closure
                                             loc_is_float_closure -> collections.get_or w36_a3 0 -> w36_value_is_float_closure
-                                            w36_value_is_float_closure != 0
+                                            w36_map_kind == 1 and w36_value_is_float_closure != 0
                                                 yes ->
-                                                    "WASM collections cannot store float-returning closures" -> debug.fail
+                                                    "WASM closure map cannot mix closure return types" -> debug.fail
+                                            w36_map_kind == 2 and w36_value_is_float_closure == 0
+                                                yes ->
+                                                    "WASM closure map cannot mix closure return types" -> debug.fail
                                             w36_map_kind == 1 and w36_value_is_closure == 0
+                                                yes ->
+                                                    "WASM closure map cannot store a non-closure value" -> debug.fail
+                                            w36_map_kind == 2 and w36_value_is_closure == 0
                                                 yes ->
                                                     "WASM closure map cannot store a non-closure value" -> debug.fail
                                             w36_map_kind == -1 and w36_value_is_closure != 0
@@ -2062,7 +2235,11 @@ use debug
                                                 yes ->
                                                     w36_value_is_closure != 0
                                                         yes ->
-                                                            loc_is_closure_map -> collections.put w36_map_root 1 -> loc_is_closure_map
+                                                            w36_value_is_float_closure != 0
+                                                                yes ->
+                                                                    loc_is_closure_map -> collections.put w36_map_root 2 -> loc_is_closure_map
+                                                                no ->
+                                                                    loc_is_closure_map -> collections.put w36_map_root 1 -> loc_is_closure_map
                                                         no ->
                                                             loc_is_closure_map -> collections.put w36_map_root -1 -> loc_is_closure_map
                                             body -> push_u8 32 -> push_uleb w36_s1 -> push_u8 167 -> push_u8 36 -> push_uleb 1 -> body
@@ -2281,6 +2458,10 @@ use debug
                                     closure_returns_float != 0
                                         yes ->
                                             true -> s0_is_float_value
+                                    loc_is_float_returning_callback -> collections.get_or st0_head 0 -> callback_returns_float
+                                    callback_returns_float != 0
+                                        yes ->
+                                            true -> s0_is_float_value
                                     false -> s0_is_closure
                                     true -> emitted_expr
                     emitted_expr == false
@@ -2298,6 +2479,39 @@ use debug
                                             yes ->
                                                 stop
                                         toks -> collections.at ai | "" -> atok
+                                        ai - 1 -> actual_arg_index
+                                        st0_head -> wm_collection_param_key actual_arg_index -> collection_param_key
+                                        fn_collection_param_types -> collections.get_or collection_param_key 0 -> expected_collection_type
+                                        loc_wasm_collection_kind -> collections.get_or atok 0 -> actual_collection_kind
+                                        expected_collection_type == 1 or expected_collection_type == 3
+                                            yes ->
+                                                actual_collection_kind != 1
+                                                    yes ->
+                                                        "WASM closure list parameter requires a wasm_list value" -> debug.fail
+                                                loc_list_root -> collections.get_or atok "" -> actual_collection_root
+                                                loc_is_closure_list -> collections.get_or actual_collection_root 0 -> actual_collection_is_closure_list
+                                                expected_collection_type == 3 and actual_collection_is_closure_list != 2
+                                                    yes ->
+                                                        "WASM closure list parameter requires a float-returning closure list" -> debug.fail
+                                                expected_collection_type == 1 and actual_collection_is_closure_list != 1
+                                                    yes ->
+                                                        "WASM closure list parameter requires a closure list" -> debug.fail
+                                        expected_collection_type == 2 or expected_collection_type == 4
+                                            yes ->
+                                                actual_collection_kind != 2
+                                                    yes ->
+                                                        "WASM closure map parameter requires a wasm_map value" -> debug.fail
+                                                loc_map_root -> collections.get_or atok "" -> actual_collection_root
+                                                loc_is_closure_map -> collections.get_or actual_collection_root 0 -> actual_collection_is_closure_map
+                                                expected_collection_type == 4 and actual_collection_is_closure_map != 2
+                                                    yes ->
+                                                        "WASM closure map parameter requires a float-returning closure map" -> debug.fail
+                                                expected_collection_type == 2 and actual_collection_is_closure_map != 1
+                                                    yes ->
+                                                        "WASM closure map parameter requires a closure map" -> debug.fail
+                                        expected_collection_type == 0 and actual_collection_kind != 0
+                                            yes ->
+                                                "WASM collection argument passed to a non-collection parameter" -> debug.fail
                                         fn_closure_arg_map -> collections.contains_key st0_head -> has_closure_param
                                         has_closure_param
                                             yes ->
@@ -2310,9 +2524,16 @@ use debug
                                                             yes ->
                                                                 "WASM callback parameter requires a closure value" -> debug.fail
                                                         loc_is_float_closure -> collections.get_or atok 0 -> actual_is_float_closure
-                                                        actual_is_float_closure != 0
+                                                        actual_is_float_closure != 0 -> actual_returns_float
+                                                        fn_closure_float_arg_map -> collections.get_or st0_head -1 -> expected_float_callback_arg
+                                                        expected_float_callback_arg == actual_arg_index -> expected_returns_float
+                                                        actual_returns_float != expected_returns_float
                                                             yes ->
-                                                                "WASM callback parameter requires an int-returning closure" -> debug.fail
+                                                                expected_returns_float
+                                                                    yes ->
+                                                                        "WASM callback parameter requires a float-returning closure" -> debug.fail
+                                                                    no ->
+                                                                        "WASM callback parameter requires an int-returning closure" -> debug.fail
                                                     no ->
                                                         actual_is_closure != 0
                                                             yes ->
@@ -2383,6 +2604,18 @@ use debug
                         s0_is_float_closure
                             yes ->
                                 fn_returns_float_closure -> collections.put fname 1 -> fn_returns_float_closure
+                        s0_is_list
+                            yes ->
+                                loc_is_closure_list -> collections.get_or s0_list_root 0 -> returns_closure_list
+                                returns_closure_list == 1 or returns_closure_list == 2
+                                    yes ->
+                                        "WASM closure lists cannot escape through function returns" -> debug.fail
+                        s0_is_map
+                            yes ->
+                                loc_is_closure_map -> collections.get_or s0_map_root 0 -> returns_closure_map
+                                returns_closure_map == 1 or returns_closure_map == 2
+                                    yes ->
+                                        "WASM closure maps cannot escape through function returns" -> debug.fail
                         body -> push_u8 15 -> body
                         si + 1 -> si
                         next
@@ -2429,6 +2662,10 @@ use debug
                         closure_returns_float != 0
                             yes ->
                                 true -> s0_is_float_value
+                        loc_is_float_returning_callback -> collections.get_or st_head 0 -> callback_returns_float
+                        callback_returns_float != 0
+                            yes ->
+                                true -> s0_is_float_value
                         false -> s0_is_closure
                         si + 1 -> si
                         next
@@ -2438,6 +2675,46 @@ use debug
                     yes ->
                         fn_idx_map -> collections.get_or st_head 0 -> cal_fi
                         cal_fi + 4 -> cal_wi
+                        st_head -> wm_collection_param_key 0 -> collection_param_key
+                        fn_collection_param_types -> collections.get_or collection_param_key 0 -> expected_collection_type
+                        expected_collection_type == 1 or expected_collection_type == 3
+                            yes ->
+                                s0_is_list == false
+                                    yes ->
+                                        "WASM closure list parameter requires a wasm_list value" -> debug.fail
+                                s0_is_map
+                                    yes ->
+                                        "WASM closure list parameter requires a wasm_list value" -> debug.fail
+                                loc_is_closure_list -> collections.get_or s0_list_root 0 -> input_is_closure_list
+                                expected_collection_type == 3 and input_is_closure_list != 2
+                                    yes ->
+                                        "WASM closure list parameter requires a float-returning closure list" -> debug.fail
+                                expected_collection_type == 1 and input_is_closure_list != 1
+                                    yes ->
+                                        "WASM closure list parameter requires a closure list" -> debug.fail
+                        expected_collection_type == 2 or expected_collection_type == 4
+                            yes ->
+                                s0_is_map == false
+                                    yes ->
+                                        "WASM closure map parameter requires a wasm_map value" -> debug.fail
+                                s0_is_list
+                                    yes ->
+                                        "WASM closure map parameter requires a wasm_map value" -> debug.fail
+                                loc_is_closure_map -> collections.get_or s0_map_root 0 -> input_is_closure_map
+                                expected_collection_type == 4 and input_is_closure_map != 2
+                                    yes ->
+                                        "WASM closure map parameter requires a float-returning closure map" -> debug.fail
+                                expected_collection_type == 2 and input_is_closure_map != 1
+                                    yes ->
+                                        "WASM closure map parameter requires a closure map" -> debug.fail
+                        expected_collection_type == 0
+                            yes ->
+                                s0_is_list
+                                    yes ->
+                                        "WASM collection argument passed to a non-collection parameter" -> debug.fail
+                                s0_is_map
+                                    yes ->
+                                        "WASM collection argument passed to a non-collection parameter" -> debug.fail
                         fn_closure_arg_map -> collections.contains_key st_head -> has_closure_param
                         has_closure_param
                             yes ->
@@ -2447,9 +2724,15 @@ use debug
                                         s0_is_closure == false
                                             yes ->
                                                 "WASM callback parameter requires a closure value" -> debug.fail
-                                        s0_is_float_closure
+                                        fn_closure_float_arg_map -> collections.get_or st_head -1 -> expected_float_callback_arg
+                                        expected_float_callback_arg == expected_closure_arg -> expected_returns_float
+                                        s0_is_float_closure != expected_returns_float
                                             yes ->
-                                                "WASM callback parameter requires an int-returning closure" -> debug.fail
+                                                expected_returns_float
+                                                    yes ->
+                                                        "WASM callback parameter requires a float-returning closure" -> debug.fail
+                                                    no ->
+                                                        "WASM callback parameter requires an int-returning closure" -> debug.fail
                                     no ->
                                         s0_is_closure
                                             yes ->
@@ -2466,6 +2749,38 @@ use debug
                                 yes ->
                                     stop
                             st_toks -> collections.at ai | "" -> atok
+                            st_head -> wm_collection_param_key ai -> collection_param_key
+                            fn_collection_param_types -> collections.get_or collection_param_key 0 -> expected_collection_type
+                            loc_wasm_collection_kind -> collections.get_or atok 0 -> actual_collection_kind
+                            expected_collection_type == 1 or expected_collection_type == 3
+                                yes ->
+                                    actual_collection_kind != 1
+                                        yes ->
+                                            "WASM closure list parameter requires a wasm_list value" -> debug.fail
+                                    loc_list_root -> collections.get_or atok "" -> actual_collection_root
+                                    loc_is_closure_list -> collections.get_or actual_collection_root 0 -> actual_collection_is_closure_list
+                                    expected_collection_type == 3 and actual_collection_is_closure_list != 2
+                                        yes ->
+                                            "WASM closure list parameter requires a float-returning closure list" -> debug.fail
+                                    expected_collection_type == 1 and actual_collection_is_closure_list != 1
+                                        yes ->
+                                            "WASM closure list parameter requires a closure list" -> debug.fail
+                            expected_collection_type == 2 or expected_collection_type == 4
+                                yes ->
+                                    actual_collection_kind != 2
+                                        yes ->
+                                            "WASM closure map parameter requires a wasm_map value" -> debug.fail
+                                    loc_map_root -> collections.get_or atok "" -> actual_collection_root
+                                    loc_is_closure_map -> collections.get_or actual_collection_root 0 -> actual_collection_is_closure_map
+                                    expected_collection_type == 4 and actual_collection_is_closure_map != 2
+                                        yes ->
+                                            "WASM closure map parameter requires a float-returning closure map" -> debug.fail
+                                    expected_collection_type == 2 and actual_collection_is_closure_map != 1
+                                        yes ->
+                                            "WASM closure map parameter requires a closure map" -> debug.fail
+                            expected_collection_type == 0 and actual_collection_kind != 0
+                                yes ->
+                                    "WASM collection argument passed to a non-collection parameter" -> debug.fail
                             fn_closure_arg_map -> collections.contains_key st_head -> has_closure_param
                             has_closure_param
                                 yes ->
@@ -2477,9 +2792,16 @@ use debug
                                                 yes ->
                                                     "WASM callback parameter requires a closure value" -> debug.fail
                                             loc_is_float_closure -> collections.get_or atok 0 -> actual_is_float_closure
-                                            actual_is_float_closure != 0
+                                            actual_is_float_closure != 0 -> actual_returns_float
+                                            fn_closure_float_arg_map -> collections.get_or st_head -1 -> expected_float_callback_arg
+                                            expected_float_callback_arg == ai -> expected_returns_float
+                                            actual_returns_float != expected_returns_float
                                                 yes ->
-                                                    "WASM callback parameter requires an int-returning closure" -> debug.fail
+                                                    expected_returns_float
+                                                        yes ->
+                                                            "WASM callback parameter requires a float-returning closure" -> debug.fail
+                                                        no ->
+                                                            "WASM callback parameter requires an int-returning closure" -> debug.fail
                                         no ->
                                             actual_is_closure != 0
                                                 yes ->
@@ -2527,6 +2849,7 @@ use debug
                         str_len_map -> collections.put dst_name s0_str_len -> str_len_map
                         loc_map_root -> collections.put dst_name "" -> loc_map_root
                         loc_list_root -> collections.put dst_name "" -> loc_list_root
+                        loc_wasm_collection_kind -> collections.put dst_name 0 -> loc_wasm_collection_kind
                         loc_map -> collections.contains_key dst_name -> hd
                         hd == false
                             yes ->
@@ -2545,6 +2868,7 @@ use debug
                         loc_is_float_value -> collections.put dst_name 0 -> loc_is_float_value
                         loc_map_root -> collections.put dst_name "" -> loc_map_root
                         loc_list_root -> collections.put dst_name "" -> loc_list_root
+                        loc_wasm_collection_kind -> collections.put dst_name 0 -> loc_wasm_collection_kind
                         s0_is_closure
                             yes ->
                                 loc_is_closure -> collections.put dst_name 1 -> loc_is_closure
@@ -2556,6 +2880,7 @@ use debug
                                 loc_is_float_value -> collections.put dst_name 1 -> loc_is_float_value
                         s0_is_map
                             yes ->
+                                loc_wasm_collection_kind -> collections.put dst_name 2 -> loc_wasm_collection_kind
                                 s0_map_root -> text.is_empty -> s0_new_map
                                 s0_new_map
                                     yes ->
@@ -2564,6 +2889,7 @@ use debug
                                 loc_map_root -> collections.put dst_name s0_map_root -> loc_map_root
                         s0_is_list
                             yes ->
+                                loc_wasm_collection_kind -> collections.put dst_name 1 -> loc_wasm_collection_kind
                                 s0_list_root -> text.is_empty -> s0_new_list
                                 s0_new_list
                                     yes ->

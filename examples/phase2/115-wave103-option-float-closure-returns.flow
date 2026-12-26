@@ -1,0 +1,33 @@
+use io
+use option
+
+@maybe_float value:float present:bool
+    loop present -> optional
+        stop value
+    optional -> back
+
+@make_float_option present:bool
+    closure value:float move present:bool => value -> maybe_float present -> optional
+    optional -> back
+
+@apply_float_option present:bool callback:fn(float) -> Option<float>
+    1.25 -> callback -> first
+    2.5 -> callback -> second
+    present
+        yes ->
+            first -> io.show
+            first -> option.is_some -> io.show
+            first -> option.unwrap -> io.show
+            first -> option.expect "missing float" -> io.show
+            second -> option.is_some -> io.show
+            second -> option.unwrap -> io.show
+        no ->
+            first -> io.show
+            first -> option.is_none -> io.show
+            second -> option.is_none -> io.show
+
+@main
+    true -> make_float_option -> some_callback
+    true -> apply_float_option some_callback -> some_done
+    false -> make_float_option -> none_callback
+    false -> apply_float_option none_callback -> none_done

@@ -1,20 +1,20 @@
 # FlowCode Self-Hosting & Fixed-Point Verification Guide
 
-> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `2,141,647` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,481,296` B, SHA-256 `7bfc005cd1d9f75a2f3e14951964deec0c01c364c4926d38786859c097ede5e2`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
+> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `2,218,063` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,517,255` B, SHA-256 `f24d29f4c8c0d8988127a68406ede2396a3872ad788af42cbb67df631df42916`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
 
 ## 1. Self-Hosted Toolchain (`FLOW-CODE/bin/`)
 
 | Binary | Size (bytes) | SHA-256 | Role |
 |---|---:|---|---|
 | `flow` | `17,819` | `2f85256b37878a56ba9115fb6cec2878a0cf25b1e7d91d09d06f1333f4733fc3` | Unified CLI driver |
-| `flowc` | `1,481,296` | `7bfc005cd1d9f75a2f3e14951964deec0c01c364c4926d38786859c097ede5e2` | Self-hosted compiler + ELF64 emitter + mark-sweep GC; Waves 55–60 typed/structural closure callbacks and native Result return-type propagation, atop Wave 54 concrete storage/return support |
+| `flowc` | `1,517,255` | `f24d29f4c8c0d8988127a68406ede2396a3872ad788af42cbb67df631df42916` | Self-hosted compiler + ELF64 emitter + mark-sweep GC; structural returns through depth-four primitive lists, bounded Option/Result aggregates, scalar `Option<float>`, and selected `Result<float,#RangeError>` callback returns; structural closure typing through local `set` list aliases |
 | `flow_fmt` | `17,227` | `9c1a91ff8c708f0356b98e3d61413076552335c79a328933744d8eaae268c405` | Deterministic formatter |
 | `flow_test` | `25,147` | `e6e3926febaacf114d0e71bb4faf0d83918cf5e8ad0e9fe7054acec016568a9e` | Native test runner (`#[test]` + `--json`) |
-| `flow_debug` | `279,748` | `3c11968d3329bf58c9900eae4e0ddbd54d1e728e362f303ba657f725e2f847b0` | Bytecode inspector, disassembler, VM with list `MapCall`, `FoldCall`, `OptionResultCall`, collection callbacks, finite float closure-value transport/formatting, `Option<struct>` unwrapping, debugger, and symbolication |
+| `flow_debug` | `283,759` | `72406cbc4517eee918630935253fac48c7772958aaa81f8b733370f5a5423705` | Bytecode inspector, disassembler, VM with callback operations, float-bit-preserving values, float `math.clamp`, and float Option/selected Result unwrap/expect, debugger, and symbolication |
 | `flow_lsp` | `60,837` | `0e10ca801f13148055fe570514756a39d65b2b917205b5d0d1465d86190329b0` | JSON-RPC 2.0 LSP server over stdio |
 | `flow_pkg` | `56,753` | `ae9fc66ac8b73a8f834243b7f2a72a689a442326bbeb0cc7902f9872c879b17f` | Deterministic `FLPK` v2 packager |
 | `flow_freestanding` | `106,380` | `65ba94318f442e9bf34e6538d896383bf87541a116ee6a64aa87ddbdba12f68b` | `@no_std` Multiboot2, PVH, UEFI, `--flat`, fixed-address globals, and isolated raw-memory primitives |
-| `flow_wasm` | `96,440` | `a35e73c961d3b706b1a8f22b78010df175020f056fb1a2d7053eadbdb41e56a9` | Self-hosted WebAssembly v1 compiler |
+| `flow_wasm` | `132,886` | `5fed165860e04427844556c02640fe29cb9ec68e1465f22d8a5d42ca2dac0293` | Self-hosted WebAssembly v1 compiler with typed callback-list/map parameters |
 
 ## 2. Tagged-Union `enum` + Exhaustive `match`
 

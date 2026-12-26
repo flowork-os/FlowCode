@@ -1,0 +1,49 @@
+use io
+
+@make_float factor:float adjustment:float
+    closure value:int move factor:float adjustment:float => wasm_f64.add factor adjustment -> get
+    get -> back
+
+@append_float_callback callbacks:wasm_list<fn(int) -> float> callback_map:wasm_map<fn(int) -> float> factor:float adjustment:float
+    factor -> make_float adjustment -> callback
+    wasm_list.push callbacks callback -> new_count
+    wasm_map.set callback_map 1 callback -> map_count
+    0 -> back
+
+@main
+    wasm_f64.from_int 1 -> seed_factor
+    wasm_f64.from_int 1 -> seed_adjustment
+    seed_factor -> make_float seed_adjustment -> seed_callback
+    wasm_list.new 1 -> callbacks
+    wasm_list.push callbacks seed_callback -> seed_count
+    wasm_map.new 1 -> callback_map
+    wasm_map.set callback_map 0 seed_callback -> map_seed
+    wasm_f64.from_int 3 -> captured_factor
+    wasm_f64.from_int 4 -> captured_adjustment
+    callbacks -> append_float_callback callback_map captured_factor captured_adjustment -> ignored
+
+    wasm_list.get callbacks 1 -> loaded
+    wasm_map.get callback_map 1 -> map_loaded
+    wasm_f64.from_int 0 -> repeated_total
+    loop 10000
+        wasm_list.set callbacks 1 loaded -> replaced_count
+        wasm_map.set callback_map 1 map_loaded -> map_count
+        1 -> loaded -> list_value
+        1 -> map_loaded -> map_value
+        wasm_f64.add repeated_total list_value -> repeated_total
+        wasm_f64.add repeated_total map_value -> repeated_total
+
+    wasm_f64.to_int repeated_total -> repeated_total_int
+    repeated_total_int -> io.show
+    wasm_list.get callbacks 0 -> seed
+    1 -> seed -> seed_value
+    seed_value -> io.show
+    wasm_list.get callbacks 1 -> loaded_after_churn
+    1 -> loaded_after_churn -> first_value
+    first_value -> io.show
+    2 -> loaded_after_churn -> second_value
+    second_value -> io.show
+    wasm_map.get callback_map 1 -> loaded_from_map
+    1 -> loaded_from_map -> map_value_after_churn
+    map_value_after_churn -> io.show
+    0 -> back

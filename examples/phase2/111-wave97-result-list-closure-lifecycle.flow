@@ -1,0 +1,41 @@
+use collections
+use io
+use option
+use result
+
+@make_taker values:list<list<list<int>>>
+    closure count:int move values:list<list<list<int>>> => values -> collections.take count -> taken
+    taken -> back
+
+@apply_taker callback:fn(int) -> Result<list<list<list<int>>>,#BoundsError>
+    1 -> callback -> taken
+    taken -> result.is_ok -> io.show
+    taken -> result.unwrap -> collections.count -> io.show
+    taken -> result.unwrap -> collections.at 0 -> option.unwrap -> inner
+    inner -> collections.at 0 -> option.unwrap -> collections.count -> io.show
+    -1 -> callback -> failed
+    failed -> result.is_err -> io.show
+
+@main
+    [4, 5] -> leaf_one
+    [leaf_one] -> middle_one
+    [middle_one] -> first
+    [6] -> leaf_two
+    [leaf_two] -> second
+    [first, second] -> values
+    values -> make_taker -> callback
+    [callback] -> callbacks
+    loop 31
+        callbacks -> collections.add callback -> set callbacks
+    callbacks -> collections.at 31 -> option.unwrap -> retained
+    collections.map_new -> empty_map
+    empty_map -> set map_alias
+    map_alias -> collections.put "taker" callback -> callbacks_map
+    callbacks_map -> set callbacks_map_alias
+    callbacks_map_alias -> collections.get_or "taker" callback -> retained_map
+    loop 128
+        collections.list_new -> set churn
+        churn -> collections.add 17 -> set churn
+    retained -> apply_taker -> done
+        retained_map -> apply_taker -> map_done
+    0 -> back

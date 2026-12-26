@@ -1,0 +1,50 @@
+use io
+
+@make_int_float_float bias:int left:float right:float
+    closure value:int move bias:int left:float right:float => wasm_f64.add left right -> result
+    result -> back
+
+@make_float_int_float left:float bias:int right:float
+    closure value:int move left:float bias:int right:float => wasm_f64.add left right -> result
+    result -> back
+
+@make_int_float_int_float bias:int left:float marker:int right:float
+    closure value:int move bias:int left:float marker:int right:float => wasm_f64.add left right -> result
+    result -> back
+
+@apply_float callback:fn(int) -> float
+    0 -> callback -> result
+    result -> io.show
+
+@main
+    wasm_f64.from_int 12 -> left
+    wasm_f64.from_int 3 -> right
+    wasm_f64.from_int 8 -> second_right
+    wasm_f64.from_int 8 -> fourth_right
+    7 -> make_int_float_float left right -> first
+    left -> make_float_int_float 99 second_right -> second
+    13 -> make_int_float_int_float left 41 fourth_right -> third
+    wasm_list.new 1 -> callbacks
+    wasm_list.push callbacks first -> first_count
+    wasm_list.push callbacks second -> second_count
+    wasm_list.push callbacks third -> third_count
+    wasm_map.new 1 -> callback_map
+    wasm_map.set callback_map 0 first -> first_map_count
+    wasm_map.set callback_map 1 second -> second_map_count
+    wasm_map.set callback_map 2 third -> third_map_count
+    loop 10000
+        wasm_list.set callbacks 0 second -> replaced_zero
+        wasm_list.set callbacks 1 first -> replaced_one
+        wasm_list.set callbacks 2 third -> replaced_two
+        wasm_map.set callback_map 0 second -> replaced_map_zero
+        wasm_map.set callback_map 1 first -> replaced_map_one
+        wasm_map.set callback_map 2 third -> replaced_map_two
+    wasm_list.get callbacks 0 -> list_callback
+    wasm_map.get callback_map 1 -> map_callback
+    wasm_list.get callbacks 2 -> fourth_capture_list_callback
+    wasm_map.get callback_map 2 -> fourth_capture_map_callback
+    list_callback -> apply_float -> list_result
+    map_callback -> apply_float -> map_result
+    fourth_capture_list_callback -> apply_float -> fourth_capture_list_result
+    fourth_capture_map_callback -> apply_float -> fourth_capture_map_result
+    0 -> back

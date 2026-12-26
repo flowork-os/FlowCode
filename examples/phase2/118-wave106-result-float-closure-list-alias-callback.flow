@@ -1,0 +1,36 @@
+use collections
+use io
+use math
+use option
+use result
+
+@make_clamp_callback min:float max:float
+    closure value:float move min:float max:float => value -> math.clamp min max -> outcome
+    outcome -> back
+
+@apply_callback callback:fn(float) -> Result<float,#RangeError>
+    1.5 -> callback -> outcome
+    outcome -> io.show
+    outcome -> result.is_ok -> io.show
+    outcome -> result.unwrap -> io.show
+
+@main
+    0.0 -> set min
+    2.0 -> set max
+    min -> make_clamp_callback max -> callback
+    [callback] -> callbacks
+    loop 31
+        callbacks -> collections.add callback -> set callbacks
+    callbacks -> set callbacks_alias
+    callbacks_alias -> collections.at 31 -> option.unwrap -> retained
+    collections.map_new -> empty_map
+    empty_map -> set callbacks_map_alias
+    callbacks_map_alias -> collections.put "callback" callback -> callbacks_map
+    callbacks_map -> set callbacks_map_alias
+    callbacks_map_alias -> collections.get_or "callback" callback -> retained_map
+    loop 128
+        collections.list_new -> set churn
+        churn -> collections.add 17 -> set churn
+    retained -> apply_callback -> list_outcome
+    retained_map -> apply_callback -> map_outcome
+    0 -> back
