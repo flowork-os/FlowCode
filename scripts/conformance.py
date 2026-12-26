@@ -864,6 +864,10 @@ def run_wasm_selfhosted_check(td: str):
         FLOW_DIR, "examples/phase2/96-wasm-first-class-closure.flow"
     )
     closure_out = os.path.join(td, "closure.wasm")
+    closure_map_in = os.path.join(
+        FLOW_DIR, "examples/wasm_selfhosted/closure_map_storage.flow"
+    )
+    closure_map_out = os.path.join(td, "closure_map_storage.wasm")
     assert subprocess.run([fw, hello_in, hello_out], env=ZR_ENV, capture_output=True).returncode == 0
     assert subprocess.run([fw, cap_in, cap_out], env=ZR_ENV, capture_output=True).returncode == 0
     closure_build = subprocess.run(
@@ -873,13 +877,25 @@ def run_wasm_selfhosted_check(td: str):
         f"WASM closure build failed: rc={closure_build.returncode} "
         f"out={closure_build.stdout!r} err={closure_build.stderr!r}"
     )
+    closure_map_build = subprocess.run(
+        [fw, closure_map_in, closure_map_out],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert closure_map_build.returncode == 0, (
+        f"WASM closure map build failed: rc={closure_map_build.returncode} "
+        f"out={closure_map_build.stdout!r} err={closure_map_build.stderr!r}"
+    )
     hb = open(hello_out, "rb").read()
     cb = open(cap_out, "rb").read()
     wb = open(closure_out, "rb").read()
+    wmb = open(closure_map_out, "rb").read()
     assert (
         hb[:8] == b"\x00asm\x01\x00\x00\x00"
         and cb[:8] == b"\x00asm\x01\x00\x00\x00"
         and wb[:8] == b"\x00asm\x01\x00\x00\x00"
+        and wmb[:8] == b"\x00asm\x01\x00\x00\x00"
     )
     node_bin = shutil.which("node")
     if node_bin:
@@ -902,6 +918,19 @@ def run_wasm_selfhosted_check(td: str):
         ), (
             f"WASM closure output mismatch: rc={closure_run.returncode} "
             f"out={closure_run.stdout!r} err={closure_run.stderr!r}"
+        )
+        closure_map_run = subprocess.run(
+            [node_bin, runner, closure_map_out],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert (
+            closure_map_run.returncode == 0
+            and '"rc":0,"out":["11","14","15"]' in closure_map_run.stdout
+        ), (
+            f"WASM closure map output mismatch: rc={closure_map_run.returncode} "
+            f"out={closure_map_run.stdout!r} err={closure_map_run.stderr!r}"
         )
 
         closure_native = os.path.join(td, "closure_native")
@@ -1020,6 +1049,26 @@ def run_wasm_selfhosted_check(td: str):
                 "value + value -> add\n"
                 "    0 -> back\n",
                 "WASM closure arguments and captures must have unique names",
+            ),
+            (
+                "closure_map_nonclosure_value",
+                "@main\n"
+                "    closure value:int move => value -> identity\n"
+                "    wasm_map.new 4 -> callbacks\n"
+                "    wasm_map.set callbacks 1 identity -> _\n"
+                "    wasm_map.set callbacks 2 7 -> _\n"
+                "    0 -> back\n",
+                "WASM closure map cannot store a non-closure value",
+            ),
+            (
+                "nonclosure_map_closure_value",
+                "@main\n"
+                "    wasm_map.new 4 -> values\n"
+                "    wasm_map.set values 1 7 -> _\n"
+                "    closure value:int move => value -> identity\n"
+                "    wasm_map.set values 2 identity -> _\n"
+                "    0 -> back\n",
+                "WASM map cannot mix closure and non-closure values",
             ),
         )
         for negative_name, negative_source, expected_error in closure_negative_cases:
@@ -4141,7 +4190,7 @@ def main():
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
     print(
         f"WASM_CLOSURES=OK bytes={wclosure_sz} native_vm_wasm_parity={wh_node} "
-        "negative_cases=7 multi_capture=OK"
+        "negative_cases=9 multi_capture=OK closure_map_storage=OK"
     )
     print(f"SUPPORTED_193_CONFORMANCE=OK covered={sup_verified}/193")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")

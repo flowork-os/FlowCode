@@ -955,6 +955,7 @@ use debug
         // Parameter locals: indices 0..pc-1
         empty_int_map -> loc_map
         empty_int_map -> loc_is_closure
+        empty_int_map -> loc_is_closure_map
         empty_int_map -> loc_is_str
         empty_int_map -> str_ptr_map
         empty_int_map -> str_len_map
@@ -1840,6 +1841,10 @@ use debug
                                             body -> push_u8 32 -> push_uleb w36_s1 -> push_u8 167 -> push_u8 36 -> push_uleb 1 -> body
                                             body -> wm_arg_i64 w36_i2 w36_v2 -> push_u8 36 -> push_uleb 3 -> body
                                             body -> wm_emit_map_get -> body
+                                            loc_is_closure_map -> collections.get_or w36_a1 0 -> w36_map_kind
+                                            w36_map_kind == 1
+                                                yes ->
+                                                    true -> s0_is_closure
                                             true -> emitted_expr
                                     st0_head == "wasm_map.del"
                                         yes ->
@@ -1880,10 +1885,28 @@ use debug
                                                     w36_a3 -> convert.to_int | 0 -> w36_v3
                                                 no ->
                                                     loc_map -> collections.get_or w36_a3 0 -> w36_v3
+                                            loc_is_closure_map -> collections.get_or w36_a1 0 -> w36_map_kind
+                                            loc_is_closure -> collections.get_or w36_a3 0 -> w36_value_is_closure
+                                            w36_map_kind == 1 and w36_value_is_closure == 0
+                                                yes ->
+                                                    "WASM closure map cannot store a non-closure value" -> debug.fail
+                                            w36_map_kind == -1 and w36_value_is_closure != 0
+                                                yes ->
+                                                    "WASM map cannot mix closure and non-closure values" -> debug.fail
+                                            w36_map_kind == 0
+                                                yes ->
+                                                    w36_value_is_closure != 0
+                                                        yes ->
+                                                            loc_is_closure_map -> collections.put w36_a1 1 -> loc_is_closure_map
+                                                        no ->
+                                                            loc_is_closure_map -> collections.put w36_a1 -1 -> loc_is_closure_map
                                             body -> push_u8 32 -> push_uleb w36_s1 -> push_u8 167 -> push_u8 36 -> push_uleb 1 -> body
                                             body -> wm_arg_i64 w36_i2 w36_v2 -> push_u8 36 -> push_uleb 3 -> body
                                             body -> wm_arg_i64 w36_i3 w36_v3 -> push_u8 36 -> push_uleb 4 -> body
                                             body -> wm_emit_map_set -> body
+                                            w36_value_is_closure != 0
+                                                yes ->
+                                                    true -> s0_is_closure
                                             true -> emitted_expr
                                     st0_head == "wasm_gc.alloc"
                                         yes ->

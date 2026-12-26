@@ -1,0 +1,23 @@
+use io
+
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@main
+    10 -> make_adder -> add_ten
+    wasm_map.new 1 -> callbacks
+    wasm_map.set callbacks 1 add_ten -> stored_one
+    wasm_map.set callbacks 2 add_ten -> stored_two
+    wasm_map.set callbacks 3 add_ten -> stored_three
+    wasm_map.set callbacks 4 add_ten -> stored_four
+    wasm_map.set callbacks 5 add_ten -> stored_five
+    wasm_map.get callbacks 1 -> loaded
+    1 -> loaded -> first
+    4 -> loaded -> fourth
+    first -> io.show
+    fourth -> io.show
+    wasm_map.get callbacks 5 -> last
+    5 -> last -> fifth
+    fifth -> io.show
+    0 -> back
