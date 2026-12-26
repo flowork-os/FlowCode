@@ -1,8 +1,14 @@
-# Waves 52–109 — Entry `#025` (Move-Capture Closures)
+# Waves 52–112 — Entry `#025` (Move-Capture Closures)
 
 Selected open item per `doc/ROADMAP.md`: **`#025` (`PARTIAL` — move-capture closures)**.
 
-## Current Status After Wave 109
+## Current Status After Wave 112
+
+- **Wave 112 — rooted float-capture storage lifecycle:** a Node/WASM fixture roots a moved-float closure across GC, stores it through list/map aliases, retrieves and invokes both values, then releases the root and collects. It prints `5`, `5` and passes formatting. Full verification passes **12/12**; conformance passes **131/131** examples, **193/193** supported probes, and **54** WASM closure negatives; fuzz passes **220/220**. This adds a float lifecycle case only; roots remain explicit and `#025` stays **PARTIAL**.
+
+- **Wave 111 — generation-aware explicit-root marking:** a negative Node/WASM fixture reclaims an old closure, reuses its environment block, pushes the stale handle as a root, and collects. The replacement closure is not retained by a pointer-only false match and traps on invocation. Conformance passes with **54** WASM closure negatives; verifier passes **12/12**, and fuzz passes **220/220**. This verifies only explicit-root generation checks, not automatic root discovery; `#025` stays **PARTIAL**.
+
+- **Wave 110 — bounded explicit-root stack behavior:** the Node/WASM integration suite fills the existing 1,024-entry root stack with a live closure and GC object references, collects, calls the closure, and drains the stack. Separate negatives verify overflow on push 1,025 and underflow on popping an empty stack. All three fixtures pass format and conformance checks. The full verifier passes **12/12**, conformance passes **131/131** examples and **193/193** supported probes with **53** WASM closure negatives, and fuzz smoke passes **220/220**. This tightens error-path acceptance only; roots remain explicit and `#025` stays **PARTIAL**.
 
 - **Wave 109 — generation-safe WASM closure reuse:** closure values encode an allocation generation with the environment pointer. Invocation validates that generation against the live GC header; explicit-root marking also rejects a generation mismatch. `closure_gc_stale_reuse.flow` forces a reclaimed block to be allocated again and verifies that the old closure traps instead of invoking the replacement. Verification passes `12/12` (Phase 1 `11/11`, Phase 2 `119/119`), fixed-point `flowc` is byte-identical at `1,517,255` B, checksum/W^X checks pass `9/9`, conformance passes `131/131` examples, `193/193` probes, and `51` WASM closure negatives, and fuzz passes `220/220`. `bin/flow_wasm` is `134,686` B (SHA-256 `75159bb97f5883a5e43446380d0d61e286689dc53b9e1983dee38646d8c70fc5`); all nine binaries total `2,219,863` B. Explicit roots remain required, and broader backend lifecycle parity remains open; `#025` stays **PARTIAL**.
 

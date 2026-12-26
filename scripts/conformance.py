@@ -922,6 +922,12 @@ def run_wasm_selfhosted_check(td: str):
     closure_gc_rooted_out = os.path.join(
         td, "closure_gc_rooted_retention.wasm"
     )
+    closure_gc_float_rooted_in = os.path.join(
+        wdir, "closure_gc_float_rooted_retention.flow"
+    )
+    closure_gc_float_rooted_out = os.path.join(
+        td, "closure_gc_float_rooted_retention.wasm"
+    )
     closure_gc_uaf_in = os.path.join(
         wdir, "closure_gc_use_after_free.flow"
     )
@@ -933,6 +939,30 @@ def run_wasm_selfhosted_check(td: str):
     )
     closure_gc_stale_reuse_out = os.path.join(
         td, "closure_gc_stale_reuse.wasm"
+    )
+    closure_gc_stale_root_reuse_in = os.path.join(
+        wdir, "closure_gc_stale_root_reuse.flow"
+    )
+    closure_gc_stale_root_reuse_out = os.path.join(
+        td, "closure_gc_stale_root_reuse.wasm"
+    )
+    closure_gc_root_stack_capacity_in = os.path.join(
+        wdir, "closure_gc_root_stack_capacity.flow"
+    )
+    closure_gc_root_stack_capacity_out = os.path.join(
+        td, "closure_gc_root_stack_capacity.wasm"
+    )
+    closure_gc_root_stack_overflow_in = os.path.join(
+        wdir, "closure_gc_root_stack_overflow.flow"
+    )
+    closure_gc_root_stack_overflow_out = os.path.join(
+        td, "closure_gc_root_stack_overflow.wasm"
+    )
+    closure_gc_root_stack_underflow_in = os.path.join(
+        wdir, "closure_gc_root_stack_underflow.flow"
+    )
+    closure_gc_root_stack_underflow_out = os.path.join(
+        td, "closure_gc_root_stack_underflow.wasm"
     )
     closure_float_lifecycle_in = os.path.join(
         FLOW_DIR, "examples/wasm_selfhosted/closure_float_collection_lifecycle.flow"
@@ -1073,8 +1103,13 @@ def run_wasm_selfhosted_check(td: str):
     for closure_gc_in, closure_gc_out in (
         (closure_gc_lifecycle_in, closure_gc_lifecycle_out),
         (closure_gc_rooted_in, closure_gc_rooted_out),
+        (closure_gc_float_rooted_in, closure_gc_float_rooted_out),
         (closure_gc_uaf_in, closure_gc_uaf_out),
         (closure_gc_stale_reuse_in, closure_gc_stale_reuse_out),
+        (closure_gc_stale_root_reuse_in, closure_gc_stale_root_reuse_out),
+        (closure_gc_root_stack_capacity_in, closure_gc_root_stack_capacity_out),
+        (closure_gc_root_stack_overflow_in, closure_gc_root_stack_overflow_out),
+        (closure_gc_root_stack_underflow_in, closure_gc_root_stack_underflow_out),
     ):
         closure_gc_build = subprocess.run(
             [fw, closure_gc_in, closure_gc_out],
@@ -1368,6 +1403,22 @@ def run_wasm_selfhosted_check(td: str):
             f"out={closure_gc_rooted_run.stdout!r} "
             f"err={closure_gc_rooted_run.stderr!r}"
         )
+        closure_gc_float_rooted_run = subprocess.run(
+            [node_bin, runner, closure_gc_float_rooted_out],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert (
+            closure_gc_float_rooted_run.returncode == 0
+            and '"rc":0,"out":["5","5"]'
+            in closure_gc_float_rooted_run.stdout
+        ), (
+            f"WASM rooted float closure GC output mismatch: "
+            f"rc={closure_gc_float_rooted_run.returncode} "
+            f"out={closure_gc_float_rooted_run.stdout!r} "
+            f"err={closure_gc_float_rooted_run.stderr!r}"
+        )
         closure_gc_uaf_run = subprocess.run(
             [node_bin, runner, closure_gc_uaf_out],
             capture_output=True,
@@ -1405,6 +1456,66 @@ def run_wasm_selfhosted_check(td: str):
             f"err={closure_gc_stale_reuse_run.stderr!r}"
         )
         closure_gc_negative_count += 1
+        closure_gc_stale_root_reuse_run = subprocess.run(
+            [node_bin, runner, closure_gc_stale_root_reuse_out],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert (
+            closure_gc_stale_root_reuse_run.returncode != 0
+            and "unreachable"
+            in (
+                closure_gc_stale_root_reuse_run.stderr
+                + closure_gc_stale_root_reuse_run.stdout
+            ).lower()
+        ), (
+            f"WASM stale root retained a reused closure environment: "
+            f"rc={closure_gc_stale_root_reuse_run.returncode} "
+            f"out={closure_gc_stale_root_reuse_run.stdout!r} "
+            f"err={closure_gc_stale_root_reuse_run.stderr!r}"
+        )
+        closure_gc_negative_count += 1
+        closure_gc_root_stack_capacity_run = subprocess.run(
+            [node_bin, runner, closure_gc_root_stack_capacity_out],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert (
+            closure_gc_root_stack_capacity_run.returncode == 0
+            and '"rc":0,"out":["3"]'
+            in closure_gc_root_stack_capacity_run.stdout
+        ), (
+            f"WASM root stack maximum capacity was not accepted: "
+            f"rc={closure_gc_root_stack_capacity_run.returncode} "
+            f"out={closure_gc_root_stack_capacity_run.stdout!r} "
+            f"err={closure_gc_root_stack_capacity_run.stderr!r}"
+        )
+        for name, wasm_path in (
+            ("overflow", closure_gc_root_stack_overflow_out),
+            ("underflow", closure_gc_root_stack_underflow_out),
+        ):
+            closure_gc_root_stack_run = subprocess.run(
+                [node_bin, runner, wasm_path],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            assert (
+                closure_gc_root_stack_run.returncode != 0
+                and "unreachable"
+                in (
+                    closure_gc_root_stack_run.stderr
+                    + closure_gc_root_stack_run.stdout
+                ).lower()
+            ), (
+                f"WASM root stack {name} was not trapped: "
+                f"rc={closure_gc_root_stack_run.returncode} "
+                f"out={closure_gc_root_stack_run.stdout!r} "
+                f"err={closure_gc_root_stack_run.stderr!r}"
+            )
+            closure_gc_negative_count += 1
         closure_collection_params_run = subprocess.run(
             [node_bin, runner, closure_collection_params_out],
             capture_output=True,

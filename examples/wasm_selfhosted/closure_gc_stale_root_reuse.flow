@@ -1,0 +1,17 @@
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@apply callback:fn(int) -> int
+    2 -> callback -> value
+    value -> back
+
+@main
+    10 -> make_adder -> stale
+    wasm_gc.root_push stale -> _
+    wasm_gc.root_pop -> _
+    wasm_gc.collect -> _
+    100 -> make_adder -> replacement
+    wasm_gc.root_push stale -> _
+    wasm_gc.collect -> _
+    replacement -> apply -> _

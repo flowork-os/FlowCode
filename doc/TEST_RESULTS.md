@@ -13,6 +13,24 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### Wave 112 — WASM Rooted Float-Capture Collection/Storage (`#025.9`, 2026-12-27)
+
+- **Regression:** `closure_gc_float_rooted_retention.flow` creates a float-returning closure with a moved float capture, explicitly roots it, stores it through aliased list and map handles, collects, retrieves and invokes both aliases, then pops the root and collects again. Node/WASM output is `5`, `5`; `flow_fmt --check` passes.
+- **Verification:** `./bin/flow_fmt examples/wasm_selfhosted/closure_gc_float_rooted_retention.flow --check` passes. `python3 scripts/conformance.py` passes **131/131** examples, **193/193** supported probes, and **54** WASM closure negatives. `sh scripts/verify.sh` passes **12/12** (Phase 1 **11/11**, Phase 2 **119/119**) with byte-identical fixed-point `flowc` (**1,517,255 B**, SHA-256 `f24d29f4c8c0d8988127a68406ede2396a3872ad788af42cbb67df631df42916`), checksum/W^X checks **9/9**, and GC small-churn RSS **10,072 KiB**. `python3 scripts/fuzz_smoke.py` passes **220/220**, zero crashes. No compiler source or release binary changed; `bin/flow_wasm` remains **134,686 B** (SHA-256 `75159bb97f5883a5e43446380d0d61e286689dc53b9e1983dee38646d8c70fc5`), and all nine release binaries remain **2,219,863 B**.
+- **Scope:** this checks explicit-root collection for the moved-float closure subset only; roots remain manual and `#025` stays **PARTIAL**.
+
+### Wave 111 — Stale Explicit Root After Closure Reuse (`#025.10`, 2026-12-27)
+
+- **Regression:** `closure_gc_stale_root_reuse.flow` reclaims a closure environment, reuses its block for a new closure, pushes the old generation-tagged handle as an explicit root, and collects. The replacement is not kept alive through the stale root, and a subsequent invocation traps as expected.
+- **Verification:** `scripts/conformance.py` passes **131/131** examples, **193/193** supported probes, and **54** WASM closure negatives. `sh scripts/verify.sh` passes **12/12** (Phase 1 **11/11**, Phase 2 **119/119**) with byte-identical fixed-point `flowc` (**1,517,255 B**, SHA-256 `f24d29f4c8c0d8988127a68406ede2396a3872ad788af42cbb67df631df42916**) and checksum/W^X checks **9/9**. `python3 scripts/fuzz_smoke.py` passes **220/220**, zero crashes. No compiler source or release binary changed; all nine binaries remain **2,219,863 B**.
+- **Scope:** this verifies generation-aware marking for explicit roots only; it does not add automatic rooting, and `#025` stays **PARTIAL**.
+
+### Wave 110 — WASM Explicit-Root Stack Bounds (`#025.10`, 2026-12-27)
+
+- **Regression:** `closure_gc_root_stack_capacity.flow` fills the 1,024-entry explicit-root stack with a closure and GC object references, collects, and confirms the rooted closure remains callable (`3`). It then removes all roots and collects again. `closure_gc_root_stack_overflow.flow` verifies the 1,025th root push traps; `closure_gc_root_stack_underflow.flow` verifies popping an empty stack traps. All three fixtures are built and executed by the Node/WASM conformance path.
+- **Verification:** the three fixtures pass `flow_fmt --check`; `scripts/verify.sh` passes **12/12** (Phase 1 **11/11**, Phase 2 **119/119**) with byte-identical fixed-point `flowc` (**1,517,255 B**, SHA-256 `f24d29f4c8c0d8988127a68406ede2396a3872ad788af42cbb67df631df42916`) and checksum/W^X checks **9/9**. `scripts/conformance.py` passes **131/131** examples, **193/193** supported probes, and **53** WASM closure negatives. `scripts/fuzz_smoke.py` passes **220/220**, zero crashes. All nine release binaries remain **2,219,863 B**; `bin/flow_wasm` remains **134,686 B**, SHA-256 `75159bb97f5883a5e43446380d0d61e286689dc53b9e1983dee38646d8c70fc5`.
+- **Scope:** this verifies the current explicit-root stack's capacity and failure behavior. It does not add automatic rooting or closure backend parity; roots remain explicit and `#025` stays **PARTIAL**.
+
 ### Wave 109 — Generation-Safe WASM Closure Reuse (`#025.9`, 2026-12-27)
 
 - **Compiler and regression:** WASM closure values now encode a monotonically increasing generation with the low 32-bit environment pointer. Closure invocation traps when the handle generation differs from the allocated GC block; explicit-root marking also requires a matching generation. `closure_gc_stale_reuse.flow` reclaims a closure environment, allocates a replacement into reused storage, and verifies the stale closure traps rather than invoking the replacement. Existing fresh-closure churn, rooted retention/release, and pre-reuse stale-use checks also pass.

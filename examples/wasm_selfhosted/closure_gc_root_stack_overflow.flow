@@ -1,0 +1,14 @@
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@push_root address:int
+    wasm_gc.root_push address -> _
+    0 -> back
+
+@main
+    1 -> make_adder -> callback
+    wasm_gc.root_push callback -> _
+    wasm_gc.alloc 1 -> address
+    loop 1024
+        address -> push_root -> _

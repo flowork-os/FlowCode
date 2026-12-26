@@ -1,0 +1,26 @@
+use io
+
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@push_root address:int
+    wasm_gc.root_push address -> _
+    0 -> back
+
+@pop_root
+    wasm_gc.root_pop -> _
+    0 -> back
+
+@main
+    1 -> make_adder -> callback
+    wasm_gc.root_push callback -> _
+    wasm_gc.alloc 1 -> address
+    loop 1023
+        address -> push_root -> _
+    wasm_gc.collect -> _
+    2 -> callback -> value
+    value -> io.show
+    loop 1024
+        pop_root -> _
+    wasm_gc.collect -> _
