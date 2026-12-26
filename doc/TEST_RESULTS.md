@@ -13,6 +13,13 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### Wave 80 — Typed WASM Float Closure Captures (`#025.9`, 2026-12-26)
+
+- **Compiler and regression:** `flow_wasm` now tags moved `float` captures, preserves float-returning closure identity across maker escape/local assignment, and emits the result as f64 through `io.show`. `examples/wasm_selfhosted/closure_float_capture.flow` computes `2.5`, returns the closure, invokes it, and prints `2.5` in Node WASM. The closure suite rejects string/bool captures, declared/value mismatches, integer operations on float captures or returned float values, float arguments to integer closures, float-returning closures used as `fn(int) -> int` callbacks, and storage of float-returning closures in map/list values.
+- **Verification:** `scripts/verify.sh` → **12/12 PASS**, Phase 1 **11/11**, Phase 2 **100/100**, byte-identical fixed-point `flowc` (**1,493,819 B**); `scripts/conformance.py` → **112/112 examples**, **193/193 supported probes**, `WASM_CLOSURES=OK` with **22 negative cases** and float capture/callback/storage guards; `scripts/fuzz_smoke.py` → **220 cases, zero crashes**; checksum and static W^X checks → **9/9 OK**.
+- **Artifact:** `bin/flow_wasm` is **122,119 B** (SHA-256 `592b6b5d53d807561c4b9005e07d1a44500640278637b61b97a9cbe90953f9e8`); the float-capture fixture emits a **361 B** WASM module. FLWC v1/v2 layouts and opcode meanings are unchanged.
+- **Scope:** this closes only a direct float-capture/direct-return slice, not `#025.9`: float-return callback signatures and collection storage, broader capture/return types, collection aliases/parameters, native/VM storage and lifetime parity, and end-to-end lifecycle remain open. `#025.10` also remains open, so `#025` stays **PARTIAL**.
+
 ### Wave 79 — Bounded WASM Closure-List Storage (`#025.9`, 2026-12-26)
 
 - **Compiler and regression:** `compiler_fc/flow_wasm.flow` tracks direct local lists that contain closures, preserves closure identity through `wasm_list.push`, `wasm_list.set`, and `wasm_list.get`, and rejects closure/non-closure value mixing. `examples/wasm_selfhosted/closure_list_storage.flow` returns an integer-capture closure from its maker, stores it five times in a capacity-one list to force growth, replaces an element, retrieves it, and invokes it repeatedly; Node WASM output is `11`, `14`, `15`. Three list mismatch negatives pass alongside seven closure and two map mismatch negatives. Collection alias/parameter typing, non-integer captures, and native/VM storage parity remain unsupported.

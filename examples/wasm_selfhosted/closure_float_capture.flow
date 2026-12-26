@@ -1,0 +1,14 @@
+use io
+
+@make_float_capture factor:float
+    closure value:int move factor:float => factor -> get_factor
+    get_factor -> back
+
+@main
+    wasm_f64.from_int 5 -> numerator
+    wasm_f64.from_int 2 -> denominator
+    wasm_f64.div numerator denominator -> scale
+    scale -> make_float_capture -> captured
+    1 -> captured -> result
+    result -> io.show
+    0 -> back

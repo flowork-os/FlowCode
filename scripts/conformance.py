@@ -872,6 +872,10 @@ def run_wasm_selfhosted_check(td: str):
         FLOW_DIR, "examples/wasm_selfhosted/closure_list_storage.flow"
     )
     closure_list_out = os.path.join(td, "closure_list_storage.wasm")
+    closure_float_in = os.path.join(
+        FLOW_DIR, "examples/wasm_selfhosted/closure_float_capture.flow"
+    )
+    closure_float_out = os.path.join(td, "closure_float_capture.wasm")
     assert subprocess.run([fw, hello_in, hello_out], env=ZR_ENV, capture_output=True).returncode == 0
     assert subprocess.run([fw, cap_in, cap_out], env=ZR_ENV, capture_output=True).returncode == 0
     closure_build = subprocess.run(
@@ -901,17 +905,29 @@ def run_wasm_selfhosted_check(td: str):
         f"WASM closure list build failed: rc={closure_list_build.returncode} "
         f"out={closure_list_build.stdout!r} err={closure_list_build.stderr!r}"
     )
+    closure_float_build = subprocess.run(
+        [fw, closure_float_in, closure_float_out],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert closure_float_build.returncode == 0, (
+        f"WASM float closure build failed: rc={closure_float_build.returncode} "
+        f"out={closure_float_build.stdout!r} err={closure_float_build.stderr!r}"
+    )
     hb = open(hello_out, "rb").read()
     cb = open(cap_out, "rb").read()
     wb = open(closure_out, "rb").read()
     wmb = open(closure_map_out, "rb").read()
     wlb = open(closure_list_out, "rb").read()
+    wfb = open(closure_float_out, "rb").read()
     assert (
         hb[:8] == b"\x00asm\x01\x00\x00\x00"
         and cb[:8] == b"\x00asm\x01\x00\x00\x00"
         and wb[:8] == b"\x00asm\x01\x00\x00\x00"
         and wmb[:8] == b"\x00asm\x01\x00\x00\x00"
         and wlb[:8] == b"\x00asm\x01\x00\x00\x00"
+        and wfb[:8] == b"\x00asm\x01\x00\x00\x00"
     )
     node_bin = shutil.which("node")
     if node_bin:
@@ -960,6 +976,20 @@ def run_wasm_selfhosted_check(td: str):
         ), (
             f"WASM closure list output mismatch: rc={closure_list_run.returncode} "
             f"out={closure_list_run.stdout!r} err={closure_list_run.stderr!r}"
+        )
+        closure_float_run = subprocess.run(
+            [node_bin, runner, closure_float_out],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert (
+            closure_float_run.returncode == 0
+            and '"rc":0,"out":["2.5"]' in closure_float_run.stdout
+        ), (
+            f"WASM float closure output mismatch: "
+            f"rc={closure_float_run.returncode} "
+            f"out={closure_float_run.stdout!r} err={closure_float_run.stderr!r}"
         )
 
         closure_native = os.path.join(td, "closure_native")
@@ -1021,7 +1051,114 @@ def run_wasm_selfhosted_check(td: str):
                 "use io\n@main\n"
                 "    closure value:int move captured:string => value -> identity\n"
                 "    0 -> back\n",
-                "WASM closure capture must be declared as int",
+                "WASM closure capture must be declared as int or float",
+            ),
+            (
+                "unsupported_bool_capture",
+                "@main\n"
+                "    closure value:int move captured:bool => value -> identity\n"
+                "    0 -> back\n",
+                "WASM closure capture must be declared as int or float",
+            ),
+            (
+                "float_capture_integer_operator",
+                "@main\n"
+                "    wasm_f64.from_int 3 -> factor\n"
+                "    closure value:int move factor:float => value + factor -> invalid\n"
+                "    0 -> back\n",
+                "WASM closure float captures may only be returned directly",
+            ),
+            (
+                "int_capture_float_value",
+                "@main\n"
+                "    wasm_f64.from_int 3 -> factor\n"
+                "    closure value:int move factor:int => value + factor -> invalid\n"
+                "    0 -> back\n",
+                "WASM int capture cannot use a float value",
+            ),
+            (
+                "float_closure_callback_mismatch",
+                "@make_float factor:float\n"
+                "    closure value:int move factor:float => factor -> get\n"
+                "    get -> back\n"
+                "@apply callback:fn(int) -> int\n"
+                "    1 -> callback -> result\n"
+                "    result -> back\n"
+                "@main\n"
+                "    wasm_f64.from_int 3 -> factor\n"
+                "    factor -> make_float -> callback\n"
+                "    callback -> apply 0 -> result\n"
+                "    0 -> back\n",
+                "WASM callback parameter requires an int-returning closure",
+            ),
+            (
+                "float_closure_direct_callback_mismatch",
+                "@make_float factor:float\n"
+                "    closure value:int move factor:float => factor -> get\n"
+                "    get -> back\n"
+                "@apply callback:fn(int) -> int\n"
+                "    1 -> callback -> result\n"
+                "    result -> back\n"
+                "@main\n"
+                "    wasm_f64.from_int 3 -> factor\n"
+                "    factor -> make_float -> callback\n"
+                "    apply callback -> result\n"
+                "    0 -> back\n",
+                "WASM callback parameter requires an int-returning closure",
+            ),
+            (
+                "float_return_integer_operator",
+                "@make_float factor:float\n"
+                "    closure value:int move factor:float => factor -> get\n"
+                "    get -> back\n"
+                "@main\n"
+                "    wasm_f64.from_int 3 -> factor\n"
+                "    factor -> make_float -> callback\n"
+                "    1 -> callback -> result\n"
+                "    result + 2 -> invalid\n"
+                "    0 -> back\n",
+                "WASM float value cannot be used as an integer operand",
+            ),
+            (
+                "float_as_integer_closure_argument",
+                "@main\n"
+                "    closure value:int move => value -> identity\n"
+                "    wasm_f64.from_int 3 -> float_value\n"
+                "    float_value -> identity -> result\n"
+                "    0 -> back\n",
+                "WASM closure invocation requires an int pipeline value",
+            ),
+            (
+                "float_closure_collection",
+                "@main\n"
+                "    wasm_f64.from_int 3 -> factor\n"
+                "    closure value:int move factor:float => factor -> get\n"
+                "    wasm_list.new 1 -> callbacks\n"
+                "    wasm_list.push callbacks get -> count\n"
+                "    0 -> back\n",
+                "WASM collections cannot store float-returning closures",
+            ),
+            (
+                "float_closure_list_set",
+                "@main\n"
+                "    wasm_f64.from_int 3 -> factor\n"
+                "    closure value:int move => value -> integer_callback\n"
+                "    wasm_list.new 1 -> callbacks\n"
+                "    wasm_list.push callbacks integer_callback -> count\n"
+                "    closure value:int move factor:float => factor -> float_callback\n"
+                "    wasm_list.set callbacks 0 float_callback -> replaced\n"
+                "    0 -> back\n",
+                "WASM collections cannot store float-returning closures",
+            ),
+            (
+                "float_closure_map",
+                "@main\n"
+                "    wasm_f64.from_int 3 -> factor\n"
+                "    closure value:int move factor:float => factor -> get\n"
+                "    wasm_map.new 1 -> callbacks\n"
+                "    wasm_map.set callbacks 1 get -> count\n"
+                "    0 -> back\n",
+                "WASM collections cannot store float-returning closures",
             ),
             (
                 "unsupported_body",
@@ -4249,8 +4386,9 @@ def main():
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
     print(
         f"WASM_CLOSURES=OK bytes={wclosure_sz} native_vm_wasm_parity={wh_node} "
-        "negative_cases=12 multi_capture=OK closure_map_storage=OK "
-        "closure_list_storage=OK"
+        "negative_cases=22 multi_capture=OK float_capture=OK "
+        "closure_map_storage=OK closure_list_storage=OK "
+        "float_callback_and_storage_guards=OK"
     )
     print(f"SUPPORTED_193_CONFORMANCE=OK covered={sup_verified}/193")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")
