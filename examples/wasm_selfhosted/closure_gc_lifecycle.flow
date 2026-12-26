@@ -1,0 +1,21 @@
+use io
+
+@make_rooted_result offset:int
+    closure value:int move offset:int => value + offset -> add
+    2 -> add -> result
+    result -> back
+
+@main
+    0 -> make_rooted_result -> seed_result
+    wasm_gc.heap_used -> initial_heap
+    0 -> set last_result
+    1 -> offset
+    loop 10000
+        wasm_gc.collect -> _
+        offset -> make_rooted_result -> set last_result
+        offset + 1 -> offset
+    wasm_gc.heap_used -> final_heap
+    initial_heap == final_heap -> io.show
+    wasm_gc.free_count -> io.show
+    wasm_gc.live -> io.show
+    last_result -> io.show

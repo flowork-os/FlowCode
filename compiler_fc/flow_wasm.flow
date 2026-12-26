@@ -455,6 +455,7 @@ use debug
     closure_count == 0
         yes ->
             "WASM closure call has no generated closure function" -> debug.fail
+    body -> wm_emit_gc_require_closure closure_slot -> body
     0 -> set ci
     loop closure_count
         ci >= closure_count
@@ -491,6 +492,17 @@ use debug
 @wm_hdr_chk body:list<int> g_idx:int
     // trap if g_idx < 32768 || g_idx > 65504
     body -> push_u8 35 -> push_uleb g_idx -> push_u8 65 -> push_sleb 32768 -> push_u8 73 -> push_u8 35 -> push_uleb g_idx -> push_u8 65 -> push_sleb 65504 -> push_u8 75 -> push_u8 114 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> back
+
+@wm_emit_gc_closure_header body:list<int> closure_slot:int
+    body -> push_u8 32 -> push_uleb closure_slot -> push_u8 167 -> push_u8 65 -> push_sleb 32 -> push_u8 107 -> push_u8 36 -> push_uleb 1 -> body
+    body -> wm_hdr_chk 1 -> body
+    body -> back
+
+@wm_emit_gc_require_closure body:list<int> closure_slot:int
+    body -> wm_emit_gc_closure_header closure_slot -> body
+    body -> push_u8 35 -> push_uleb 1 -> push_u8 65 -> push_sleb 24 -> push_u8 106 -> push_u8 41 -> push_uleb 3 -> push_uleb 0 -> push_u8 66 -> push_sleb 1 -> push_u8 82 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> body
+    body -> push_u8 32 -> push_uleb closure_slot -> push_u8 66 -> push_sleb 32 -> push_u8 136 -> push_u8 35 -> push_uleb 1 -> push_u8 41 -> push_uleb 3 -> push_uleb 8 -> push_u8 82 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> body
+    body -> back
 
 @wm_bump_imm body:list<int> dst_g:int nbytes:int
     // dst_g = heap_ptr; heap_ptr += nbytes; trap if > 65536
@@ -766,12 +778,19 @@ use debug
     body -> push_u8 35 -> push_uleb 10 -> push_u8 35 -> push_uleb 7 -> push_u8 79 -> push_u8 13 -> push_uleb 1 -> body
     // g4 = root_ptr = load64(16384 + g10 * 8)
     body -> push_u8 65 -> push_sleb 16384 -> push_u8 35 -> push_uleb 10 -> push_u8 65 -> push_sleb 8 -> push_u8 108 -> push_u8 106 -> push_u8 41 -> push_uleb 3 -> push_uleb 0 -> push_u8 36 -> push_uleb 4 -> body
-    // if g4 >= 32800 && g4 <= 65528 -> hdr = g4 - 32; if state == 1 -> state = 2
+    // Keep the full root handle in g5 and use its low 32-bit environment pointer in g4.
+    body -> push_u8 35 -> push_uleb 4 -> push_u8 36 -> push_uleb 5 -> body
+    body -> push_u8 35 -> push_uleb 4 -> push_u8 167 -> push_u8 173 -> push_u8 36 -> push_uleb 4 -> body
+    // Mark live blocks as 2.
     body -> push_u8 35 -> push_uleb 4 -> push_u8 65 -> push_sleb 32800 -> push_u8 173 -> push_u8 89 -> push_u8 4 -> push_u8 64 -> body
     body -> push_u8 35 -> push_uleb 4 -> push_u8 65 -> push_sleb 65528 -> push_u8 173 -> push_u8 87 -> push_u8 4 -> push_u8 64 -> body
     body -> push_u8 35 -> push_uleb 4 -> push_u8 167 -> push_u8 65 -> push_sleb 32 -> push_u8 107 -> push_u8 36 -> push_uleb 1 -> body
     body -> push_u8 35 -> push_uleb 1 -> push_u8 41 -> push_uleb 3 -> push_uleb 24 -> push_u8 66 -> push_sleb 1 -> push_u8 81 -> push_u8 4 -> push_u8 64 -> body
-    body -> push_u8 35 -> push_uleb 1 -> push_u8 66 -> push_sleb 2 -> push_u8 55 -> push_uleb 3 -> push_uleb 24 -> push_u8 11 -> push_u8 11 -> push_u8 11 -> body
+    body -> push_u8 35 -> push_uleb 5 -> push_u8 66 -> push_sleb 32 -> push_u8 136 -> push_u8 35 -> push_uleb 1 -> push_u8 41 -> push_uleb 3 -> push_uleb 8 -> push_u8 81 -> push_u8 4 -> push_u8 64 -> body
+    body -> push_u8 35 -> push_uleb 1 -> push_u8 66 -> push_sleb 2 -> push_u8 55 -> push_uleb 3 -> push_uleb 24 -> push_u8 11 -> body
+    body -> push_u8 11 -> body
+    body -> push_u8 11 -> body
+    body -> push_u8 11 -> body
     body -> push_u8 35 -> push_uleb 10 -> push_u8 65 -> push_sleb 1 -> push_u8 106 -> push_u8 36 -> push_uleb 10 -> push_u8 12 -> push_uleb 0 -> body
     body -> push_u8 11 -> push_u8 11 -> body
     // 2. Sweep phase: rebuild gc_free_head (g8) and recount gc_live_count (g9)
@@ -780,7 +799,7 @@ use debug
     body -> push_u8 35 -> push_uleb 6 -> push_u8 36 -> push_uleb 1 -> body
     body -> push_u8 2 -> push_u8 64 -> push_u8 3 -> push_u8 64 -> body
     body -> push_u8 35 -> push_uleb 1 -> push_u8 65 -> push_sleb 0 -> push_u8 70 -> push_u8 13 -> push_uleb 1 -> body
-    // if state == 2 -> state = 1, live++ else -> state = 0, push onto free list
+    // Keep marked blocks; recycle every other block.
     body -> push_u8 35 -> push_uleb 1 -> push_u8 41 -> push_uleb 3 -> push_uleb 24 -> push_u8 66 -> push_sleb 2 -> push_u8 81 -> push_u8 4 -> push_u8 64 -> body
     body -> push_u8 35 -> push_uleb 1 -> push_u8 66 -> push_sleb 1 -> push_u8 55 -> push_uleb 3 -> push_uleb 24 -> body
     body -> push_u8 35 -> push_uleb 9 -> push_u8 66 -> push_sleb 1 -> push_u8 124 -> push_u8 36 -> push_uleb 9 -> push_u8 5 -> body
@@ -2364,10 +2383,13 @@ use debug
                                     next_loc + 1 -> next_loc
                                     closure_new_argc - 2 -> closure_capture_count
                                     closure_capture_count + 1 -> closure_words
-                                    closure_words * 8 -> closure_bytes
-                                    body -> push_u8 35 -> push_uleb 0 -> push_u8 173 -> push_u8 33 -> push_uleb closure_ptr_slot -> body
-                                    body -> push_u8 35 -> push_uleb 0 -> push_u8 65 -> push_sleb closure_bytes -> push_u8 106 -> push_u8 36 -> push_uleb 0 -> body
-                                    body -> push_u8 35 -> push_uleb 0 -> push_u8 65 -> push_sleb 65536 -> push_u8 75 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> body
+                                    body -> push_u8 66 -> push_sleb closure_words -> push_u8 36 -> push_uleb 3 -> body
+                                    body -> wm_emit_gc_alloc -> body
+                                    body -> push_u8 33 -> push_uleb closure_ptr_slot -> body
+                                    body -> push_u8 35 -> push_uleb 12 -> push_u8 66 -> push_sleb 1 -> push_u8 124 -> push_u8 36 -> push_uleb 12 -> body
+                                    body -> push_u8 35 -> push_uleb 12 -> push_u8 66 -> push_sleb 4294967295 -> push_u8 86 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> body
+                                    body -> push_u8 32 -> push_uleb closure_ptr_slot -> push_u8 167 -> push_u8 65 -> push_sleb 32 -> push_u8 107 -> push_u8 36 -> push_uleb 1 -> body
+                                    body -> push_u8 35 -> push_uleb 1 -> push_u8 65 -> push_sleb 8 -> push_u8 106 -> push_u8 35 -> push_uleb 12 -> push_u8 55 -> push_uleb 3 -> push_uleb 0 -> body
                                     body -> push_u8 32 -> push_uleb closure_ptr_slot -> push_u8 167 -> push_u8 66 -> push_sleb closure_id_value -> push_u8 55 -> push_uleb 3 -> push_uleb 0 -> body
                                     0 -> set closure_capture_idx
                                     loop closure_capture_count
@@ -2413,7 +2435,7 @@ use debug
                                         capture_field_idx * 8 -> capture_offset
                                         body -> push_u8 32 -> push_uleb closure_ptr_slot -> push_u8 167 -> push_u8 65 -> push_sleb capture_offset -> push_u8 106 -> push_u8 32 -> push_uleb capture_slot -> push_u8 55 -> push_uleb 3 -> push_uleb 0 -> body
                                         closure_capture_idx + 1 -> closure_capture_idx
-                                    body -> push_u8 32 -> push_uleb closure_ptr_slot -> body
+                                    body -> push_u8 35 -> push_uleb 12 -> push_u8 66 -> push_sleb 32 -> push_u8 134 -> push_u8 32 -> push_uleb closure_ptr_slot -> push_u8 132 -> body
                                     true -> s0_is_closure
                                     closure_float_ids -> collections.get_or closure_id_text 0 -> closure_is_float
                                     closure_is_float != 0
@@ -2992,9 +3014,9 @@ use debug
     empty_bytes -> mem_pay
     mem_pay -> push_uleb 1 -> push_u8 0 -> push_uleb 1 -> mem_pay
 
-    // Global section (Section 6): heap_ptr (g0), scratch (g1..g2:i32, g3..g5:i64), GC (g6..g8:i32, g9:i64), extra scratch (g10:i32, g11:i64)
+    // Global section (Section 6): heap_ptr (g0), scratch (g1..g2:i32, g3..g5:i64), GC state, and closure generation counter (g12:i64)
     empty_bytes -> glob_pay
-    glob_pay -> push_uleb 12 -> glob_pay
+    glob_pay -> push_uleb 13 -> glob_pay
     glob_pay -> push_u8 127 -> push_u8 1 -> push_u8 65 -> push_sleb 32768 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 127 -> push_u8 1 -> push_u8 65 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 127 -> push_u8 1 -> push_u8 65 -> push_sleb 0 -> push_u8 11 -> glob_pay
@@ -3006,6 +3028,7 @@ use debug
     glob_pay -> push_u8 127 -> push_u8 1 -> push_u8 65 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 127 -> push_u8 1 -> push_u8 65 -> push_sleb 0 -> push_u8 11 -> glob_pay
+    glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
 
     // Export section (Section 7): "memory" + "main"

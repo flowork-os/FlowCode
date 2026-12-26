@@ -912,6 +912,28 @@ def run_wasm_selfhosted_check(td: str):
         FLOW_DIR, "examples/wasm_selfhosted/closure_lifecycle.flow"
     )
     closure_lifecycle_out = os.path.join(td, "closure_lifecycle.wasm")
+    closure_gc_lifecycle_in = os.path.join(
+        wdir, "closure_gc_lifecycle.flow"
+    )
+    closure_gc_lifecycle_out = os.path.join(td, "closure_gc_lifecycle.wasm")
+    closure_gc_rooted_in = os.path.join(
+        wdir, "closure_gc_rooted_retention.flow"
+    )
+    closure_gc_rooted_out = os.path.join(
+        td, "closure_gc_rooted_retention.wasm"
+    )
+    closure_gc_uaf_in = os.path.join(
+        wdir, "closure_gc_use_after_free.flow"
+    )
+    closure_gc_uaf_out = os.path.join(
+        td, "closure_gc_use_after_free.wasm"
+    )
+    closure_gc_stale_reuse_in = os.path.join(
+        wdir, "closure_gc_stale_reuse.flow"
+    )
+    closure_gc_stale_reuse_out = os.path.join(
+        td, "closure_gc_stale_reuse.wasm"
+    )
     closure_float_lifecycle_in = os.path.join(
         FLOW_DIR, "examples/wasm_selfhosted/closure_float_collection_lifecycle.flow"
     )
@@ -1047,6 +1069,26 @@ def run_wasm_selfhosted_check(td: str):
         f"out={closure_lifecycle_build.stdout!r} "
         f"err={closure_lifecycle_build.stderr!r}"
     )
+    closure_gc_builds = []
+    for closure_gc_in, closure_gc_out in (
+        (closure_gc_lifecycle_in, closure_gc_lifecycle_out),
+        (closure_gc_rooted_in, closure_gc_rooted_out),
+        (closure_gc_uaf_in, closure_gc_uaf_out),
+        (closure_gc_stale_reuse_in, closure_gc_stale_reuse_out),
+    ):
+        closure_gc_build = subprocess.run(
+            [fw, closure_gc_in, closure_gc_out],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        assert closure_gc_build.returncode == 0, (
+            f"WASM closure GC fixture build failed for {closure_gc_in}: "
+            f"rc={closure_gc_build.returncode} "
+            f"out={closure_gc_build.stdout!r} "
+            f"err={closure_gc_build.stderr!r}"
+        )
+        closure_gc_builds.append(open(closure_gc_out, "rb").read())
     closure_float_lifecycle_build = subprocess.run(
         [fw, closure_float_lifecycle_in, closure_float_lifecycle_out],
         env=ZR_ENV,
@@ -1084,6 +1126,7 @@ def run_wasm_selfhosted_check(td: str):
     wfcpb = open(closure_float_collection_params_out, "rb").read()
     wacb = open(closure_alias_callback_out, "rb").read()
     wlcb = open(closure_lifecycle_out, "rb").read()
+    wgcblobs = closure_gc_builds
     wflcb = open(closure_float_lifecycle_out, "rb").read()
     wcpb = open(closure_collection_params_out, "rb").read()
     assert (
@@ -1100,10 +1143,12 @@ def run_wasm_selfhosted_check(td: str):
         and wfcpb[:8] == b"\x00asm\x01\x00\x00\x00"
         and wacb[:8] == b"\x00asm\x01\x00\x00\x00"
         and wlcb[:8] == b"\x00asm\x01\x00\x00\x00"
+        and all(blob[:8] == b"\x00asm\x01\x00\x00\x00" for blob in wgcblobs)
         and wflcb[:8] == b"\x00asm\x01\x00\x00\x00"
         and wcpb[:8] == b"\x00asm\x01\x00\x00\x00"
     )
     node_bin = shutil.which("node")
+    closure_gc_negative_count = 0
     if node_bin:
         rh = subprocess.run([node_bin, runner, hello_out], capture_output=True, text=True, timeout=5)
         assert rh.returncode == 0 and '"rc":0,"out":["FLOW_WASM_OK","13","55","BRANCH_OK"]' in rh.stdout, rh.stdout + rh.stderr
@@ -1291,6 +1336,75 @@ def run_wasm_selfhosted_check(td: str):
             f"out={closure_lifecycle_run.stdout!r} "
             f"err={closure_lifecycle_run.stderr!r}"
         )
+        closure_gc_run = subprocess.run(
+            [node_bin, runner, closure_gc_lifecycle_out],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert (
+            closure_gc_run.returncode == 0
+            and '"rc":0,"out":["1","0","1","10002"]'
+            in closure_gc_run.stdout
+        ), (
+            f"WASM closure GC churn mismatch: "
+            f"rc={closure_gc_run.returncode} "
+            f"out={closure_gc_run.stdout!r} "
+            f"err={closure_gc_run.stderr!r}"
+        )
+        closure_gc_rooted_run = subprocess.run(
+            [node_bin, runner, closure_gc_rooted_out],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert (
+            closure_gc_rooted_run.returncode == 0
+            and '"rc":0,"out":["1","12","0"]'
+            in closure_gc_rooted_run.stdout
+        ), (
+            f"WASM rooted closure GC output mismatch: "
+            f"rc={closure_gc_rooted_run.returncode} "
+            f"out={closure_gc_rooted_run.stdout!r} "
+            f"err={closure_gc_rooted_run.stderr!r}"
+        )
+        closure_gc_uaf_run = subprocess.run(
+            [node_bin, runner, closure_gc_uaf_out],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert (
+            closure_gc_uaf_run.returncode != 0
+            and "unreachable"
+            in (closure_gc_uaf_run.stderr + closure_gc_uaf_run.stdout).lower()
+        ), (
+            f"WASM reclaimed closure use was not trapped: "
+            f"rc={closure_gc_uaf_run.returncode} "
+            f"out={closure_gc_uaf_run.stdout!r} "
+            f"err={closure_gc_uaf_run.stderr!r}"
+        )
+        closure_gc_negative_count = 1
+        closure_gc_stale_reuse_run = subprocess.run(
+            [node_bin, runner, closure_gc_stale_reuse_out],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert (
+            closure_gc_stale_reuse_run.returncode != 0
+            and "unreachable"
+            in (
+                closure_gc_stale_reuse_run.stderr
+                + closure_gc_stale_reuse_run.stdout
+            ).lower()
+        ), (
+            f"WASM stale closure after block reuse was not trapped: "
+            f"rc={closure_gc_stale_reuse_run.returncode} "
+            f"out={closure_gc_stale_reuse_run.stdout!r} "
+            f"err={closure_gc_stale_reuse_run.stderr!r}"
+        )
+        closure_gc_negative_count += 1
         closure_collection_params_run = subprocess.run(
             [node_bin, runner, closure_collection_params_out],
             capture_output=True,
@@ -1968,7 +2082,13 @@ def run_wasm_selfhosted_check(td: str):
             assert subprocess.run([fw, tin, tout], env=ZR_ENV, capture_output=True).returncode == 0
             rt = subprocess.run([node_bin, runner, tout], capture_output=True, text=True, timeout=5)
             assert rt.returncode != 0 and "unreachable" in (rt.stderr + rt.stdout).lower(), f"{tname}: {rt.stdout} {rt.stderr}"
-    return len(hb), len(cb), bool(node_bin), len(wb), len(closure_negative_cases)
+    return (
+        len(hb),
+        len(cb),
+        bool(node_bin),
+        len(wb),
+        len(closure_negative_cases) + closure_gc_negative_count,
+    )
 
 
 def run_w32_checks(td: str):

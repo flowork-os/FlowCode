@@ -1,8 +1,12 @@
-# Waves 52–107 — Entry `#025` (Move-Capture Closures)
+# Waves 52–109 — Entry `#025` (Move-Capture Closures)
 
 Selected open item per `doc/ROADMAP.md`: **`#025` (`PARTIAL` — move-capture closures)**.
 
-## Current Status After Wave 107
+## Current Status After Wave 109
+
+- **Wave 109 — generation-safe WASM closure reuse:** closure values encode an allocation generation with the environment pointer. Invocation validates that generation against the live GC header; explicit-root marking also rejects a generation mismatch. `closure_gc_stale_reuse.flow` forces a reclaimed block to be allocated again and verifies that the old closure traps instead of invoking the replacement. Verification passes `12/12` (Phase 1 `11/11`, Phase 2 `119/119`), fixed-point `flowc` is byte-identical at `1,517,255` B, checksum/W^X checks pass `9/9`, conformance passes `131/131` examples, `193/193` probes, and `51` WASM closure negatives, and fuzz passes `220/220`. `bin/flow_wasm` is `134,686` B (SHA-256 `75159bb97f5883a5e43446380d0d61e286689dc53b9e1983dee38646d8c70fc5`); all nine binaries total `2,219,863` B. Explicit roots remain required, and broader backend lifecycle parity remains open; `#025` stays **PARTIAL**.
+
+- **Wave 108 — managed WASM closure-environment lifecycle slice:** `wasm_closure_new` allocates environments through the GC allocator, and collector control flow now sweeps when the explicit root stack is empty and traverses the full allocation list. A 10,000-fresh-closure churn fixture verifies stable heap use; a rooted-retention fixture verifies survival across collection, invocation after root removal but before the next collection, and reclamation; a negative verifies use after reclamation traps before block reuse. At that wave, stale-handle detection after block reuse remained open; Wave 109 closes that specific gap. Roots still require explicit `wasm_gc.root_push`, and the collector does not scan locals, call frames, or collections. `#025` stays **PARTIAL**.
 
 - **Wave 107 — WASM typed callback passing after collection aliasing:** `examples/wasm_selfhosted/closure_alias_typed_callback.flow` stores `fn(int) -> float` closures through local `set` aliases for both a WASM list and map, performs 128 in-place updates, retrieves callbacks through the original collection names, and passes them to a typed callback parameter. Node/WASM output is `2`, `7`; conformance rejects passing an aliased float-returning closure to an int-returning callback parameter and reports `alias_typed_callback=OK`. This adds a focused alias/callback acceptance case without changing compiler source or release binaries. Broader backend parity, lifecycle/ownership, and reclamation remain open; `#025` stays **PARTIAL**.
 
