@@ -1,0 +1,24 @@
+use io
+
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@main
+    10 -> make_adder -> add_ten
+    wasm_list.new 1 -> callbacks
+    wasm_list.push callbacks add_ten -> len_one
+    wasm_list.push callbacks add_ten -> len_two
+    wasm_list.push callbacks add_ten -> len_three
+    wasm_list.push callbacks add_ten -> len_four
+    wasm_list.push callbacks add_ten -> len_five
+    wasm_list.set callbacks 0 add_ten -> replaced
+    wasm_list.get callbacks 0 -> loaded
+    1 -> loaded -> first
+    4 -> loaded -> fourth
+    first -> io.show
+    fourth -> io.show
+    wasm_list.get callbacks 4 -> last
+    5 -> last -> fifth
+    fifth -> io.show
+    0 -> back

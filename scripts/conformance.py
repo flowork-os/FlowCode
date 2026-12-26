@@ -868,6 +868,10 @@ def run_wasm_selfhosted_check(td: str):
         FLOW_DIR, "examples/wasm_selfhosted/closure_map_storage.flow"
     )
     closure_map_out = os.path.join(td, "closure_map_storage.wasm")
+    closure_list_in = os.path.join(
+        FLOW_DIR, "examples/wasm_selfhosted/closure_list_storage.flow"
+    )
+    closure_list_out = os.path.join(td, "closure_list_storage.wasm")
     assert subprocess.run([fw, hello_in, hello_out], env=ZR_ENV, capture_output=True).returncode == 0
     assert subprocess.run([fw, cap_in, cap_out], env=ZR_ENV, capture_output=True).returncode == 0
     closure_build = subprocess.run(
@@ -887,15 +891,27 @@ def run_wasm_selfhosted_check(td: str):
         f"WASM closure map build failed: rc={closure_map_build.returncode} "
         f"out={closure_map_build.stdout!r} err={closure_map_build.stderr!r}"
     )
+    closure_list_build = subprocess.run(
+        [fw, closure_list_in, closure_list_out],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert closure_list_build.returncode == 0, (
+        f"WASM closure list build failed: rc={closure_list_build.returncode} "
+        f"out={closure_list_build.stdout!r} err={closure_list_build.stderr!r}"
+    )
     hb = open(hello_out, "rb").read()
     cb = open(cap_out, "rb").read()
     wb = open(closure_out, "rb").read()
     wmb = open(closure_map_out, "rb").read()
+    wlb = open(closure_list_out, "rb").read()
     assert (
         hb[:8] == b"\x00asm\x01\x00\x00\x00"
         and cb[:8] == b"\x00asm\x01\x00\x00\x00"
         and wb[:8] == b"\x00asm\x01\x00\x00\x00"
         and wmb[:8] == b"\x00asm\x01\x00\x00\x00"
+        and wlb[:8] == b"\x00asm\x01\x00\x00\x00"
     )
     node_bin = shutil.which("node")
     if node_bin:
@@ -931,6 +947,19 @@ def run_wasm_selfhosted_check(td: str):
         ), (
             f"WASM closure map output mismatch: rc={closure_map_run.returncode} "
             f"out={closure_map_run.stdout!r} err={closure_map_run.stderr!r}"
+        )
+        closure_list_run = subprocess.run(
+            [node_bin, runner, closure_list_out],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert (
+            closure_list_run.returncode == 0
+            and '"rc":0,"out":["11","14","15"]' in closure_list_run.stdout
+        ), (
+            f"WASM closure list output mismatch: rc={closure_list_run.returncode} "
+            f"out={closure_list_run.stdout!r} err={closure_list_run.stderr!r}"
         )
 
         closure_native = os.path.join(td, "closure_native")
@@ -1069,6 +1098,36 @@ def run_wasm_selfhosted_check(td: str):
                 "    wasm_map.set values 2 identity -> _\n"
                 "    0 -> back\n",
                 "WASM map cannot mix closure and non-closure values",
+            ),
+            (
+                "closure_list_nonclosure_value",
+                "@main\n"
+                "    closure value:int move => value -> identity\n"
+                "    wasm_list.new 1 -> callbacks\n"
+                "    wasm_list.push callbacks identity -> count\n"
+                "    wasm_list.push callbacks 7 -> count\n"
+                "    0 -> back\n",
+                "WASM closure list cannot store a non-closure value",
+            ),
+            (
+                "nonclosure_list_closure_value",
+                "@main\n"
+                "    wasm_list.new 1 -> values\n"
+                "    wasm_list.push values 7 -> count\n"
+                "    closure value:int move => value -> identity\n"
+                "    wasm_list.push values identity -> count\n"
+                "    0 -> back\n",
+                "WASM list cannot mix closure and non-closure values",
+            ),
+            (
+                "closure_list_set_nonclosure_value",
+                "@main\n"
+                "    closure value:int move => value -> identity\n"
+                "    wasm_list.new 1 -> callbacks\n"
+                "    wasm_list.push callbacks identity -> count\n"
+                "    wasm_list.set callbacks 0 7 -> replaced\n"
+                "    0 -> back\n",
+                "WASM closure list cannot store a non-closure value",
             ),
         )
         for negative_name, negative_source, expected_error in closure_negative_cases:
@@ -4190,7 +4249,8 @@ def main():
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
     print(
         f"WASM_CLOSURES=OK bytes={wclosure_sz} native_vm_wasm_parity={wh_node} "
-        "negative_cases=9 multi_capture=OK closure_map_storage=OK"
+        "negative_cases=12 multi_capture=OK closure_map_storage=OK "
+        "closure_list_storage=OK"
     )
     print(f"SUPPORTED_193_CONFORMANCE=OK covered={sup_verified}/193")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")

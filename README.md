@@ -120,7 +120,7 @@ All **9 static W^X ELF64 binaries** ship prebuilt in `bin/` (total **`2,171,446`
 | `bin/flow_lsp` | 60,837 B | Zero-dependency JSON-RPC 2.0 Language Server over stdio (diagnostics, symbols, hover, definition, completion, formatting) |
 | `bin/flow_pkg` | 56,753 B | Deterministic `FLPK` v2 package tool with SHA-256, audited Ed25519 signature verification (`--pubkey`/`--trust`/`--verifier`), legacy v1 compatibility, and tamper rejection |
 | `bin/flow_freestanding` | 106,380 B | Bare-metal `@no_std` / `@kernel` compiler emitting Multiboot2 ELF64, UEFI PE32+, raw `--flat` binaries, fixed-address globals, raw-memory primitives, and full Step 7D.2 selftests (`idt`/`pmm`/`paging`/`sched`/`kcap`/`pic`/`pit`/`pci`/`ring3`/`preempt`/`ps2`/`rtc`/`ata`) |
-| `bin/flow_wasm` | 116,812 B | Self-hosted WebAssembly v1 compiler with bounded multi-`int` capture closures and direct-local map storage |
+| `bin/flow_wasm` | 117,847 B | Self-hosted WebAssembly v1 compiler with bounded multi-`int` capture closures and direct-local map/list storage |
 
 Structural callback returns currently support `Result<int,string>`, `Result<int,#RangeError>`, and `Result<int,#MathError>` with native/VM parity. Other payload combinations, including float-valued Result callbacks, are rejected explicitly. Branches returning different `Result` payload types are rejected; same-payload branches are supported.
 
