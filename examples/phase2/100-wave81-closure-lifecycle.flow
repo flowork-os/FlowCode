@@ -1,0 +1,32 @@
+use collections
+use io
+use option
+
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@apply callback:#__FlowClosureEnv_make_adder_add
+    2 -> callback -> second
+    5 -> callback -> fifth
+    second -> io.show
+    fifth -> io.show
+    0 -> back
+
+@main
+    10 -> make_adder -> add_ten
+    collections.map_new -> empty_map
+    empty_map -> collections.put "first" add_ten -> map_one
+    map_one -> collections.put "second" add_ten -> callbacks
+    callbacks -> collections.get_or "second" add_ten -> map_callback
+    [add_ten, map_callback] -> callback_list
+    callback_list -> collections.at 1 -> option.unwrap -> list_callback
+    map_callback -> apply -> ignored_map
+    list_callback -> apply -> ignored_list
+    5 -> list_callback -> before_churn
+    before_churn -> io.show
+    loop 10000
+        [1, 2, 3, 4] -> churn
+    5 -> map_callback -> after_churn
+    after_churn -> io.show
+    0 -> back

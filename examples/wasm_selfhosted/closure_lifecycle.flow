@@ -1,0 +1,42 @@
+use io
+
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@apply callback:fn(int) -> int
+    2 -> callback -> second
+    5 -> callback -> fifth
+    second -> io.show
+    fifth -> io.show
+    0 -> back
+
+@main
+    10 -> make_adder -> add_ten
+    wasm_map.new 1 -> callbacks
+    callbacks -> callback_map_alias
+    wasm_map.set callback_map_alias 1 add_ten -> _one
+    wasm_map.set callback_map_alias 2 add_ten -> _two
+    wasm_map.set callback_map_alias 3 add_ten -> _three
+    wasm_map.set callback_map_alias 4 add_ten -> _four
+    wasm_map.set callback_map_alias 5 add_ten -> _five
+    wasm_map.get callback_map_alias 2 -> map_callback
+    wasm_list.new 1 -> callback_list
+    callback_list -> callback_list_alias
+    wasm_list.push callback_list_alias map_callback -> _len_one
+    wasm_list.push callback_list_alias map_callback -> _len_two
+    wasm_list.push callback_list_alias map_callback -> _len_three
+    wasm_list.push callback_list_alias map_callback -> _len_four
+    wasm_list.push callback_list_alias map_callback -> _len_five
+    wasm_list.set callback_list_alias 0 map_callback -> _replaced
+    wasm_list.get callback_list_alias 4 -> list_callback
+    map_callback -> apply -> ignored_map
+    list_callback -> apply -> ignored_list
+    5 -> list_callback -> before_churn
+    before_churn -> io.show
+    loop 500
+        wasm_list.new 1 -> churn
+        wasm_list.push churn 1 -> _churn_len
+    5 -> map_callback -> after_churn
+    after_churn -> io.show
+    0 -> back

@@ -1006,6 +1006,8 @@ use debug
         empty_int_map -> loc_is_float_value
         empty_int_map -> loc_is_closure_map
         empty_int_map -> loc_is_closure_list
+        empty_str_map -> loc_map_root
+        empty_str_map -> loc_list_root
         empty_int_map -> loc_is_str
         empty_int_map -> str_ptr_map
         empty_int_map -> str_len_map
@@ -1206,6 +1208,10 @@ use debug
             false -> set s0_is_closure
             false -> set s0_is_float_closure
             false -> set s0_is_float_value
+            false -> set s0_is_map
+            false -> set s0_is_list
+            "" -> set s0_map_root
+            "" -> set s0_list_root
             0 -> set s0_str_ptr
             0 -> set s0_str_len
             "" -> set s0_str_var
@@ -1378,6 +1384,16 @@ use debug
                                             st0_is_float_value != 0
                                                 yes ->
                                                     true -> s0_is_float_value
+                                            loc_map_root -> collections.contains_key st0 -> st0_is_map
+                                            st0_is_map
+                                                yes ->
+                                                    true -> s0_is_map
+                                                    loc_map_root -> collections.get_or st0 "" -> s0_map_root
+                                            loc_list_root -> collections.contains_key st0 -> st0_is_list
+                                            st0_is_list
+                                                yes ->
+                                                    true -> s0_is_list
+                                                    loc_list_root -> collections.get_or st0 "" -> s0_list_root
                                     true -> emitted_expr
                     emitted_expr == false
                         yes ->
@@ -1613,6 +1629,7 @@ use debug
                                     body -> push_u8 35 -> push_uleb 1 -> push_u8 35 -> push_uleb 2 -> push_u8 173 -> push_u8 55 -> push_uleb 3 -> push_uleb 16 -> body
                                     // yield (i64)header_ptr
                                     body -> push_u8 35 -> push_uleb 1 -> push_u8 173 -> body
+                                    true -> s0_is_list
                                     true -> emitted_expr
                     emitted_expr == false
                         yes ->
@@ -1659,7 +1676,12 @@ use debug
                                     body -> push_u8 35 -> push_uleb 1 -> push_u8 41 -> push_uleb 3 -> push_uleb 16 -> push_u8 167 -> body
                                     body -> push_u8 35 -> push_uleb 3 -> push_u8 167 -> push_u8 65 -> push_sleb 8 -> push_u8 108 -> push_u8 106 -> body
                                     body -> push_u8 41 -> push_uleb 3 -> push_uleb 0 -> body
-                                    loc_is_closure_list -> collections.get_or wl_a1 0 -> wl_list_kind
+                                    loc_list_root -> collections.get_or wl_a1 "" -> wl_list_root
+                                    wl_list_root -> text.is_empty -> wl_root_empty
+                                    wl_root_empty
+                                        yes ->
+                                            wl_a1 -> set wl_list_root
+                                    loc_is_closure_list -> collections.get_or wl_list_root 0 -> wl_list_kind
                                     wl_list_kind == 1
                                         yes ->
                                             true -> s0_is_closure
@@ -1695,7 +1717,12 @@ use debug
                                         no ->
                                             loc_map -> collections.get_or wl_a3 0 -> wl_s3
                                             body -> push_u8 32 -> push_uleb wl_s3 -> body
-                                    loc_is_closure_list -> collections.get_or wl_a1 0 -> wl_list_kind
+                                    loc_list_root -> collections.get_or wl_a1 "" -> wl_list_root
+                                    wl_list_root -> text.is_empty -> wl_root_empty
+                                    wl_root_empty
+                                        yes ->
+                                            wl_a1 -> set wl_list_root
+                                    loc_is_closure_list -> collections.get_or wl_list_root 0 -> wl_list_kind
                                     loc_is_closure -> collections.get_or wl_a3 0 -> wl_value_is_closure
                                     loc_is_float_closure -> collections.get_or wl_a3 0 -> wl_value_is_float_closure
                                     wl_value_is_float_closure != 0
@@ -1711,9 +1738,9 @@ use debug
                                         yes ->
                                             wl_value_is_closure != 0
                                                 yes ->
-                                                    loc_is_closure_list -> collections.put wl_a1 1 -> loc_is_closure_list
+                                                    loc_is_closure_list -> collections.put wl_list_root 1 -> loc_is_closure_list
                                                 no ->
-                                                    loc_is_closure_list -> collections.put wl_a1 -1 -> loc_is_closure_list
+                                                    loc_is_closure_list -> collections.put wl_list_root -1 -> loc_is_closure_list
                                     body -> push_u8 36 -> push_uleb 4 -> body
                                     body -> push_u8 35 -> push_uleb 1 -> push_u8 65 -> push_sleb 32768 -> push_u8 73 -> push_u8 35 -> push_uleb 1 -> push_u8 65 -> push_sleb 65512 -> push_u8 75 -> push_u8 114 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> body
                                     body -> push_u8 35 -> push_uleb 3 -> push_u8 66 -> push_sleb 0 -> push_u8 83 -> push_u8 35 -> push_uleb 3 -> push_u8 35 -> push_uleb 1 -> push_u8 41 -> push_uleb 3 -> push_uleb 0 -> push_u8 89 -> push_u8 114 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> body
@@ -1747,7 +1774,12 @@ use debug
                                             loc_map -> collections.get_or wl_a2 0 -> wl_s2
                                             body -> push_u8 32 -> push_uleb wl_s2 -> body
                                     body -> push_u8 36 -> push_uleb 4 -> body
-                                    loc_is_closure_list -> collections.get_or wl_a1 0 -> wl_list_kind
+                                    loc_list_root -> collections.get_or wl_a1 "" -> wl_list_root
+                                    wl_list_root -> text.is_empty -> wl_root_empty
+                                    wl_root_empty
+                                        yes ->
+                                            wl_a1 -> set wl_list_root
+                                    loc_is_closure_list -> collections.get_or wl_list_root 0 -> wl_list_kind
                                     loc_is_closure -> collections.get_or wl_a2 0 -> wl_value_is_closure
                                     loc_is_float_closure -> collections.get_or wl_a2 0 -> wl_value_is_float_closure
                                     wl_value_is_float_closure != 0
@@ -1763,9 +1795,9 @@ use debug
                                         yes ->
                                             wl_value_is_closure != 0
                                                 yes ->
-                                                    loc_is_closure_list -> collections.put wl_a1 1 -> loc_is_closure_list
+                                                    loc_is_closure_list -> collections.put wl_list_root 1 -> loc_is_closure_list
                                                 no ->
-                                                    loc_is_closure_list -> collections.put wl_a1 -1 -> loc_is_closure_list
+                                                    loc_is_closure_list -> collections.put wl_list_root -1 -> loc_is_closure_list
                                     // header bounds check
                                     body -> push_u8 35 -> push_uleb 1 -> push_u8 65 -> push_sleb 32768 -> push_u8 73 -> push_u8 35 -> push_uleb 1 -> push_u8 65 -> push_sleb 65512 -> push_u8 75 -> push_u8 114 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> body
                                     // grow if len >= cap
@@ -1913,6 +1945,7 @@ use debug
                                                     loc_map -> collections.get_or w36_a1 0 -> w36_v1
                                             body -> wm_arg_i64 w36_i1 w36_v1 -> push_u8 36 -> push_uleb 3 -> body
                                             body -> wm_emit_map_new -> body
+                                            true -> s0_is_map
                                             true -> emitted_expr
                                     st0_head == "wasm_map.len"
                                         yes ->
@@ -1959,7 +1992,12 @@ use debug
                                             body -> push_u8 32 -> push_uleb w36_s1 -> push_u8 167 -> push_u8 36 -> push_uleb 1 -> body
                                             body -> wm_arg_i64 w36_i2 w36_v2 -> push_u8 36 -> push_uleb 3 -> body
                                             body -> wm_emit_map_get -> body
-                                            loc_is_closure_map -> collections.get_or w36_a1 0 -> w36_map_kind
+                                            loc_map_root -> collections.get_or w36_a1 "" -> w36_map_root
+                                            w36_map_root -> text.is_empty -> w36_root_empty
+                                            w36_root_empty
+                                                yes ->
+                                                    w36_a1 -> set w36_map_root
+                                            loc_is_closure_map -> collections.get_or w36_map_root 0 -> w36_map_kind
                                             w36_map_kind == 1
                                                 yes ->
                                                     true -> s0_is_closure
@@ -2003,7 +2041,12 @@ use debug
                                                     w36_a3 -> convert.to_int | 0 -> w36_v3
                                                 no ->
                                                     loc_map -> collections.get_or w36_a3 0 -> w36_v3
-                                            loc_is_closure_map -> collections.get_or w36_a1 0 -> w36_map_kind
+                                            loc_map_root -> collections.get_or w36_a1 "" -> w36_map_root
+                                            w36_map_root -> text.is_empty -> w36_root_empty
+                                            w36_root_empty
+                                                yes ->
+                                                    w36_a1 -> set w36_map_root
+                                            loc_is_closure_map -> collections.get_or w36_map_root 0 -> w36_map_kind
                                             loc_is_closure -> collections.get_or w36_a3 0 -> w36_value_is_closure
                                             loc_is_float_closure -> collections.get_or w36_a3 0 -> w36_value_is_float_closure
                                             w36_value_is_float_closure != 0
@@ -2019,9 +2062,9 @@ use debug
                                                 yes ->
                                                     w36_value_is_closure != 0
                                                         yes ->
-                                                            loc_is_closure_map -> collections.put w36_a1 1 -> loc_is_closure_map
+                                                            loc_is_closure_map -> collections.put w36_map_root 1 -> loc_is_closure_map
                                                         no ->
-                                                            loc_is_closure_map -> collections.put w36_a1 -1 -> loc_is_closure_map
+                                                            loc_is_closure_map -> collections.put w36_map_root -1 -> loc_is_closure_map
                                             body -> push_u8 32 -> push_uleb w36_s1 -> push_u8 167 -> push_u8 36 -> push_uleb 1 -> body
                                             body -> wm_arg_i64 w36_i2 w36_v2 -> push_u8 36 -> push_uleb 3 -> body
                                             body -> wm_arg_i64 w36_i3 w36_v3 -> push_u8 36 -> push_uleb 4 -> body
@@ -2482,6 +2525,8 @@ use debug
                         loc_is_str -> collections.put dst_name 1 -> loc_is_str
                         str_ptr_map -> collections.put dst_name s0_str_ptr -> str_ptr_map
                         str_len_map -> collections.put dst_name s0_str_len -> str_len_map
+                        loc_map_root -> collections.put dst_name "" -> loc_map_root
+                        loc_list_root -> collections.put dst_name "" -> loc_list_root
                         loc_map -> collections.contains_key dst_name -> hd
                         hd == false
                             yes ->
@@ -2498,6 +2543,8 @@ use debug
                         loc_is_closure -> collections.put dst_name 0 -> loc_is_closure
                         loc_is_float_closure -> collections.put dst_name 0 -> loc_is_float_closure
                         loc_is_float_value -> collections.put dst_name 0 -> loc_is_float_value
+                        loc_map_root -> collections.put dst_name "" -> loc_map_root
+                        loc_list_root -> collections.put dst_name "" -> loc_list_root
                         s0_is_closure
                             yes ->
                                 loc_is_closure -> collections.put dst_name 1 -> loc_is_closure
@@ -2507,6 +2554,22 @@ use debug
                         s0_is_float_value
                             yes ->
                                 loc_is_float_value -> collections.put dst_name 1 -> loc_is_float_value
+                        s0_is_map
+                            yes ->
+                                s0_map_root -> text.is_empty -> s0_new_map
+                                s0_new_map
+                                    yes ->
+                                        dst_name -> set s0_map_root
+                                        loc_is_closure_map -> collections.put dst_name 0 -> loc_is_closure_map
+                                loc_map_root -> collections.put dst_name s0_map_root -> loc_map_root
+                        s0_is_list
+                            yes ->
+                                s0_list_root -> text.is_empty -> s0_new_list
+                                s0_new_list
+                                    yes ->
+                                        dst_name -> set s0_list_root
+                                        loc_is_closure_list -> collections.put dst_name 0 -> loc_is_closure_list
+                                loc_list_root -> collections.put dst_name s0_list_root -> loc_list_root
                 si + 1 -> si
 
             cur_l + 1 -> cur_l

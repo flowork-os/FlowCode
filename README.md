@@ -108,7 +108,7 @@ use option
 
 ## Toolchain Overview
 
-All **9 static W^X ELF64 binaries** ship prebuilt in `bin/` (total **`2,180,130` bytes**, verified by `bin/SHA256SUMS`):
+All **9 static W^X ELF64 binaries** ship prebuilt in `bin/` (total **`2,181,480` bytes**, verified by `bin/SHA256SUMS`):
 
 | Binary | Size | Responsibility |
 |---|---:|---|
@@ -120,7 +120,7 @@ All **9 static W^X ELF64 binaries** ship prebuilt in `bin/` (total **`2,180,130`
 | `bin/flow_lsp` | 60,837 B | Zero-dependency JSON-RPC 2.0 Language Server over stdio (diagnostics, symbols, hover, definition, completion, formatting) |
 | `bin/flow_pkg` | 56,753 B | Deterministic `FLPK` v2 package tool with SHA-256, audited Ed25519 signature verification (`--pubkey`/`--trust`/`--verifier`), legacy v1 compatibility, and tamper rejection |
 | `bin/flow_freestanding` | 106,380 B | Bare-metal `@no_std` / `@kernel` compiler emitting Multiboot2 ELF64, UEFI PE32+, raw `--flat` binaries, fixed-address globals, raw-memory primitives, and full Step 7D.2 selftests (`idt`/`pmm`/`paging`/`sched`/`kcap`/`pic`/`pit`/`pci`/`ring3`/`preempt`/`ps2`/`rtc`/`ata`) |
-| `bin/flow_wasm` | 122,119 B | Self-hosted WebAssembly v1 compiler with moved `int`/`float` captures, direct float-returning closures, and guarded direct-local map/list closure storage |
+| `bin/flow_wasm` | 123,469 B | Self-hosted WebAssembly v1 compiler with moved `int`/`float` captures, direct float-returning closures, guarded map/list closure storage, and local collection-alias metadata |
 
 Structural callback returns currently support `Result<int,string>`, `Result<int,#RangeError>`, and `Result<int,#MathError>` with native/VM parity. Other payload combinations, including float-valued Result callbacks, are rejected explicitly. Branches returning different `Result` payload types are rejected; same-payload branches are supported.
 
@@ -265,7 +265,7 @@ FLOW-CODE/
 | [doc/FREESTANDING_SPEC.md](./doc/FREESTANDING_SPEC.md) | Bare-metal `@no_std` / `@kernel` specification |
 | [doc/THREAT_MODEL_V1.md](./doc/THREAT_MODEL_V1.md) | Security scope, boundaries, and operational guidance |
 | [doc/FEATURE_MATRIX.md](./doc/FEATURE_MATRIX.md) | Canonical 221-entry feature audit (`193` Supported · `1` Partial · `27` Deferred) |
-| [doc/RELEASE_MANIFEST.md](./doc/RELEASE_MANIFEST.md) | Active 9-binary release manifest (`2,180,130` B) and SHA-256 checksums |
+| [doc/RELEASE_MANIFEST.md](./doc/RELEASE_MANIFEST.md) | Active 9-binary release manifest (`2,181,480` B) and SHA-256 checksums |
 | [doc/DONE.md](./doc/DONE.md) | Summary of completed milestones and `193` supported features |
 | [doc/ROADMAP.md](./doc/ROADMAP.md) | Open work only (`28` remaining inventory items and open Phase 5, 8 & 11 work) |
 
@@ -287,7 +287,7 @@ FlowCode v1 is **not an OS sandbox for untrusted code**. Native executables enfo
 
 Active development tracks four priorities in [doc/ROADMAP.md](./doc/ROADMAP.md):
 
-1. **28 remaining inventory entries (`1 PARTIAL` · `27 DEFERRED`):** finish `#025` first, then Batches B6–B8 in dependency order. Its verified native/VM subset includes returned closures, matching struct-field and homogeneous list/map storage, structural `fn(Args...) -> Return` callbacks, bounded Option/Result/struct returns, and capture retention after churn. Native file-handle captures use copyable generation-checked tokens that become invalid after close or slot reuse; unique-owner/drop typing is not provided. WASM supports multiple integer captures and direct float captures returned by closures; callback and collection storage remain restricted to integer-returning closures, and all-backend lifecycle parity remains open. Other container extraction forms are explicitly outside the verified subset.
+1. **28 remaining inventory entries (`1 PARTIAL` · `27 DEFERRED`):** finish `#025` first, then Batches B6–B8 in dependency order. Its verified native/VM subset includes returned closures, matching struct-field and homogeneous list/map storage, structural `fn(Args...) -> Return` callbacks, bounded Option/Result/struct returns, and capture retention after churn. Native file-handle captures use copyable generation-checked tokens that become invalid after close or slot reuse; unique-owner/drop typing is not provided. WASM supports multiple integer captures, direct float captures returned by closures, and integer-returning closure storage through local map/list aliases. Collection parameters and float-returning closure callbacks/storage are unsupported; parity for every supported form and full lifecycle error-path coverage remain open. Other container extraction forms are explicitly outside the verified subset.
 2. **Phase 5:** publish and confirm hosted AFL++ fuzz CI and complete aggregate multi-task memory limits.
 3. **Phase 8:** finish general SSA/LICM, linear-scan register allocation, SoA layouts, and loop auto-vectorization.
 4. **Phase 11 (Polyglot Interop & External Hosts):** keep `compiler_fc/` and `bin/` zero-dependency while expanding C/C++, Rust, Python, Go, Dart/Flutter, and JS/TS/Tauri support via `libflowcode_ffi.so`, Desktop Bridge v1, and `bin/flow_wasm` ([doc/POLYGLOT_INTEROP_ROADMAP.md](./doc/POLYGLOT_INTEROP_ROADMAP.md)).

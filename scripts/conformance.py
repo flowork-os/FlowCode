@@ -876,6 +876,10 @@ def run_wasm_selfhosted_check(td: str):
         FLOW_DIR, "examples/wasm_selfhosted/closure_float_capture.flow"
     )
     closure_float_out = os.path.join(td, "closure_float_capture.wasm")
+    closure_lifecycle_in = os.path.join(
+        FLOW_DIR, "examples/wasm_selfhosted/closure_lifecycle.flow"
+    )
+    closure_lifecycle_out = os.path.join(td, "closure_lifecycle.wasm")
     assert subprocess.run([fw, hello_in, hello_out], env=ZR_ENV, capture_output=True).returncode == 0
     assert subprocess.run([fw, cap_in, cap_out], env=ZR_ENV, capture_output=True).returncode == 0
     closure_build = subprocess.run(
@@ -915,12 +919,25 @@ def run_wasm_selfhosted_check(td: str):
         f"WASM float closure build failed: rc={closure_float_build.returncode} "
         f"out={closure_float_build.stdout!r} err={closure_float_build.stderr!r}"
     )
+    closure_lifecycle_build = subprocess.run(
+        [fw, closure_lifecycle_in, closure_lifecycle_out],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert closure_lifecycle_build.returncode == 0, (
+        f"WASM closure lifecycle build failed: "
+        f"rc={closure_lifecycle_build.returncode} "
+        f"out={closure_lifecycle_build.stdout!r} "
+        f"err={closure_lifecycle_build.stderr!r}"
+    )
     hb = open(hello_out, "rb").read()
     cb = open(cap_out, "rb").read()
     wb = open(closure_out, "rb").read()
     wmb = open(closure_map_out, "rb").read()
     wlb = open(closure_list_out, "rb").read()
     wfb = open(closure_float_out, "rb").read()
+    wlcb = open(closure_lifecycle_out, "rb").read()
     assert (
         hb[:8] == b"\x00asm\x01\x00\x00\x00"
         and cb[:8] == b"\x00asm\x01\x00\x00\x00"
@@ -928,6 +945,7 @@ def run_wasm_selfhosted_check(td: str):
         and wmb[:8] == b"\x00asm\x01\x00\x00\x00"
         and wlb[:8] == b"\x00asm\x01\x00\x00\x00"
         and wfb[:8] == b"\x00asm\x01\x00\x00\x00"
+        and wlcb[:8] == b"\x00asm\x01\x00\x00\x00"
     )
     node_bin = shutil.which("node")
     if node_bin:
@@ -990,6 +1008,22 @@ def run_wasm_selfhosted_check(td: str):
             f"WASM float closure output mismatch: "
             f"rc={closure_float_run.returncode} "
             f"out={closure_float_run.stdout!r} err={closure_float_run.stderr!r}"
+        )
+        closure_lifecycle_run = subprocess.run(
+            [node_bin, runner, closure_lifecycle_out],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert (
+            closure_lifecycle_run.returncode == 0
+            and '"rc":0,"out":["12","15","12","15","15","15"]'
+            in closure_lifecycle_run.stdout
+        ), (
+            f"WASM closure lifecycle output mismatch: "
+            f"rc={closure_lifecycle_run.returncode} "
+            f"out={closure_lifecycle_run.stdout!r} "
+            f"err={closure_lifecycle_run.stderr!r}"
         )
 
         closure_native = os.path.join(td, "closure_native")
@@ -1265,6 +1299,50 @@ def run_wasm_selfhosted_check(td: str):
                 "    wasm_list.set callbacks 0 7 -> replaced\n"
                 "    0 -> back\n",
                 "WASM closure list cannot store a non-closure value",
+            ),
+            (
+                "closure_map_alias_nonclosure_value",
+                "@main\n"
+                "    closure value:int move => value -> identity\n"
+                "    wasm_map.new 1 -> callbacks\n"
+                "    callbacks -> callback_alias\n"
+                "    wasm_map.set callback_alias 1 identity -> _\n"
+                "    wasm_map.set callbacks 2 7 -> _\n"
+                "    0 -> back\n",
+                "WASM closure map cannot store a non-closure value",
+            ),
+            (
+                "nonclosure_map_alias_closure_value",
+                "@main\n"
+                "    wasm_map.new 1 -> values\n"
+                "    values -> value_alias\n"
+                "    wasm_map.set values 1 7 -> _\n"
+                "    closure value:int move => value -> identity\n"
+                "    wasm_map.set value_alias 2 identity -> _\n"
+                "    0 -> back\n",
+                "WASM map cannot mix closure and non-closure values",
+            ),
+            (
+                "closure_list_alias_nonclosure_value",
+                "@main\n"
+                "    closure value:int move => value -> identity\n"
+                "    wasm_list.new 1 -> callbacks\n"
+                "    callbacks -> callback_alias\n"
+                "    wasm_list.push callback_alias identity -> _\n"
+                "    wasm_list.push callbacks 7 -> _\n"
+                "    0 -> back\n",
+                "WASM closure list cannot store a non-closure value",
+            ),
+            (
+                "nonclosure_list_alias_closure_value",
+                "@main\n"
+                "    wasm_list.new 1 -> values\n"
+                "    values -> value_alias\n"
+                "    wasm_list.push values 7 -> _\n"
+                "    closure value:int move => value -> identity\n"
+                "    wasm_list.push value_alias identity -> _\n"
+                "    0 -> back\n",
+                "WASM list cannot mix closure and non-closure values",
             ),
         )
         for negative_name, negative_source, expected_error in closure_negative_cases:
@@ -2598,6 +2676,56 @@ def run_closure_map_storage_checks(td: str):
             f"rc={result.returncode} out={result.stdout!r} "
             f"err={result.stderr!r}"
         )
+
+
+def run_closure_lifecycle_checks(td: str):
+    example = os.path.join(
+        FLOW_DIR, "examples/phase2/100-wave81-closure-lifecycle.flow"
+    )
+    expected = "12\n15\n12\n15\n15\n15\n"
+    native = os.path.join(td, "wave81_closure_lifecycle")
+    build = subprocess.run(
+        [FLOWC, "build", example, "-o", native, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert build.returncode == 0, (
+        f"closure lifecycle native build failed: "
+        f"rc={build.returncode} out={build.stdout!r} err={build.stderr!r}"
+    )
+    native_run = subprocess.run(
+        [native], env=ZR_ENV, capture_output=True, text=True, timeout=10
+    )
+    assert native_run.returncode == 0 and native_run.stdout == expected, (
+        f"closure lifecycle native output mismatch: "
+        f"rc={native_run.returncode} out={native_run.stdout!r} "
+        f"err={native_run.stderr!r}"
+    )
+    bytecode = os.path.join(td, "wave81_closure_lifecycle.flowc")
+    bytecode_build = subprocess.run(
+        [FLOW, "build", example, "-o", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert bytecode_build.returncode == 0, (
+        f"closure lifecycle VM build failed: "
+        f"rc={bytecode_build.returncode} out={bytecode_build.stdout!r} "
+        f"err={bytecode_build.stderr!r}"
+    )
+    vm_run = subprocess.run(
+        [FLOW, "debug", "run", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert vm_run.returncode == 0 and vm_run.stdout == expected, (
+        f"closure lifecycle VM output mismatch: "
+        f"rc={vm_run.returncode} out={vm_run.stdout!r} "
+        f"err={vm_run.stderr!r}"
+    )
 
 
 def run_closure_file_handle_lifetime_checks(td: str):
@@ -4289,6 +4417,7 @@ def main():
         run_w53_nested_named_closure_alias_checks(td)
         run_w54_escaping_closure_value_checks(td)
         run_closure_map_storage_checks(td)
+        run_closure_lifecycle_checks(td)
         run_closure_file_handle_lifetime_checks(td)
         run_w55_closure_callback_param_checks(td)
         run_w56_closure_callback_param_ops_checks(td)
@@ -4386,9 +4515,10 @@ def main():
     print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
     print(
         f"WASM_CLOSURES=OK bytes={wclosure_sz} native_vm_wasm_parity={wh_node} "
-        "negative_cases=22 multi_capture=OK float_capture=OK "
+        "negative_cases=26 multi_capture=OK float_capture=OK "
         "closure_map_storage=OK closure_list_storage=OK "
-        "float_callback_and_storage_guards=OK"
+        "alias_metadata=map+list float_callback_and_storage_guards=OK "
+        "lifecycle_e2e=OK"
     )
     print(f"SUPPORTED_193_CONFORMANCE=OK covered={sup_verified}/193")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")

@@ -1,12 +1,12 @@
 # FlowCode Release Binary Manifest
 
-Active self-hosted Linux `x86_64` toolchain persisted in `FLOW-CODE/bin/` (**9 static W^X ELF64 binaries**, total **`2,180,130` B**). The current baseline includes Waves 39–80 closure callbacks and captured file-handle lifecycle policy, typed/returned closures, bounded structural returns, homogeneous list/map storage, multi-integer and direct-return float WASM captures, and bounded direct-local WASM closure map/list storage, the existing Wave 52 VM opcode/runtime support, Step 7D.2, and freestanding raw-memory primitives; inventory status remains `193/221 SUPPORTED`, `1 PARTIAL`, `27 DEFERRED`.
+Active self-hosted Linux `x86_64` toolchain persisted in `FLOW-CODE/bin/` (**9 static W^X ELF64 binaries**, total **`2,181,480` B**). The current baseline includes Waves 39–81 closure callbacks and captured file-handle lifecycle policy, typed/returned closures, bounded structural returns, homogeneous list/map storage, multi-integer and direct-return float WASM captures, alias-aware local WASM closure map/list storage, the existing Wave 52 VM opcode/runtime support, Step 7D.2, and freestanding raw-memory primitives; inventory status remains `193/221 SUPPORTED`, `1 PARTIAL`, `27 DEFERRED`.
 
 Current release baseline verified on **`2026-12-26`** via:
-- `scripts/verify.sh` passed **`12/12`** (Phase 1 **`11/11`**, Phase 2 **`100/100`**) including a byte-identical fixed-point `flowc` rebuild (**`1,493,819` B**); full conformance passed **`112/112`** examples plus **`193/193`** supported probes, including 22 WASM closure negative cases and float-capture output.
+- `scripts/verify.sh` passed **`12/12`** (Phase 1 **`11/11`**, Phase 2 **`101/101`**) including a byte-identical fixed-point `flowc` rebuild (**`1,493,819` B**); full conformance passed **`113/113`** examples plus **`193/193`** supported probes, including 26 WASM closure negative cases, float-capture output, alias checks, and lifecycle parity.
 - `env -i PATH=/usr/bin:/bin python3 scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**
 - `./bin/flow fmt examples/phase1/01-hello.flow --check` and `./bin/flow test examples/phase1/01-hello.flow --json` → **PASS** (`1/1`)
-- `sha256sum -c bin/SHA256SUMS` → **`9/9 OK`** and static W^X ELF64 checks → **`9/9 OK`**; `bin/flowc` is `1,493,819` B (SHA-256 `b5bf999cf32d83011bf66b784b2c9c8616744ec31d92db91a179f20a31b7c81b`), `bin/flow_wasm` is `122,119` B (SHA-256 `592b6b5d53d807561c4b9005e07d1a44500640278637b61b97a9cbe90953f9e8`), `bin/flow_debug` is `280,029` B (SHA-256 `598497212955f5f86ee25c9815d8ca8392ed04f28b57e52ef978f6c32ba5149f`), and the nine binaries total `2,180,130` B
+- `sha256sum -c bin/SHA256SUMS` → **`9/9 OK`** and static W^X ELF64 checks → **`9/9 OK`**; `bin/flowc` is `1,493,819` B (SHA-256 `b5bf999cf32d83011bf66b784b2c9c8616744ec31d92db91a179f20a31b7c81b`), `bin/flow_wasm` is `123,469` B (SHA-256 `236363dcd926d03b4e5ed96de6c32ac45ccdc9be577f4481f32ae738d585b85e`), `bin/flow_debug` is `280,029` B (SHA-256 `598497212955f5f86ee25c9815d8ca8392ed04f28b57e52ef978f6c32ba5149f`), and the nine binaries total `2,181,480` B
 - Wave 39 `FLOW-CODE/examples/phase2/73-wave39-closure-callbacks.flow` → **`[10, 20, 30]`, `factor`, `[3, 4]`, `15`** (`8,733` B ELF64; `map`/`filter`/`fold`, explicit typed `move` captures; implicit capture, missing `move`, and use-after-move rejected)
 - Wave 40 `FLOW-CODE/examples/phase2/74-wave40-closure-callbacks.flow` → **`6`, `true`, `2`** (`5,717` B ELF64; `Option.map`, `Result.map_err`, and `Result.and_then` closure callbacks with move captures; invalid `map_err` and `and_then` return types rejected)
 - Wave 41 `FLOW-CODE/examples/phase2/75-wave41-closure-pipeline-body.flow` → **`7`** (`4,704` B ELF64; a captured `Result.and_then` closure body evaluates a multi-stage pipeline through `math.clamp`)
@@ -36,6 +36,7 @@ Current release baseline verified on **`2026-12-26`** via:
 - Wave 78 `examples/wasm_selfhosted/closure_map_storage.flow` → Node-WASM output `11`, `14`, `15` after returned-closure storage, map growth, retrieval, and repeated invocation; two closure/non-closure map mismatch negatives are rejected. At Wave 78, list storage was still open; Wave 79 adds a bounded direct-local list subset. Native/VM parity, aliases/parameters, and non-integer captures remain open.
 - Wave 79 `examples/wasm_selfhosted/closure_list_storage.flow` → Node-WASM output `11`, `14`, `15` after returned-closure storage, list growth, element replacement, retrieval, and repeated invocation; three closure/non-closure list mismatch negatives are rejected. Native/VM parity, aliases/parameters, and non-integer captures remain open.
 - Wave 80 `examples/wasm_selfhosted/closure_float_capture.flow` → Node-WASM output `2.5` after computing, capturing, returning, and invoking a float closure. The conformance suite rejects unsupported string/bool captures, capture/value type mismatches, integer operations/arguments on floats, float-return callback mismatches, and float closure map/list storage; broader return types and native/VM storage parity remain open.
+- Wave 81 `examples/wasm_selfhosted/closure_lifecycle.flow` → Node-WASM output `12`, `15`, `12`, `15`, `15`, `15`; local map/list aliases preserve closure metadata through storage and retrieval. Four alias mismatch negatives pass, and the matching native/VM/WASM lifecycle checks cover callback passing, collection growth, repeated invocation, and churn. Typed collection parameters and parity for every supported capture/return form remain open.
 
 ### Previously verified feature-specific checks (2026-12-22)
 
@@ -61,7 +62,7 @@ Current release baseline verified on **`2026-12-26`** via:
 | `flow_lsp` | 60,837 | `0e10ca801f13148055fe570514756a39d65b2b917205b5d0d1465d86190329b0` | Zero-dependency JSON-RPC 2.0 Language Server over stdio |
 | `flow_pkg` | 56,753 | `ae9fc66ac8b73a8f834243b7f2a72a689a442326bbeb0cc7902f9872c879b17f` | Deterministic `FLPK` v2 packager (SHA-256 + audited `--pubkey`/`--trust`/`--verifier` Ed25519 signature verification helper protocol, downgrade/tamper/revocation rejection, legacy v1 compat, default-deny caps, `--interface-only`) |
 | `flow_freestanding` | 106,380 | `65ba94318f442e9bf34e6538d896383bf87541a116ee6a64aa87ddbdba12f68b` | `@no_std` / `@kernel` Multiboot2 + PVH ELF64, UEFI PE32+ (`--uefi`), and `--flat` compiler (`@global` bindings, isolated `ptr.*` / `mem.copy` / `mem.move`, `@packed struct`, full Step 7D.2 `idt`/`pmm`/`paging`/`sched`/`kcap`/`pic`/`pit`/`pci`/`ring3`/`preempt`/`ps2`/`rtc`/`ata` selftests, 0 OS syscalls) |
-| `flow_wasm` | 122,119 | `592b6b5d53d807561c4b9005e07d1a44500640278637b61b97a9cbe90953f9e8` | Self-hosted WebAssembly v1 compiler (`compiler_fc/flow_wasm.flow`, zero Rust/stage-0 dependency; functions, `i64`/`wasm_f64.*` ops, `wasm_mem.*`, `wasm_list.*`, Wave 36 object/map/GC operations, and bounded `int`/`float` capture closures with integer-return collection/callback guards) |
+| `flow_wasm` | 123,469 | `236363dcd926d03b4e5ed96de6c32ac45ccdc9be577f4481f32ae738d585b85e` | Self-hosted WebAssembly v1 compiler (`compiler_fc/flow_wasm.flow`, zero Rust/stage-0 dependency; functions, `i64`/`wasm_f64.*` ops, `wasm_mem.*`, `wasm_list.*`, Wave 36 object/map/GC operations, bounded `int`/`float` captures, alias-aware local map/list closure metadata, and integer-return callback/collection guards) |
 
 ## Verification Gate Summary (`scripts/verify.sh`)
 
@@ -70,7 +71,7 @@ Current release baseline verified on **`2026-12-26`** via:
 - `[3/12]` Fixed-point self-hosting rebuild (`flowc build compiler_fc/flowc.flow --native`): byte-identical (`1,493,819` B)
 - `[4/12]` Unified `flow` CLI subcommands: `OK`
 - `[5/12]` Phase 1 compile+run sweep: `11/11 OK`
-- `[6/12]` Phase 2 compile+run sweep: `100/100 OK`
+- `[6/12]` Phase 2 compile+run sweep: `101/101 OK`
 - `[7/12]` Phase 3 enum/match (`01-enum-match.flow`): `OK` (`out=27`)
 - `[8/12]` Conservative Mark-Sweep GC (`400k` small churn): `rc=0`, `maxrss_kb=10116`
 - `[9/12]` `flow fmt --check` (`11/11`) + `flow test --json`: `OK`

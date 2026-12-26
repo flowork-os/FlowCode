@@ -13,6 +13,14 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### Wave 81 — WASM Collection Alias Metadata and Lifecycle Slice (`#025.9`, 2026-12-26)
+
+- **Compiler and regression:** `flow_wasm` propagates closure-kind metadata through local `wasm_map` and `wasm_list` aliases; get/set/push checks resolve the shared collection root. The lifecycle fixture stores and retrieves callbacks through aliases, grows the collections, invokes returned closures repeatedly, and runs after churn. Four alias mismatch negatives verify that closure/non-closure collection typing cannot be bypassed in either direction.
+- **Cross-backend check:** `examples/phase2/100-wave81-closure-lifecycle.flow` and `examples/wasm_selfhosted/closure_lifecycle.flow` pass native/VM/Node-WASM lifecycle checks with matching outputs `12, 15, 12, 15, 15, 15`.
+- **Verification:** `sh scripts/rebuild_flowc.sh` → byte-identical stage-1/stage-2 `flowc` (**1,493,819 B**, SHA-256 `b5bf999cf32d83011bf66b784b2c9c8616744ec31d92db91a179f20a31b7c81b`); `scripts/verify.sh` → **12/12 PASS**, Phase 1 **11/11**, Phase 2 **101/101**; `scripts/conformance.py` → **113/113 examples**, **193/193 supported probes**, **26** WASM closure negative cases, `FLOWCODE_CONFORMANCE=PASS`; `python3 scripts/fuzz_smoke.py` → **220 cases, zero crashes**; checksum and static W^X checks → **9/9 OK**.
+- **Artifact:** `bin/flow_wasm` is **123,469 B** (SHA-256 `236363dcd926d03b4e5ed96de6c32ac45ccdc9be577f4481f32ae738d585b85e`); lifecycle output is `["12","15","12","15","15","15"]`. FLWC v1/v2 layouts and opcode meanings are unchanged.
+- **Scope:** this verifies local collection aliases and one lifecycle slice, not typed collection parameters or parity for every supported capture/return form. Broader capture/return coverage and remaining lifecycle/error paths keep `#025.9` and `#025.10` open; `#025` remains **PARTIAL**.
+
 ### Wave 80 — Typed WASM Float Closure Captures (`#025.9`, 2026-12-26)
 
 - **Compiler and regression:** `flow_wasm` now tags moved `float` captures, preserves float-returning closure identity across maker escape/local assignment, and emits the result as f64 through `io.show`. `examples/wasm_selfhosted/closure_float_capture.flow` computes `2.5`, returns the closure, invokes it, and prints `2.5` in Node WASM. The closure suite rejects string/bool captures, declared/value mismatches, integer operations on float captures or returned float values, float arguments to integer closures, float-returning closures used as `fn(int) -> int` callbacks, and storage of float-returning closures in map/list values.
