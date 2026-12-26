@@ -2,22 +2,24 @@
 
 Archive of verified milestones and completed features separated from [ROADMAP.md](./ROADMAP.md) so the roadmap tracks open work exclusively.
 
-> Canonical 221-entry matrix: [FEATURE_MATRIX.md](./FEATURE_MATRIX.md) · Verification log: [TEST_RESULTS.md](./TEST_RESULTS.md) · Release hashes: [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md).
+> Canonical 222-entry matrix: [FEATURE_MATRIX.md](./FEATURE_MATRIX.md) · Verification log: [TEST_RESULTS.md](./TEST_RESULTS.md) · Release hashes: [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md).
 
 ## Inventory Summary (Synced 1:1 with `FEATURE_MATRIX.md`)
 
 | Status | Count | Tracked In |
 |---|---:|---|
-| `SUPPORTED` (`[x]`) | **193** | This document (`192` Supported features + `1` runtime implementation detail `#161`) |
+| `SUPPORTED` (`[x]`) | **194** | This document (`193` Supported features + `1` runtime implementation detail `#161`) |
 | `PARTIAL` (`[ ]`) | **1** | [ROADMAP.md](./ROADMAP.md) (`#025` native/VM returned-closure subset, typed callbacks, structural callable checks, primitive-list returns through depth four, bounded scalar/aggregate Option returns including `Option<float>`, Option-list returns through depth four, selected scalar and list-valued Result returns including `Result<float,#RangeError>` and list depth four, struct returns, verified list/map/struct storage, native revocable file-handle capture policy, integer/float WASM captures and callback returns, WASM arithmetic over moved float captures, typed integer/float local WASM map/list closure storage and collection parameters, and a cross-backend lifecycle slice; broader capture types and parity for all supported forms remain open) |
 | `DEFERRED` (`[ ]`) | **27** | [ROADMAP.md](./ROADMAP.md) |
-| **Total** | **221** | **193 completed · 28 remaining** |
+| **Total** | **222** | **194 completed · 28 remaining** |
 
 ## Resolved Planning Items
 
 - **Phase 6 Step 6.5 — Conditional GPU/distributed evaluation:** reviewed the current roadmap and examples; no concrete device target or measurable benchmark fixture is committed. GPU/distributed implementation remains explicitly out of scope until both prerequisites exist. This closes the evaluation decision, not a backend feature.
 
 ## Verified Partial Milestones
+
+- [x] **Wave 113 — `#222` Native Linux filesystem sync:** added `fs.sync_filesystem(path)` to the Linux x86-64 native backend using `openat2` with `O_DIRECTORY`, `syncfs`, and descriptor close; open/sync/close errors return `IoError`, and non-string paths are rejected at compile time. The positive example syncs the current directory. Conformance verifies missing paths, regular files, FIFO rejection within a 10-second bound, absolute-path confinement, and invalid-type rejection. `scripts/rebuild_flowc.sh` passes both fixed-point build stages and all verification gates: `12/12` (Phase 1 `11/11`, Phase 2 `120/120`), conformance `132/132` examples and `194/194` supported probes with 54 WASM closure negatives, fuzz `220/220` with zero crashes, checksums/W^X `9/9`. The fixed-point compiler is `1,521,169` B (SHA-256 `6244cc88a021be7e3e3a250a8c9c0f2e91a6ce476654272e556e3fa091d8d0ed`); all nine release binaries total `2,223,777` B. `#222` is supported on native Linux x86-64; other targets remain unsupported.
 
 - [x] **Wave 112 — `#025.9` WASM rooted float-capture lifecycle:** added `closure_gc_float_rooted_retention.flow`, which creates a closure with a moved `float` capture, explicitly roots it, stores it through aliased list and map handles, forces collection, retrieves and invokes both callbacks, then releases the root and collects again. Node/WASM output is `5`, `5`; formatting passes. `scripts/verify.sh` passes **12/12** (Phase 1 **11/11**, Phase 2 **119/119**) with byte-identical fixed-point `flowc` at **1,517,255 B** (SHA-256 `f24d29f4c8c0d8988127a68406ede2396a3872ad788af42cbb67df631df42916`) and checksum/W^X checks **9/9**; conformance passes **131/131** examples, **193/193** supported probes, and **54** WASM closure negatives; fuzz passes **220/220** with zero crashes. This adds float-capture GC lifecycle evidence without changing compiler or release binaries. Explicit rooting remains required and `#025` stays **PARTIAL**.
 

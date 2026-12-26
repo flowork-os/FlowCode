@@ -3,7 +3,7 @@
 This document tracks open roadmap work only. Completed milestones and their acceptance evidence are kept in [DONE.md](./DONE.md); verification results are in [TEST_RESULTS.md](./TEST_RESULTS.md).
 
 - Verification & memory log: **[TEST_RESULTS.md](./TEST_RESULTS.md)**
-- Canonical 221-entry matrix: **[FEATURE_MATRIX.md](./FEATURE_MATRIX.md)**
+- Canonical 222-entry matrix: **[FEATURE_MATRIX.md](./FEATURE_MATRIX.md)**
 - System architecture: **[ARCHITECT.md](../ARCHITECT.md)**
 
 > **Checkbox rule:** only mark an item complete and move it to [DONE.md](./DONE.md) once implementation, documentation, and acceptance verification genuinely pass.

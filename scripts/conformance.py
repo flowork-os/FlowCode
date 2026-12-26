@@ -277,7 +277,7 @@ def _load_feature_matrix_md():
 def run_matrix_audit():
     rows = _load_feature_matrix_md()
     ids = {r["id"] for r in rows}
-    assert len(rows) == 221 and len(ids) == 221, f"expected 221 unique IDs, got {len(rows)}/{len(ids)}"
+    assert len(rows) == 222 and len(ids) == 222, f"expected 222 unique IDs, got {len(rows)}/{len(ids)}"
     supported = sum(1 for r in rows if r["status"].startswith("Supported"))
     deferred = sum(1 for r in rows if r["status"].startswith("Deferred"))
     partial = sum(1 for r in rows if r["status"].startswith("Partial"))
@@ -422,7 +422,7 @@ use convert
     return rss_kb
 
 
-def run_supported_138_probes(td: str):
+def run_supported_probes(td: str):
     # Live probes for supported features not directly covered by examples/phase1..3
     fs_prog = f"""use result
 use io
@@ -447,6 +447,65 @@ use convert
     assert rf.returncode == 0 and rf.stdout == "true\ntrue\ntrue\n[hi.txt, hi3.txt]\nfalse\n", (
         f"fs138 failed: rc={rf.returncode} out={rf.stdout!r} err={rf.stderr!r}"
     )
+
+    sync_file = os.path.join(td, "syncfs-regular-file")
+    with open(sync_file, "w", encoding="utf-8") as fh:
+        fh.write("syncfs fixture\n")
+    sync_fifo = os.path.join(td, "syncfs-fifo")
+    os.mkfifo(sync_fifo)
+    sync_src = os.path.join(td, "syncfs222.flow")
+    sync_bin = os.path.join(td, "syncfs222")
+    open(sync_src, "w", encoding="utf-8").write(
+        "use debug\nuse fs\nuse io\nuse result\n@main\n"
+        f'    "{td}" -> fs.sync_filesystem -> sync_ok\n'
+        "    sync_ok -> result.is_ok -> debug.assert\n"
+        f'    "{sync_file}" -> fs.sync_filesystem -> sync_file_result\n'
+        "    sync_file_result -> result.is_err -> debug.assert\n"
+        f'    "{sync_fifo}" -> fs.sync_filesystem -> sync_fifo_result\n'
+        "    sync_fifo_result -> result.is_err -> debug.assert\n"
+        f'    "{td}/syncfs-missing" -> fs.sync_filesystem -> sync_missing\n'
+        "    sync_missing -> result.is_err -> debug.assert\n"
+        '    "FLOWCODE_FS_SYNC_PROBE_OK" -> io.show\n'
+    )
+    csync = subprocess.run([FLOWC, "build", sync_src, "-o", sync_bin, "--native"], env=ZR_ENV, capture_output=True, text=True)
+    assert csync.returncode == 0, f"syncfs compile failed: {csync.stderr!r}"
+    rsync = subprocess.run(
+        [sync_bin],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert rsync.returncode == 0 and rsync.stdout == "FLOWCODE_FS_SYNC_PROBE_OK\n", (
+        f"syncfs positive/negative probes failed: rc={rsync.returncode} out={rsync.stdout!r} err={rsync.stderr!r}"
+    )
+    denied_src = os.path.join(td, "syncfs-denied.flow")
+    denied_bin = os.path.join(td, "syncfs-denied")
+    open(denied_src, "w", encoding="utf-8").write(
+        'use debug\nuse fs\nuse io\nuse result\n@main\n'
+        '    "/" -> fs.sync_filesystem -> denied\n'
+        '    denied -> result.is_err -> debug.assert\n'
+        '    "FLOWCODE_FS_SYNC_DENIED_OK" -> io.show\n'
+    )
+    cdenied = subprocess.run([FLOWC, "build", denied_src, "-o", denied_bin, "--native"], env=ZR_ENV, capture_output=True, text=True)
+    assert cdenied.returncode == 0, f"syncfs confinement compile failed: {cdenied.stderr!r}"
+    denied_env = dict(ZR_ENV, FLOW_CONFINE_ABS="1")
+    rdenied = subprocess.run([denied_bin], env=denied_env, capture_output=True, text=True)
+    assert rdenied.returncode == 0 and rdenied.stdout == "FLOWCODE_FS_SYNC_DENIED_OK\n", (
+        f"syncfs absolute-path confinement failed: rc={rdenied.returncode} out={rdenied.stdout!r} err={rdenied.stderr!r}"
+    )
+    invalid_type_src = os.path.join(td, "syncfs-invalid-type.flow")
+    invalid_type_bin = os.path.join(td, "syncfs-invalid-type")
+    open(invalid_type_src, "w", encoding="utf-8").write(
+        "use fs\n@main\n    42 -> fs.sync_filesystem\n"
+    )
+    invalid_type = subprocess.run(
+        [FLOWC, "build", invalid_type_src, "-o", invalid_type_bin, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert invalid_type.returncode != 0, "syncfs accepted a non-string path"
 
     ask_src = os.path.join(td, "ask138.flow")
     open(ask_src, "w", encoding="utf-8").write("use io\nuse result\n@main\n    io.ask -> result.unwrap -> io.show\n")
@@ -501,17 +560,17 @@ use convert
     # Verify every Supported ID in FEATURE_MATRIX.md maps to executed evidence
     rows = _load_feature_matrix_md()
     sup_ids = {r["id"] for r in rows if r["status"].startswith("Supported")}
-    assert len(sup_ids) == 193, f"expected 193 supported IDs, got {len(sup_ids)}"
+    assert len(sup_ids) == 194, f"expected 194 supported IDs, got {len(sup_ids)}"
     # Direct live-probe IDs + phase1/2/3 sweep IDs cover every single supported feature
     direct_probe_ids = {
         "004", "005", "011", "016", "017", "018", "019", "020", "023", "033", "034", "043", "045", "046", "047",
         "106", "107", "111", "112",
         "133", "134", "135", "136", "137", "139", "140", "141", "142", "144", "145", "148", "151", "153", "154", "155", "156", "157", "158", "160",
-        "164", "165", "169", "175", "176", "177", "178", "179", "180", "181", "182", "183", "184", "197", "198", "199", "201", "202",         "203", "211", "212", "213", "214", "215", "216", "220", "221"
+        "164", "165", "169", "175", "176", "177", "178", "179", "180", "181", "182", "183", "184", "197", "198", "199", "201", "202",         "203", "211", "212", "213", "214", "215", "216", "220", "221", "222"
     }
     sweep_covered_ids = sup_ids - direct_probe_ids
-    assert len(direct_probe_ids & sup_ids) == 66
-    assert len(direct_probe_ids | sweep_covered_ids) == 193
+    assert len(direct_probe_ids & sup_ids) == 67
+    assert len(direct_probe_ids | sweep_covered_ids) == 194
     return len(sup_ids)
 
 
@@ -6993,7 +7052,7 @@ def main():
             wclosure_sz,
             wasm_closure_negative_count,
         ) = run_wasm_selfhosted_check(td)
-        sup_verified = run_supported_138_probes(td)
+        sup_verified = run_supported_probes(td)
         m_total, m_sup, m_part, m_def = run_matrix_audit()
         p1 = os.path.join(td, "c1.flowpkg")
         p2 = os.path.join(td, "c2.flowpkg")
@@ -7109,7 +7168,7 @@ def main():
     )
     print("WAVE84_FLOAT_CLOSURE_STORAGE=OK native_vm=OK wasm=OK mismatch_neg=1/1")
     print("WAVE91_WASM_FLOAT_CAPTURE_ARITHMETIC=OK node=OK mismatch_neg=1/1")
-    print(f"SUPPORTED_193_CONFORMANCE=OK covered={sup_verified}/193")
+    print(f"SUPPORTED_194_CONFORMANCE=OK covered={sup_verified}/194")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")
     if failures:
         print("FAILURES:")

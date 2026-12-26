@@ -46,7 +46,7 @@ bin/flow_debug                         conservative mark-sweep GC)
 ### Design Pillars
 
 1. **Zero runtime dependencies:** Every binary in `bin/` is a static two-segment W^X Linux `x86_64` ELF64 executable (`ET_EXEC`, `EM_X86_64`) with no dynamic linker, no `DT_NEEDED`, and no external libc dependency.
-2. **Self-hosted fixed point:** `bin/flowc` compiles its own merged source (`compiler_fc/flowc.flow`, `2,434,383` B) into a byte-identical binary (`1,510,068` B).
+2. **Self-hosted fixed point:** `bin/flowc` compiles its own merged source (`compiler_fc/flowc.flow`, `2,454,161` B) into a byte-identical binary (`1,521,169` B).
 3. **Explicit capabilities & failure semantics:** Side effects flow through explicit standard-library modules (`io`, `fs`, `sys`, `debug`). Errors and absence are represented explicitly via `Option<T>` and `Result<T, E>` with `| propagate` or lazy fallbacks.
 4. **Strict freestanding isolation:** Hardware intrinsics (`port.*`, `mmio.*`, `cpu.*`) and fixed-address `@global` bindings exist exclusively inside `flow_freestanding`; hosted OS modules and syscalls are rejected at compile time. Global bindings alias caller-selected physical addresses and do not allocate or validate the kernel memory map.
 5. **Deterministic outputs:** `.flowc` (`FLWC` v1/v2), formatted source (`flow_fmt`), and `.flowpkg` (`FLPK` v2 with v1 compatibility) use canonical encoding/order and integrity checks.
@@ -55,14 +55,14 @@ bin/flow_debug                         conservative mark-sweep GC)
 
 ## 2. Active Repository & Module Inventory
 
-### 2.1 Self-Hosted Sources (`compiler_fc/`, total `95,123` lines including generated `flowc.flow`)
+### 2.1 Self-Hosted Sources (`compiler_fc/`, total `95,696` lines including generated `flowc.flow`)
 
 | File | Lines | Size (B) | Responsibility |
 |---|---:|---:|---|
 | `compiler_fc/flow.flow` | 243 | 14,170 | Unified CLI dispatcher (`bin/flow`); resolves sibling tools and routes compiler, formatter, test, debugger, package, LSP, and freestanding commands. |
-| `compiler_fc/flowc.flow` | 40,658 | 2,448,655 | Merged self-hosted compiler (`main.flow` + `native_x64.flow`) generated via `scripts/gen-flowc.py`. |
+| `compiler_fc/flowc.flow` | 40,788 | 2,454,161 | Merged self-hosted compiler (`main.flow` + `native_x64.flow`) generated via `scripts/gen-flowc.py`. |
 | `compiler_fc/main.flow` | 14,329 | 993,751 | Lexer, indentation-aware parser, module loader, type checker, compile-time preprocessing (Waves 39–106 closure lowering, exact structural returns including depth-four primitive lists, scalar `Option<float>` and selected `Result<float,#RangeError>`, bounded depth-four `Option<list<list<list<list<T>>>>>`, and selected `Result<list<T>,#BoundsError>` through depth-four list payloads for primitive element types; concrete environment tracking through homogeneous list/map storage and aliases, including callback-type propagation after list retrieval, `set` list aliases, and validated map `get_or`; move-capture validation), and deterministic `FLWC v1`/`v2` bytecode emitter. Other Option/Result aggregates and closure-container forms remain explicit boundaries. |
-| `compiler_fc/native_x64.flow` | 25,737 | 1,436,286 | Native Linux `x86_64` ELF64 machine-code backend, runtime/GC emitter, optimization passes, execution-budget support, generation-checked revocable file handles, six-round closure return/error inference, and preserved Result-list element types through `collections.take`/`skip` and user-function returns. |
+| `compiler_fc/native_x64.flow` | 25,865 | 1,441,790 | Native Linux `x86_64` ELF64 backend and runtime/GC emitter; includes `fs.sync_filesystem` with a directory-only `openat2` handle and Linux `syncfs(2)`, plus optimization passes, execution-budget support, generation-checked revocable file handles, six-round closure return/error inference, and preserved Result-list element types through `collections.take`/`skip` and user-function returns. |
 | `compiler_fc/flow_fmt.flow` | 288 | 8,854 | Deterministic 4-space indentation formatter. |
 | `compiler_fc/flow_test.flow` | 267 | 9,840 | Native test runner for `#[test]` and `@test_*` functions. |
 | `compiler_fc/flow_debug.flow` | 6,475 | 565,449 | `.flowc` inspector, disassembler, VM, interactive debugger, and symbolication; includes map initialization for `collections.map_new`, closure-map value transport, float-bit preservation, finite-float formatting, float `math.clamp`, `Option<float>` and selected `Result<float,#RangeError>` unwrap/expect, and distinct runtime tagging for `Option<list<T>>` while preserving the legacy `Option<Unit>` tag. |
@@ -71,12 +71,12 @@ bin/flow_debug                         conservative mark-sweep GC)
 | `compiler_fc/flow_freestanding.flow` | 1,799 | 90,229 | Freestanding `@no_std` / `@kernel` compiler for Multiboot2, PVH, UEFI PE32+, raw `--flat`, fixed-address globals, and isolated raw-memory primitives. |
 | `compiler_fc/flow_wasm.flow` | 3,097 | 208,421 | Self-hosted WebAssembly v1 compiler with objects, maps, mark-sweep GC, bounded integer/float closure captures and moved-float arithmetic, typed callbacks and collection parameters, alias-aware closure storage, and generation-tagged GC-managed closure handles with explicit-root validation. |
 
-### 2.2 Prebuilt Release Toolchain (`bin/`, total `2,218,063` B)
+### 2.2 Prebuilt Release Toolchain (`bin/`, total `2,223,777` B)
 
 | Binary | Size (B) | SHA-256 |
 |---|---:|---|
 | `bin/flow` | 17,819 | `2f85256b37878a56ba9115fb6cec2878a0cf25b1e7d91d09d06f1333f4733fc3` |
-| `bin/flowc` | 1,517,255 | `f24d29f4c8c0d8988127a68406ede2396a3872ad788af42cbb67df631df42916` |
+| `bin/flowc` | 1,521,169 | `6244cc88a021be7e3e3a250a8c9c0f2e91a6ce476654272e556e3fa091d8d0ed` |
 | `bin/flow_fmt` | 17,227 | `9c1a91ff8c708f0356b98e3d61413076552335c79a328933744d8eaae268c405` |
 | `bin/flow_test` | 25,147 | `e6e3926febaacf114d0e71bb4faf0d83918cf5e8ad0e9fe7054acec016568a9e` |
 | `bin/flow_debug` | 283,759 | `72406cbc4517eee918630935253fac48c7772958aaa81f8b733370f5a5423705` |
@@ -94,7 +94,7 @@ Checksums are verified continuously against `bin/SHA256SUMS`.
 | `examples/` | Runnable validation programs: `phase1/` (11 files), `phase2/` (103 `.flow` files and 2 project directories, including `50-module-import-alias/`), `phase3/01-enum-match.flow`, `apps/cli-starter/` (FlowCode-only CLI application with tests and native/package workflow), `phase4/task_counter/` and `phase4/reading_sessions/` (independent Slint UIs, FlowCode business logic and workers, and manifests implementing bridge v1), `phase4/task_counter_host/` (reusable C++20/Slint host plus manifest-driven install/launch/uninstall controller), `kernel/` (`boot.flow`, `io_probe.flow`), plus isolated `wasm/` and `ffi-c/` interoperability experiments. |
 | `scripts/` | `verify.sh` (12-gate toolchain suite), `conformance.py` (110 examples + `193/193` Supported matrix coverage), `check_cli_starter.sh` (starter formatting, checking, tests, native execution, reproducible packaging, verification, and unpack), `check_slint_apps.sh` (two-app UI, signed-package trust policy, worker, and lifecycle acceptance), `bench.sh` (5-workload native benchmark baseline), `fuzz_smoke.py` (220-case deterministic harness), `fuzz_afl.py` (four AFL++ QEMU-mode parser campaigns), `gen-flowc.py`, `measure-memory.sh`, and `push-github.sh`. |
 | `.github/workflows/` | Local `fuzz.yml` source defines deterministic smoke and scheduled/push/PR AFL++ QEMU-mode campaigns with artifact upload. Hosted GitHub Actions execution is not yet verified, and the workflow has not been confirmed present on the remote repository. |
-| `doc/` | English user-facing specifications, `ROADMAP.md` (open items only), `DONE.md`, `RELEASE_MANIFEST.md`, `FEATURE_MATRIX.md` (221 entries), `TEST_RESULTS.md`, `FREESTANDING_SPEC.md`, `SELF_HOSTING.md`. |
+| `doc/` | English user-facing specifications, `ROADMAP.md` (open items only), `DONE.md`, `RELEASE_MANIFEST.md`, `FEATURE_MATRIX.md` (222 entries), `TEST_RESULTS.md`, `FREESTANDING_SPEC.md`, `SELF_HOSTING.md`. |
 | `skill/` | Agent and contributor execution playbook (`SKILL.md`, `RULES.md`, `HANDOFF.md`) separated from user-facing docs. |
 | `editors/vscode/` | VS Code TextMate grammar, indentation rules, and commands invoking `bin/flow`. |
 | `dashboard/` | Standalone local developer explorer web UI & Express backend bound to `127.0.0.1`. |

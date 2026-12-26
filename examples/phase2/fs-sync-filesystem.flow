@@ -1,0 +1,22 @@
+use debug
+use fs
+use io
+use result
+
+@main
+    "." -> current_dir
+    current_dir -> fs.sync_filesystem -> current_filesystem
+    current_filesystem -> result.is_err -> current_sync_failed
+    current_sync_failed == false -> debug.assert
+
+    "flowcode-syncfs-not-a-file" -> fs.write "flowcode-syncfs-not-a-file" | false
+    "flowcode-syncfs-not-a-file" -> fs.sync_filesystem -> file_sync_result
+    file_sync_result -> result.is_err -> file_sync_failed
+    "flowcode-syncfs-not-a-file" -> fs.remove | false
+    file_sync_failed -> debug.assert
+
+    "flowcode-syncfs-path-does-not-exist" -> fs.sync_filesystem -> missing_result
+    missing_result -> result.is_err -> missing_path_failed
+    missing_path_failed -> debug.assert
+
+    "FLOWCODE_FS_SYNC_OK" -> io.show

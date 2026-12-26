@@ -13,6 +13,12 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### Wave 113 — Native Linux Filesystem Sync (`#222`, 2026-12-27)
+
+- **Regression:** `fs.sync_filesystem(path)` opens a directory with `openat2`/`O_DIRECTORY`, calls Linux `syncfs`, and closes the descriptor; syscall and filesystem failures return `IoError`. Non-string paths are rejected at compile time. The positive example syncs the current directory. Conformance checks regular-file and missing-path errors, rejects FIFOs within a 10-second bound, verifies absolute-path confinement, and rejects invalid types.
+- **Verification:** `scripts/rebuild_flowc.sh` passes byte-identical stage-1/stage-2 and verification fixed-point builds (**1,521,169 B**, SHA-256 `6244cc88a021be7e3e3a250a8c9c0f2e91a6ce476654272e556e3fa091d8d0ed`); all verification gates pass **12/12** (Phase 1 **11/11**, Phase 2 **120/120**), checksums/W^X **9/9**, conformance **132/132** examples, **194/194** supported probes, 54 WASM closure negatives, and fuzz **220/220** with zero crashes. GC small-churn RSS is **10,116 KiB**; all nine release binaries total **2,223,777 B**. FloworkOS host utility checks pass (success, argument rejection, confinement); QEMU ext4 creation and retained-persistence boots pass, and the console interaction confirms the second filesystem sync returns.
+- **Scope:** this is a blocking native Linux x86-64 API for syncing the filesystem containing a directory; it does not provide a timeout or retry `EINTR`. Other targets remain unsupported.
+
 ### Wave 112 — WASM Rooted Float-Capture Collection/Storage (`#025.9`, 2026-12-27)
 
 - **Regression:** `closure_gc_float_rooted_retention.flow` creates a float-returning closure with a moved float capture, explicitly roots it, stores it through aliased list and map handles, collects, retrieves and invokes both aliases, then pops the root and collects again. Node/WASM output is `5`, `5`; `flow_fmt --check` passes.

@@ -9,7 +9,7 @@ Static W^X ELF64 binaries · Conservative Mark-Sweep GC · Deterministic `.flowc
 [![Platform](https://img.shields.io/badge/platform-Linux%20x86--64-0f172a?style=flat-square)](#quick-start)
 [![Toolchain](https://img.shields.io/badge/toolchain-self--hosted%20native-2563eb?style=flat-square)](#toolchain-overview)
 [![Binaries](https://img.shields.io/badge/ELF64-static%20W%5EX%20%C2%B7%200%20deps-059669?style=flat-square)](#why-flowcode)
-[![Conformance](https://img.shields.io/badge/features-193%2F221%20supported-7c3aed?style=flat-square)](#verification--conformance)
+[![Conformance](https://img.shields.io/badge/features-194%2F222%20supported-7c3aed?style=flat-square)](#verification--conformance)
 [![Packaging](https://img.shields.io/badge/package-FLPK%20v2-ea580c?style=flat-square)](#deterministic-packaging)
 [![Kernel Mode](https://img.shields.io/badge/bare--metal-Multiboot2%20%2F%20--flat-dc2626?style=flat-square)](#freestanding-bare-metal-mode)
 
@@ -104,16 +104,21 @@ use option
     [10, 20, 30] -> find_item 20 -> option.unwrap -> io.show
 ```
 
+Native Linux x86-64 programs can use `fs.sync_filesystem(path)` to flush the
+filesystem containing a directory. It returns `Result<unit, IoError>`, blocks
+until the kernel operation completes, and does not imply that every mounted
+filesystem was flushed. See the [verified filesystem-sync example](./examples/phase2/fs-sync-filesystem.flow).
+
 ---
 
 ## Toolchain Overview
 
-All **9 static W^X ELF64 binaries** ship prebuilt in `bin/` (total **`2,218,063` bytes**, verified by `bin/SHA256SUMS`):
+All **9 static W^X ELF64 binaries** ship prebuilt in `bin/` (total **`2,223,777` bytes**, verified by `bin/SHA256SUMS`):
 
 | Binary | Size | Responsibility |
 |---|---:|---|
 | `bin/flow` | 17,819 B | Unified CLI driver (`build`, `run`, `check`, `emit`, `fmt`, `test`, `debug`, `pkg`, `lsp`, `freestanding`, `version`) |
-| `bin/flowc` | 1,517,255 B | Self-hosted compiler, `.flowc` v1/v2 emitter, native x86-64 ELF64 codegen, conservative mark-sweep GC, structural closure checks including primitive lists through depth four, scalar `Option<float>` and selected `Result<float,#RangeError>`, nested `Option<list<T>>` returns through depth four, and selected `Result<list<T>,#BoundsError>` returns through list depth four for primitive payloads, homogeneous closure-list growth and list/map retrieval with structural callback type propagation through local aliases, homogeneous map/list closure storage and alias tracking, generation-checked revocable file handles, and WASM typed callback passing after aliased list/map storage |
+| `bin/flowc` | 1,521,169 B | Self-hosted compiler, `.flowc` v1/v2 emitter, native x86-64 ELF64 codegen, conservative mark-sweep GC, Linux `fs.sync_filesystem(path)` runtime, structural closure checks including primitive lists through depth four, scalar `Option<float>` and selected `Result<float,#RangeError>`, nested `Option<list<T>>` returns through depth four, and selected `Result<list<T>,#BoundsError>` returns through list depth four for primitive payloads, homogeneous closure-list growth and list/map retrieval with structural callback type propagation through local aliases, homogeneous map/list closure storage and alias tracking, generation-checked revocable file handles, and WASM typed callback passing after aliased list/map storage |
 | `bin/flow_fmt` | 17,227 B | Deterministic 4-space source formatter (`--check`, `--write`, `--stdout`) |
 | `bin/flow_test` | 25,147 B | Native test runner with `#[test]` / `@test_*` discovery, `--flowc`, and `--json` output |
 | `bin/flow_debug` | 283,759 B | Bytecode inspector, disassembler, `FLWC` v1/v2 VM runner (41/41 opcodes; callback ops, `Option<struct>`, `Option<list<T>>`, float Option/Result unwrap and expect, float `math.clamp`, map initialization, and float closure-value transport), and interactive debugger (`bt`, `locals`, breakpoints); bytecode float arithmetic/comparison remain explicitly unsupported |
@@ -224,7 +229,7 @@ python3 scripts/conformance.py
 Current verified status:
 
 - **`scripts/verify.sh`:** `SHA256SUMS` (`9/9 OK`), W^X static ELF64 headers (`9/9 OK`), fixed-point `flowc` rebuild, CLI, Phase 1/2/3, GC, formatter/test runner, debugger/LSP, freestanding compiler, and `FLPK` package checks. See [doc/TEST_RESULTS.md](./doc/TEST_RESULTS.md) for the dated suite details.
-- **`scripts/conformance.py`:** **`SUPPORTED_193_CONFORMANCE=OK`** (`193/193` covered, `total=221 supported=193 partial=1 deferred=27`), `WASM_SELFHOSTED=OK`, GC, VM parity, and freestanding checks. See [doc/TEST_RESULTS.md](./doc/TEST_RESULTS.md).
+- **`scripts/conformance.py`:** **`SUPPORTED_194_CONFORMANCE=OK`** (`194/194` covered, `total=222 supported=194 partial=1 deferred=27`), including native filesystem-sync positive/negative probes, `WASM_SELFHOSTED=OK`, GC, VM parity, and freestanding checks. See [doc/TEST_RESULTS.md](./doc/TEST_RESULTS.md).
 
 Full release checksums and logs live in [doc/RELEASE_MANIFEST.md](./doc/RELEASE_MANIFEST.md) and [doc/TEST_RESULTS.md](./doc/TEST_RESULTS.md).
 
@@ -266,9 +271,9 @@ FLOW-CODE/
 | [doc/DESKTOP_BRIDGE_V1.md](./doc/DESKTOP_BRIDGE_V1.md) | Host-agnostic NDJSON Desktop Bridge v1 contract |
 | [doc/FREESTANDING_SPEC.md](./doc/FREESTANDING_SPEC.md) | Bare-metal `@no_std` / `@kernel` specification |
 | [doc/THREAT_MODEL_V1.md](./doc/THREAT_MODEL_V1.md) | Security scope, boundaries, and operational guidance |
-| [doc/FEATURE_MATRIX.md](./doc/FEATURE_MATRIX.md) | Canonical 221-entry feature audit (`193` Supported · `1` Partial · `27` Deferred) |
-| [doc/RELEASE_MANIFEST.md](./doc/RELEASE_MANIFEST.md) | Active 9-binary release manifest (`2,186,760` B) and SHA-256 checksums |
-| [doc/DONE.md](./doc/DONE.md) | Summary of completed milestones and `193` supported features |
+| [doc/FEATURE_MATRIX.md](./doc/FEATURE_MATRIX.md) | Canonical 222-entry feature audit (`194` Supported · `1` Partial · `27` Deferred) |
+| [doc/RELEASE_MANIFEST.md](./doc/RELEASE_MANIFEST.md) | Active 9-binary release manifest (`2,223,777` B) and SHA-256 checksums |
+| [doc/DONE.md](./doc/DONE.md) | Summary of completed milestones and `194` supported features |
 | [doc/ROADMAP.md](./doc/ROADMAP.md) | Open work only (`28` remaining inventory items and open Phase 5, 8 & 11 work) |
 
 ---

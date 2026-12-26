@@ -7072,6 +7072,89 @@ use debug
     push_bytes code0 c -> out
     out -> back
 
+// ----- Helper: _rt_fs_sync_filesystem(rdi=path_desc) -> Result<unit, #IoError> -----
+@emit_rt_fs_sync_filesystem code0:list<int> str_to_cstr_off:int wrap_tag_off:int err_sync_off:int openat2_off:int
+    code0 -> collections.count -> base_off
+    str_to_cstr_off - base_off -> rel_cstr
+    wrap_tag_off - base_off -> rel_wt
+    err_sync_off - base_off -> rel_es
+    openat2_off - base_off -> rel_o2
+    0 - 8 -> m8
+    0 - 100 -> at_fdcwd
+    empty_ints -> set c
+    empty_ints -> set lp
+    emit_prologue c 16 -> c
+    // Open a directory so the operation cannot block on a FIFO/device path.
+    c -> push_u8 232 -> c
+    c -> collections.count -> cp_c
+    c -> push_u32 0 -> c
+    put_rel32_patch lp cp_c rel_cstr -> lp
+    c -> push_u8 72 -> push_u8 137 -> push_u8 198 -> c
+    emit_mov_rdi_imm64 c at_fdcwd -> c
+    emit_mov_rdx_imm64 c 65536 -> c
+    c -> push_u8 77 -> push_u8 49 -> push_u8 210 -> c
+    c -> push_u8 232 -> c
+    c -> collections.count -> cp_o2
+    c -> push_u32 0 -> c
+    put_rel32_patch lp cp_o2 rel_o2 -> lp
+    c -> push_u8 72 -> push_u8 133 -> push_u8 192 -> c
+    c -> push_u8 15 -> push_u8 136 -> c
+    c -> collections.count -> js_open_err
+    c -> push_u32 0 -> c
+    emit_store_rbp c m8 -> c
+    // Surface syncfs failures (including EINTR) so callers can choose whether to retry.
+    c -> push_u8 72 -> push_u8 139 -> push_u8 189 -> push_i32 m8 -> c
+    emit_mov_rax_imm64 c 306 -> c
+    emit_syscall c -> c
+    c -> push_u8 72 -> push_u8 133 -> push_u8 192 -> c
+    c -> push_u8 15 -> push_u8 136 -> c
+    c -> collections.count -> js_sync_err
+    c -> push_u32 0 -> c
+    c -> push_u8 72 -> push_u8 139 -> push_u8 189 -> push_i32 m8 -> c
+    emit_mov_rax_imm64 c 3 -> c
+    emit_syscall c -> c
+    c -> push_u8 72 -> push_u8 133 -> push_u8 192 -> c
+    c -> push_u8 15 -> push_u8 136 -> c
+    c -> collections.count -> js_close_err
+    c -> push_u32 0 -> c
+    emit_mov_rdi_imm64 c 1 -> c
+    emit_mov_rsi_imm64 c 0 -> c
+    c -> push_u8 232 -> c
+    c -> collections.count -> cp_ok
+    c -> push_u32 0 -> c
+    put_rel32_patch lp cp_ok rel_wt -> lp
+    emit_epilogue c -> c
+    // Open failure.
+    c -> collections.count -> open_err_off
+    put_rel32_patch lp js_open_err open_err_off -> lp
+    c -> push_u8 232 -> c
+    c -> collections.count -> cp_open_err
+    c -> push_u32 0 -> c
+    put_rel32_patch lp cp_open_err rel_es -> lp
+    emit_epilogue c -> c
+    // syncfs failure: close the descriptor before returning the error.
+    c -> collections.count -> sync_err_off
+    put_rel32_patch lp js_sync_err sync_err_off -> lp
+    c -> push_u8 72 -> push_u8 139 -> push_u8 189 -> push_i32 m8 -> c
+    emit_mov_rax_imm64 c 3 -> c
+    emit_syscall c -> c
+    c -> push_u8 232 -> c
+    c -> collections.count -> cp_sync_err
+    c -> push_u32 0 -> c
+    put_rel32_patch lp cp_sync_err rel_es -> lp
+    emit_epilogue c -> c
+    // Close failure after a successful sync.
+    c -> collections.count -> close_err_off
+    put_rel32_patch lp js_close_err close_err_off -> lp
+    c -> push_u8 232 -> c
+    c -> collections.count -> cp_close_err
+    c -> push_u32 0 -> c
+    put_rel32_patch lp cp_close_err rel_es -> lp
+    emit_epilogue c -> c
+    apply_patches c lp -> c
+    push_bytes code0 c -> out
+    out -> back
+
 // ----- Helper: _rt_fs_remove(rdi=path_desc) -> Result<unit, #IoError> -----
 @emit_rt_fs_remove code0:list<int> str_to_cstr_off:int wrap_tag_off:int err_off:int path_confine_off:int
     code0 -> collections.count -> base_off
@@ -10970,6 +11053,19 @@ use debug
             add_int_unique live 105 -> live
             add_int_unique live 37 -> live
             add_int_unique live 13 -> live
+    list_has_int live 208 -> h_syncfs
+    h_syncfs
+        yes ->
+            add_int_unique live 9 -> live
+            add_int_unique live 13 -> live
+            add_int_unique live 15 -> live
+            add_int_unique live 37 -> live
+            add_int_unique live 209 -> live
+    list_has_int live 209 -> h_syncfs_err
+    h_syncfs_err
+        yes ->
+            add_int_unique live 9 -> live
+            add_int_unique live 38 -> live
     list_has_int live 110 -> h_110
     h_110
         yes ->
@@ -17858,6 +17954,7 @@ use debug
                             bytes_eq_str data mem_st mem_ln "format" -> is_format
                             bytes_eq_str data mem_st mem_ln "metadata" -> is_metadata
                             bytes_eq_str data mem_st mem_ln "read_dir" -> is_read_dir
+                            bytes_eq_str data mem_st mem_ln "sync_filesystem" -> is_sync_filesystem
                             bytes_eq_str data mem_st mem_ln "create_dir_all" -> is_create_dir_all
                             bytes_eq_str data mem_st mem_ln "rename" -> is_frename
                             bytes_eq_str data mem_st mem_ln "copy" -> is_fcopy
@@ -18903,6 +19000,23 @@ use debug
                                     rt_call_id -> collections.add 111 -> rt_call_id
                                     code -> push_u8 80 -> code
                                     ty_stack -> collections.add 837 -> ty_stack
+                                    true -> handled
+
+                            is_fs and is_sync_filesystem
+                                yes ->
+                                    ty_stack -> collections.last | 0 -> sync_path_type
+                                    sync_path_type != 3
+                                        yes ->
+                                            "fs.sync_filesystem expects a string path" -> debug.fail
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    code -> push_u8 95 -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 208 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    ty_stack -> collections.add 5 -> ty_stack
                                     true -> handled
 
                             is_fs and is_remove
@@ -25180,6 +25294,20 @@ use debug
     rt_offs -> collections.add rt_fl_sm -> rt_offs
     rt_offs -> collections.add rt_fl_ai -> rt_offs
     rt_offs -> collections.add rt_fl_dt -> rt_offs
+    0 -> set rt_err_io_syncfs
+    list_has_int rt_live 209 -> e_209
+    e_209
+        yes ->
+            code -> collections.count -> rt_err_io_syncfs
+            emit_rt_make_err_io_msg code rt_alloc rt_make_err_io "failed to sync filesystem" -> code
+    0 -> set rt_fs_syncfs
+    list_has_int rt_live 208 -> e_208
+    e_208
+        yes ->
+            code -> collections.count -> rt_fs_syncfs
+            emit_rt_fs_sync_filesystem code rt_str_to_cstr rt_wrap_tag rt_err_io_syncfs rt_openat2_confined -> code
+    rt_offs -> collections.add rt_fs_syncfs -> rt_offs
+    rt_offs -> collections.add rt_err_io_syncfs -> rt_offs
     0 - 1 -> set sh_init_len_fix
     0 - 1 -> set sh_init_bss_fix
     0 - 1 -> set sh_init_tbl_fix

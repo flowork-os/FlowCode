@@ -114,6 +114,19 @@ These are intentional boundaries, not silent omissions. An inventory entry invol
 
 `sys.args` is a `list<string>` supplied explicitly by the CLI after the `--` separator. CLI flags are parsed before that separator and are not visible to the program. The CLI rejects non-UTF-8 arguments instead of panicking or converting lossily. Hosts using the runtime library may supply an argument list directly; the REPL supplies an empty list. `sys.now` is a wall-clock timestamp and must not be used to measure elapsed time.
 
+### Native Linux filesystem synchronization (inventory 222)
+
+`fs.sync_filesystem(path:string) -> Result<unit, IoError>` is available only
+for native Linux x86-64 binaries. It opens `path` as a directory through the
+native filesystem path helper, calls Linux `syncfs(2)` for the filesystem
+containing that directory, then closes the descriptor. It does not flush every
+mounted filesystem. Open, sync, and close failures—including `EINTR`—return
+`Err`; the API does not retry and has no timeout or cancellation contract.
+Opening with `O_DIRECTORY` rejects FIFO and device paths before the
+filesystem-sync operation. Path handling follows the native filesystem policy,
+including opt-in absolute-path confinement. VM, WASM, and freestanding targets
+do not support this syscall-backed API.
+
 ## Numeric standard-library API (Phase 2 batch)
 
 - `math.pow` accepts either two `int` values or two `float` values. Integer powers return `Result<int, MathError>` and reject negative exponents, exponents outside `u32`, and overflow. Float powers use IEEE-754 `powf` behavior and return `float`; mixed numeric types are a type error.
