@@ -13,6 +13,12 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### Wave 119 — Six-Capture Mixed WASM Closure Lifecycle (`#025.9`, 2026-12-27)
+
+- **Regression:** `closure_mixed_capture_layout.flow` adds the capture layout `int,float,int,float,float,int`; its sixth integer capture contributes to a float callback result. The closure is retained in list/map storage through 10,000 replacements, explicitly rooted with the existing five-capture callback across GC, and invoked before/after collection. A negative fixture rejects an integer local declared as a sixth float capture.
+- **Verification:** `bin/flow_fmt --check` and `python3 -m py_compile scripts/conformance.py` pass. `python3 scripts/conformance.py` passes **134/134** examples, **195/195** supported probes, and **56** WASM closure negatives (`FLOWCODE_CONFORMANCE=PASS`). No compiler or release binary changed.
+- **Scope:** this verifies one additional capture layout and explicit-root retention only. Automatic rooting, broader capture/return parity, ownership, and complete lifecycle/error-path coverage remain open; `#025` remains **PARTIAL**.
+
 ### Wave 118 — WASM Float Arithmetic with Integer Captures (`#025.9`, 2026-12-27)
 
 - **Regression:** `closure_float_capture_arithmetic.flow` adds `wasm_f64.add/sub` callbacks whose two moved captures are integers. The generated helpers explicitly convert both operands to f64; Node output adds `14`, `14`, `6`, `6`. Mixed int/float capture layouts produce `13`, `13`, `-1`, `-1`. Two integration cases also combine an int-capture conversion with callback-argument conversion in opposite operand orders, producing `8`, `9`, `-8`, `-7`. An unknown operand is rejected at compile time.

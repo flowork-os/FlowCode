@@ -1,8 +1,10 @@
-# Waves 52–118 — Entry `#025` (Move-Capture Closures)
+# Waves 52–119 — Entry `#025` (Move-Capture Closures)
 
 Selected open item per `doc/ROADMAP.md`: **`#025` (`PARTIAL` — move-capture closures)**.
 
-## Current Status After Wave 118
+## Current Status After Wave 119
+
+- **Wave 119 — six-capture mixed WASM closure lifecycle:** `closure_mixed_capture_layout.flow` adds an `int,float,int,float,float,int` environment, with the sixth integer capture converted for float arithmetic. It survives 10,000 list/map replacements, is explicitly rooted alongside the existing five-capture callback across collection, and is invoked from both collections before and after GC. A negative case rejects an integer source declared as a sixth float capture. Conformance passes **134/134** examples, **195/195** supported probes, and **56** WASM closure negatives; formatting and Python syntax checks pass. No compiler or release binary changed; automatic roots and broader parity remain open, so `#025` stays **PARTIAL**.
 
 - **Wave 118 — integer-capture WASM float arithmetic:** `flow_wasm` now emits explicit `wasm_f64.from_int` conversions for integer captures used in `wasm_f64` closure arithmetic. The positive fixture exercises both operands as moved integer captures with add/subtract (`14`, `14`, `6`, `6`), mixed int/float captures (`13`, `13`, `-1`, `-1`), and capture plus callback-argument conversion in both operand orders (`8`, `9`, `-8`, `-7`); an unknown operand remains a compile-time error. `scripts/rebuild_flowc.sh` passes both fixed-point rebuilds and all **12/12** verification gates; conformance passes **134/134** examples, **195/195** probes, and **55** WASM closure negatives. The callback signature remains `fn(int) -> float`; broader parity and automatic roots remain open, so `#025` stays **PARTIAL**.
 
@@ -141,4 +143,4 @@ The prepared patch addressed the Wave 51 alias-detection, preprocessing fast-pat
 2. Expand `flow_wasm` beyond the verified integer/float-capture and typed closure-collection parameter subsets to broader capture/return forms and storage/lifetime parity, and verify equivalent native/VM/WASM behavior while preserving existing FLWC v1/v2 readers.
 3. Define resource capture/ownership behavior, including the integer file-handle boundary, and complete lifecycle coverage on all supported backends. Bounded Option, struct, list/map, and integer-WASM subsets have focused gates, but not one all-backend lifecycle acceptance. Then rerun the double fixed-point and full regression gates.
 
-The generated compiler and `bin/flowc` reflect verified compiler changes through Wave 114; `bin/flow_debug` includes Wave 103 float Option-tag handling and Wave 88's Option-list tag correction; `bin/flow_wasm` includes Wave 91 arithmetic over moved float captures, Wave 117 mixed int-argument arithmetic, and Wave 118 mixed integer-capture arithmetic. The remaining items above keep `#025` at `PARTIAL`.
+The generated compiler and `bin/flowc` reflect verified compiler changes through Wave 114; `bin/flow_debug` includes Wave 103 float Option-tag handling and Wave 88's Option-list tag correction; `bin/flow_wasm` includes Wave 91 arithmetic over moved float captures, Wave 117 mixed int-argument arithmetic, and Wave 118 mixed integer-capture arithmetic. Wave 119 adds six-capture integration coverage without changing compiler binaries. The remaining items above keep `#025` at `PARTIAL`.
