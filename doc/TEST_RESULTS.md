@@ -13,6 +13,12 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### 025.9.E2–E4 — Closure Lifecycle and Cross-Backend Acceptance (2026-12-27)
+
+- **Acceptance:** `scripts/test-closure-lifecycle-parity.py` runs conformance, callback-map removal, and direct/piped callback call-frame GC fixtures.
+- **Verification:** conformance reports native/VM parity and `WASM_CLOSURES=OK`, callback removal reports `PASS`, direct/piped call-frame output is `["12","12"]`, and the runner reports `CLOSURE_LIFECYCLE_PARITY=PASS`.
+- **Scope:** closes the existing supported native/VM/WASM lifecycle subset and preserves FLWC v1/v2. Unsupported capture/return forms and end-to-end error-path uniformity remain open.
+
 ### 025.9.E1 — WASM Closure Ownership Contract (2026-12-27)
 
 - **Contract:** `doc/WASM_CLOSURE_TRACING_V1.md` defines allocation ownership, explicit and implicit root release, collection callback removal/replacement, frame lifetime, stale-generation handling, and deterministic negative outcomes.

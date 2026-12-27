@@ -35,6 +35,6 @@ assert "025.9.D3" not in roadmap_text
 assert "025.9.D4" not in roadmap_text
 assert "025.9.D5" not in roadmap_text
 assert "025.9.E1" not in roadmap_text
-assert "025.9.E2" in roadmap_text
+assert "025.9.E2" not in roadmap_text
 
 print("WASM_CLOSURE_TRACING_CONTRACT=PASS")
