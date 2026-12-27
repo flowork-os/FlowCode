@@ -13,6 +13,12 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### Wave 117 — WASM Float-Capture Arithmetic with Integer Callback Input (`#025.9`, 2026-12-27)
+
+- **Regression:** `closure_float_capture_arithmetic.flow` now exercises `wasm_f64.add` and `wasm_f64.sub` with the closure's integer callback argument converted via `wasm_f64.from_int`, for both operand positions. Node output extends the previous four captured-float operations with `12`, `13`, `-3`, `-2`; a captured integer still fails the float-capture type check.
+- **Verification:** `sh scripts/verify.sh` passes **12/12** gates (Phase 1 **11/11**, Phase 2 **122/122**); `python3 scripts/conformance.py` passes **134/134** examples, **195/195** supported probes, and **55** WASM closure negatives; `python3 scripts/fuzz_smoke.py` passes **220/220**, zero crashes. `sha256sum -c bin/SHA256SUMS` and static W^X checks pass **9/9**. `bin/flow_wasm` is **135,212 B** (SHA-256 `83d0909eb1c4566c1cba7155173ec738674fd8d4cc0c229ef79fdf772cba9174`); `bin/flowc` remains **1,526,670 B** (SHA-256 `b55592905eb7270bf1776fe2369e74765fba07a39a32575bd8813c5292e2f603`); nine binaries total **2,229,804 B**.
+- **Scope:** this adds only an explicit int-to-float conversion for the callback argument in the bounded closure float-operation subset; captured ints remain rejected, and broader capture/return parity and automatic rooting remain open.
+
 ### Wave 116 — Five-Slot Mixed Integer/Float WASM Closure Captures (`#025.9`, 2026-12-27)
 
 - **Regression:** `119-wave116-five-capture-closure.flow` verifies escaping five-int and mixed int/float closures return `7` and `2` identically on native and VM. `closure_mixed_capture_layout.flow` exercises a fifth capture in an `int,float,int,float,float` environment; the callback reads the fifth float capture. It is retained in WASM list/map collections through 10,000 in-place replacements, explicitly rooted across GC, and invoked before and after collection. Node/WASM output is `20`, `15`, `20`, `20`, `18`, `18`, `18`, `18`. Conformance rejects a mismatched fifth capture type.

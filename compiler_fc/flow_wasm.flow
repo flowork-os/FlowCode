@@ -292,6 +292,7 @@ use debug
                 expr -> text.split " " -> expr_parts
                 expr_parts -> collections.count -> expr_count
                 false -> set closure_uses_float_op
+                false -> set closure_float_int_arg
                 expr_count == 1
                     yes ->
                         expr_parts -> collections.at 0 | "" -> expr_operand
@@ -323,10 +324,15 @@ use debug
                             yes ->
                                 capture_float_names -> collections.contains_key expr_op -> left_is_float_capture
                                 capture_float_names -> collections.contains_key expr_right -> right_is_float_capture
-                                left_is_float_capture and right_is_float_capture -> closure_uses_float_op
+                                expr_op == arg_name -> left_is_int_arg
+                                expr_right == arg_name -> right_is_int_arg
+                                left_is_int_arg or right_is_int_arg -> closure_float_int_arg
+                                left_is_float_capture or left_is_int_arg -> left_can_float
+                                right_is_float_capture or right_is_int_arg -> right_can_float
+                                left_can_float and right_can_float -> closure_uses_float_op
                                 closure_uses_float_op == false
                                     yes ->
-                                        "WASM float closure arithmetic requires two moved float captures" -> debug.fail
+                                        "WASM float closure arithmetic requires float captures or its int callback argument" -> debug.fail
                             no ->
                                 expr_left -> is_int_lit -> left_is_number
                                 expr_left == arg_name -> left_is_arg
@@ -421,7 +427,13 @@ use debug
                             "    wasm_mem.load_i64 env " -> text.append capture_field_idx_text -> text.append " -> " -> text.append capture_name -> text.append "\n" -> helper_line
                             helper -> text.append helper_line -> helper
                             capture_idx + 1 -> capture_idx
-                helper -> text.append "    " -> text.append expr -> text.append " -> back\n" -> helper
+                expr -> set helper_expr
+                closure_float_int_arg
+                    yes ->
+                        "__flow_wasm_closure_arg_float_" -> text.append id_text -> float_arg_name
+                        helper -> text.append "    wasm_f64.from_int " -> text.append arg_name -> text.append " -> " -> text.append float_arg_name -> text.append "\n" -> helper
+                        helper_expr -> text.replace arg_name float_arg_name -> helper_expr
+                helper -> text.append "    " -> text.append helper_expr -> text.append " -> back\n" -> helper
                 generated -> text.append helper -> generated
                 closure_id + 1 -> closure_id
             no ->

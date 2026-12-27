@@ -1372,7 +1372,7 @@ def run_wasm_selfhosted_check(td: str):
         )
         assert (
             closure_float_arithmetic_run.returncode == 0
-            and '"rc":0,"out":["15","15","9","9","36","36","4","4"]'
+            and '"rc":0,"out":["15","15","9","9","36","36","4","4","12","13","-3","-2"]'
             in closure_float_arithmetic_run.stdout
         ), (
             f"WASM float capture arithmetic output mismatch: "
@@ -1721,7 +1721,7 @@ def run_wasm_selfhosted_check(td: str):
                 "    closure value:int move factor:float offset:int => "
                 "wasm_f64.add factor offset -> invalid\n"
                 "    0 -> back\n",
-                "WASM float closure arithmetic requires two moved float captures",
+                "WASM float closure arithmetic requires float captures or its int callback argument",
             ),
             (
                 "int_capture_float_value",

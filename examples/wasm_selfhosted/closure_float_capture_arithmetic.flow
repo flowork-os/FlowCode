@@ -16,6 +16,14 @@ use io
     closure value:int move left:float right:float => wasm_f64.div left right -> result
     result -> back
 
+@make_float_plus_int left:float
+    closure value:int move left:float => wasm_f64.add left value -> result
+    result -> back
+
+@make_int_minus_float right:float
+    closure value:int move right:float => wasm_f64.sub value right -> result
+    result -> back
+
 @apply_float_sum callback:fn(int) -> float
     0 -> callback -> first
     first -> io.show
@@ -33,4 +41,8 @@ use io
     product -> apply_float_sum -> product_done
     left -> make_float_quotient right -> quotient
     quotient -> apply_float_sum -> quotient_done
+    left -> make_float_plus_int -> plus_int
+    plus_int -> apply_float_sum -> plus_int_done
+    right -> make_int_minus_float -> minus_float
+    minus_float -> apply_float_sum -> minus_float_done
     0 -> back
