@@ -1388,7 +1388,7 @@ def run_wasm_selfhosted_check(td: str):
         )
         assert (
             closure_mixed_capture_layout_run.returncode == 0
-            and '"rc":0,"out":["20","15","20","20","18","18"]'
+            and '"rc":0,"out":["20","15","20","20","18","18","18","18"]'
             in closure_mixed_capture_layout_run.stdout
         ), (
             f"WASM mixed capture layout output mismatch: "

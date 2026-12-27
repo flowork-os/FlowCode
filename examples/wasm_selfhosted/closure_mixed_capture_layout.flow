@@ -61,4 +61,12 @@ use io
     fourth_capture_map_callback -> apply_float -> fourth_capture_map_result
     fifth_capture_list_callback -> apply_float -> fifth_capture_list_result
     fifth_capture_map_callback -> apply_float -> fifth_capture_map_result
+    wasm_gc.root_push fourth -> _
+    wasm_gc.collect -> _
+    wasm_list.get callbacks 3 -> retained_list_callback
+    wasm_map.get callback_map 3 -> retained_map_callback
+    retained_list_callback -> apply_float -> retained_list_result
+    retained_map_callback -> apply_float -> retained_map_result
+    wasm_gc.root_pop -> _
+    wasm_gc.collect -> _
     0 -> back
