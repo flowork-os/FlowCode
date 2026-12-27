@@ -1049,6 +1049,12 @@ def run_wasm_selfhosted_check(td: str):
     closure_gc_auto_local_root_out = os.path.join(
         td, "closure_gc_auto_local_root.wasm"
     )
+    closure_gc_call_frame_in = os.path.join(
+        wdir, "closure_gc_call_frame.flow"
+    )
+    closure_gc_call_frame_out = os.path.join(
+        td, "closure_gc_call_frame.wasm"
+    )
     closure_gc_uaf_in = os.path.join(
         wdir, "closure_gc_use_after_free.flow"
     )
@@ -1228,6 +1234,7 @@ def run_wasm_selfhosted_check(td: str):
         (closure_gc_auto_collection_list_in, closure_gc_auto_collection_list_out),
         (closure_gc_auto_collection_map_in, closure_gc_auto_collection_map_out),
         (closure_gc_auto_local_root_in, closure_gc_auto_local_root_out),
+        (closure_gc_call_frame_in, closure_gc_call_frame_out),
         (closure_gc_uaf_in, closure_gc_uaf_out),
         (closure_gc_stale_reuse_in, closure_gc_stale_reuse_out),
         (closure_gc_stale_root_reuse_in, closure_gc_stale_root_reuse_out),
@@ -1592,6 +1599,22 @@ def run_wasm_selfhosted_check(td: str):
             f"rc={closure_gc_auto_local_root_run.returncode} "
             f"out={closure_gc_auto_local_root_run.stdout!r} "
             f"err={closure_gc_auto_local_root_run.stderr!r}"
+        )
+        closure_gc_call_frame_run = subprocess.run(
+            [node_bin, runner, closure_gc_call_frame_out],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert (
+            closure_gc_call_frame_run.returncode == 0
+            and '"rc":0,"out":["12","12"]'
+            in closure_gc_call_frame_run.stdout
+        ), (
+            f"WASM callback call-frame root output mismatch: "
+            f"rc={closure_gc_call_frame_run.returncode} "
+            f"out={closure_gc_call_frame_run.stdout!r} "
+            f"err={closure_gc_call_frame_run.stderr!r}"
         )
         closure_gc_uaf_run = subprocess.run(
             [node_bin, runner, closure_gc_uaf_out],

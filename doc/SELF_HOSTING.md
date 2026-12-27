@@ -1,6 +1,6 @@
 # FlowCode Self-Hosting & Fixed-Point Verification Guide
 
-> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `2,236,324` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,526,670` B, SHA-256 `b55592905eb7270bf1776fe2369e74765fba07a39a32575bd8813c5292e2f603`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
+> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `2,238,738` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,526,670` B, SHA-256 `b55592905eb7270bf1776fe2369e74765fba07a39a32575bd8813c5292e2f603`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
 
 ## 1. Self-Hosted Toolchain (`bin/`)
 

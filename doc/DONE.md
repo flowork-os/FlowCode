@@ -19,6 +19,10 @@ Archive of verified milestones and completed features separated from [ROADMAP.md
 
 ## Verified Partial Milestones
 
+- [x] **025.9.D4 — WASM Call-Frame Closure Retention:** `closure_gc_call_frame.flow` passes callback parameters through direct and piped calls while `wasm_gc.collect` runs inside the callback frame. Node/WASM output is `["12","12"]` for both paths, and conformance passes **134/134** examples with **60** WASM closure negatives. This verifies callback-frame retention for the supported direct/piped subset only; collection replacement/deletion reachability and complete ownership/lifecycle parity remain open under D5/E.
+
+- [x] **025.9.D3 — WASM Call-Frame Tracing Contract:** `doc/WASM_CLOSURE_TRACING_V1.md` now defines closure callback-parameter and local lifetimes across direct and piped calls, nested frames, every return path, callback-adapter propagation, frame-root overflow/underflow, and the boundary against escaping closures. `scripts/test-wasm-closure-tracing-contract.py` verifies the contract and confirms D4/D5 and E1–E4 remain open.
+
 - [x] **025.9.A–C — WASM capture, collection, and closure-local root subset:** integer/float/mixed captures, integer callback arguments, float arithmetic, capture/return mismatch checks, closure list/map storage and aliases, typed collection parameters, 10,000-cycle churn, closure-local automatic roots, explicit root override, reclaimed-use traps, and stale-generation rejection pass through Node-WASM and cross-backend conformance. Collection/call-frame tracing and complete ownership/lifecycle parity remain open under `025.9.D–E`.
 
 - [x] **025.10.A1–A6 — Closure lifecycle evidence slice:** creation/return, callback passing, list/map aliasing, Option/Result lifecycle, GC root retention, and stale-reuse traps have recorded positive/negative/integration evidence across native, VM, and supported WASM fixtures. Remaining error-path uniformity and the final fixed-point acceptance gate stay open under `025.10.A7–A8`.

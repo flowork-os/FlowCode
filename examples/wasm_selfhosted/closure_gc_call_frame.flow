@@ -1,0 +1,17 @@
+use io
+
+@apply callback:fn(int) -> int
+    wasm_gc.collect -> ignored_collect
+    4 -> callback -> direct_result
+    direct_result -> io.show
+    0 -> back
+
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@main
+    8 -> make_adder -> callback
+    apply callback -> direct_ignored
+    callback -> apply -> piped_ignored
+    0 -> back

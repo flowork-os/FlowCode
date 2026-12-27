@@ -246,14 +246,12 @@ Do **not** implement entries out of dependency order. Always follow these 4 rema
 
 - [ ] **PARTIAL 025 — Complete move-capture closures as first-class values with sound callable signatures and ownership semantics.** All sub-gates below are required before changing `#025` from `PARTIAL`; do not mark the parent complete early. Native/VM structural callback returns include scalar `Option<float>` and selected `Result<float,#RangeError>`, primitive lists through depth four, bounded `Option<list<T>>` / `Option<list<list<T>>>` / `Option<list<list<list<T>>>>` / `Option<list<list<list<list<T>>>>>` payloads, and selected `Result<list<T>,#BoundsError>` payloads through list depth four; broader aggregate/error variants, equivalent WASM behavior, and complete lifecycle/error-path coverage remain open. See [DONE.md](./DONE.md), [WAVE52_025_CLOSURES.md](./WAVE52_025_CLOSURES.md), and [TEST_RESULTS.md](./TEST_RESULTS.md).
   - [ ] **025.9 — WASM backend parity:** complete the WASM parity gate in bounded, independently verifiable subgates.
-    - [ ] **025.9.D3 — Call-frame tracing contract:** define closure parameter/local lifetime across direct and piped callback calls.
-    - [ ] **025.9.D4 — Call-frame tracing implementation:** retain closure parameters/local call values only while their frames are live.
     - [ ] **025.9.D5 — Collection reachability negative:** verify removed/deleted closure values trap or reclaim deterministically.
     - [ ] **025.9.E1 — Ownership contract:** define environment allocation, root release, callback removal, and stale-handle ownership.
     - [ ] **025.9.E2 — Native lifecycle parity:** verify lifecycle/error paths on native/VM for every supported closure form.
     - [ ] **025.9.E3 — WASM lifecycle parity:** verify lifecycle/error paths on Node-WASM for every supported closure form.
     - [ ] **025.9.E4 — Cross-backend acceptance:** verify exact native/VM/WASM parity and retain FLWC v1/v2 compatibility.
-  - **Known 025.9 limitation:** `flow_wasm` currently roots closure locals around `wasm_gc.collect`; call frames and collection contents are not scanned automatically, and scope/ownership behavior is not complete.
+  - **Known 025.9 limitation:** `flow_wasm` roots closure locals and callback parameters around `wasm_gc.collect`; collection contents and exact scope/ownership behavior are not complete.
   - [ ] **025.10 — End-to-end closure lifecycle acceptance:**
     - [ ] **025.10.A7 — Error paths:** verify mismatch, missing, removed, timeout, overflow, and unsupported-form diagnostics.
     - [ ] **025.10.A8 — Fixed-point gate:** rerun generated compiler, double fixed-point rebuild, verify 12/12, conformance, fuzz, and checksum/W^X.

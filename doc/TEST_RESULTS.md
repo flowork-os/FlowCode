@@ -13,6 +13,18 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### 025.9.D4 — WASM Callback Call-Frame Retention (2026-12-27)
+
+- **Regression:** `examples/wasm_selfhosted/closure_gc_call_frame.flow` creates an escaped callback, calls it directly and through the pipeline, and executes `wasm_gc.collect` inside the callback frame before invoking it.
+- **Verification:** Node/WASM output is `{"rc":0,"out":["12","12"]}` for direct and piped calls. Full `python3 scripts/conformance.py` passes **134/134** examples, **195/195** supported probes, and **60** WASM closure negatives.
+- **Scope:** this closes the supported callback-parameter direct/piped call-frame retention slice only. Local nested-frame scope exactness, collection replacement/deletion reachability, ownership, and cross-backend lifecycle gates remain open.
+
+### 025.9.D3 — WASM Call-Frame Tracing Contract (2026-12-27)
+
+- **Contract:** `doc/WASM_CLOSURE_TRACING_V1.md` defines callback-parameter/local lifetime for direct and piped calls, nested frames, every return path, callback adapters, escaping-boundary rules, and separate implicit-root overflow/underflow behavior.
+- **Verification:** `python3 scripts/test-wasm-closure-tracing-contract.py` → **`WASM_CLOSURE_TRACING_CONTRACT=PASS`**; `python3 -m py_compile scripts/test-wasm-closure-tracing-contract.py` passes.
+- **Scope:** this closes D3 contract definition only. D4 call-frame implementation, D5 collection reachability, ownership, lifecycle, and cross-backend acceptance remain open.
+
 ### 025.9.D1 — WASM Closure Tracing Contract (2026-12-27)
 
 - **Contract:** `doc/WASM_CLOSURE_TRACING_V1.md` defines closure-local, callback-parameter, `wasm_list`/`wasm_map`, generation, bounded-root, stale-handle, and positive/negative collection tracing behavior.

@@ -3200,12 +3200,12 @@ use debug
     glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
+    glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 127 -> push_u8 1 -> push_u8 65 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 127 -> push_u8 1 -> push_u8 65 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 127 -> push_u8 1 -> push_u8 65 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 127 -> push_u8 1 -> push_u8 65 -> push_sleb 0 -> push_u8 11 -> glob_pay
-    glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
 
     // Export section (Section 7): "memory" + "main"
