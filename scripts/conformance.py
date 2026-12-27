@@ -1372,7 +1372,7 @@ def run_wasm_selfhosted_check(td: str):
         )
         assert (
             closure_float_arithmetic_run.returncode == 0
-            and '"rc":0,"out":["15","15","9","9","36","36","4","4","12","13","-3","-2","14","14","6","6"]'
+            and '"rc":0,"out":["15","15","9","9","36","36","4","4","12","13","-3","-2","14","14","6","6","8","9","-8","-7"]'
             in closure_float_arithmetic_run.stdout
         ), (
             f"WASM float capture arithmetic output mismatch: "

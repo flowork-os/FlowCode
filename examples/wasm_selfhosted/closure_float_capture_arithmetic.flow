@@ -32,6 +32,14 @@ use io
     closure value:int move left:int right:int => wasm_f64.sub left right -> result
     result -> back
 
+@make_float_sum_from_int_capture_and_arg captured:int
+    closure value:int move captured:int => wasm_f64.add captured value -> result
+    result -> back
+
+@make_float_difference_from_arg_and_int_capture captured:int
+    closure value:int move captured:int => wasm_f64.sub value captured -> result
+    result -> back
+
 @apply_float_sum callback:fn(int) -> float
     0 -> callback -> first
     first -> io.show
@@ -59,4 +67,8 @@ use io
     int_sum -> apply_float_sum -> int_sum_done
     int_left -> make_float_difference_from_ints int_right -> int_difference
     int_difference -> apply_float_sum -> int_difference_done
+    8 -> make_float_sum_from_int_capture_and_arg -> mixed_left
+    mixed_left -> apply_float_sum -> mixed_left_done
+    8 -> make_float_difference_from_arg_and_int_capture -> mixed_right
+    mixed_right -> apply_float_sum -> mixed_right_done
     0 -> back
