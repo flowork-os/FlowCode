@@ -16,6 +16,10 @@ required_contract = (
     "deterministic scope exit",
     "nested frame",
     "Frame roots",
+    "Ownership and Lifecycle Contract",
+    "root release",
+    "callback removal",
+    "stale handle",
     "Tracing Implementation Boundary",
     "wasm_list",
     "wasm_map",
@@ -30,5 +34,7 @@ assert "025.9.D2" not in roadmap_text
 assert "025.9.D3" not in roadmap_text
 assert "025.9.D4" not in roadmap_text
 assert "025.9.D5" not in roadmap_text
+assert "025.9.E1" not in roadmap_text
+assert "025.9.E2" in roadmap_text
 
 print("WASM_CLOSURE_TRACING_CONTRACT=PASS")

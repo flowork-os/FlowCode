@@ -246,7 +246,6 @@ Do **not** implement entries out of dependency order. Always follow these 4 rema
 
 - [ ] **PARTIAL 025 — Complete move-capture closures as first-class values with sound callable signatures and ownership semantics.** All sub-gates below are required before changing `#025` from `PARTIAL`; do not mark the parent complete early. Native/VM structural callback returns include scalar `Option<float>` and selected `Result<float,#RangeError>`, primitive lists through depth four, bounded `Option<list<T>>` / `Option<list<list<T>>>` / `Option<list<list<list<T>>>>` / `Option<list<list<list<list<T>>>>>` payloads, and selected `Result<list<T>,#BoundsError>` payloads through list depth four; broader aggregate/error variants, equivalent WASM behavior, and complete lifecycle/error-path coverage remain open. See [DONE.md](./DONE.md), [WAVE52_025_CLOSURES.md](./WAVE52_025_CLOSURES.md), and [TEST_RESULTS.md](./TEST_RESULTS.md).
   - [ ] **025.9 — WASM backend parity:** complete the WASM parity gate in bounded, independently verifiable subgates.
-    - [ ] **025.9.E1 — Ownership contract:** define environment allocation, root release, callback removal, and stale-handle ownership.
     - [ ] **025.9.E2 — Native lifecycle parity:** verify lifecycle/error paths on native/VM for every supported closure form.
     - [ ] **025.9.E3 — WASM lifecycle parity:** verify lifecycle/error paths on Node-WASM for every supported closure form.
     - [ ] **025.9.E4 — Cross-backend acceptance:** verify exact native/VM/WASM parity and retain FLWC v1/v2 compatibility.

@@ -65,6 +65,38 @@ it applies only to closure environments allocated through `wasm_closure_new`.
    gates: this contract does not claim that call-frame or collection tracing
    is implemented merely because it is specified.
 
+## Ownership and Lifecycle Contract
+
+1. A closure environment is allocated through `wasm_closure_new` and owns one
+   generation-tagged environment handle. The environment pointer alone is not
+   sufficient for invocation or reachability.
+2. A closure handle is live only while at least one supported owner still
+   references it: an explicit GC root, an implicit live local/frame root, or a
+   supported collection entry. Owner counts are not inferred from arbitrary
+   integers or raw pointers.
+3. `wasm_gc.root_push` transfers no environment ownership and creates a
+   reachability root only. root release through `wasm_gc.root_pop` removes exactly
+   one matching root and must not recycle or mark a live environment merely
+   through handle shape.
+4. callback removal from `wasm_map` or `wasm_list` removes that collection
+   owner. It does not immediately invalidate a separate explicit root or a live
+   callback frame/root; the handle remains valid until those owners are released
+   or the environment is reclaimed by collection.
+5. Replacing a collection entry invalidates that entry's prior closure owner.
+   If no explicit, implicit, or collection owner remains, collection may reclaim
+   the environment and increment/reuse generation state only through the existing
+   generation-safe allocator contract.
+6. stale handle is unusable after its environment is reclaimed, including
+   after block reuse. Invocation and root marking must validate both environment
+   pointer bounds and generation; pointer-only reuse must never retain or invoke
+   the replacement closure.
+7. Escaping callback values must not be reclaimed while a supported owner exists.
+   A callback frame owner ends at frame return and does not confer ownership
+   beyond the frame; a collection owner is retained until removal or replacement.
+8. Collection removal, generation mismatch, and root underflow are deterministic
+   negative outcomes. They must not fall back to invoking the environment,
+   retaining pointer reuse, or silently converting denial to success.
+
 ## Capacity and Failure
 
 1. Implicit roots use a bounded, separate stack from explicit

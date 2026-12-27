@@ -13,6 +13,12 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### 025.9.E1 — WASM Closure Ownership Contract (2026-12-27)
+
+- **Contract:** `doc/WASM_CLOSURE_TRACING_V1.md` defines allocation ownership, explicit and implicit root release, collection callback removal/replacement, frame lifetime, stale-generation handling, and deterministic negative outcomes.
+- **Verification:** `python3 scripts/test-wasm-closure-tracing-contract.py` → **`WASM_CLOSURE_TRACING_CONTRACT=PASS`**; `python3 -m py_compile scripts/test-wasm-closure-tracing-contract.py` passes.
+- **Scope:** this closes E1 contract definition only. E2–E4 lifecycle implementation and parity remain open.
+
 ### 025.9.D5 — WASM Collection Reachability Negatives (2026-12-27)
 
 - **Regression:** `closure_map_delete_lifecycle.flow` verifies first/second map removal, absence, empty length, fallback invocation, explicit-root collection, and retained callback invocation. `closure_gc_stale_reuse.flow` verifies stale handles trap after reclaimed block reuse.
