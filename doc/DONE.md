@@ -8,16 +8,18 @@ Archive of verified milestones and completed features separated from [ROADMAP.md
 
 | Status | Count | Tracked In |
 |---|---:|---|
-| `SUPPORTED` (`[x]`) | **195** | This document (`194` Supported features + `1` runtime implementation detail `#161`) |
-| `PARTIAL` (`[ ]`) | **1** | [ROADMAP.md](./ROADMAP.md) (`#025` native/VM returned-closure subset, typed callbacks, structural callable checks, primitive-list returns through depth four, bounded scalar/aggregate Option returns including `Option<float>`, Option-list returns through depth four, selected scalar and list-valued Result returns including `Result<float,#RangeError>` and list depth four, struct returns, verified list/map/struct storage, native revocable file-handle capture policy, integer/float WASM captures and callback returns, WASM arithmetic over moved integer/float captures and integer callback arguments, typed integer/float local WASM map/list closure storage and collection parameters, and a cross-backend lifecycle slice; broader capture types and parity for all supported forms remain open) |
+| `SUPPORTED` (`[x]`) | **196** | This document (`195` Supported features + `1` runtime implementation detail `#161`) |
+| `PARTIAL` (`[ ]`) | **0** | None |
 | `DEFERRED` (`[ ]`) | **27** | [ROADMAP.md](./ROADMAP.md) |
-| **Total** | **223** | **195 completed · 28 remaining** |
+| **Total** | **223** | **196 completed · 27 remaining** |
 
 ## Resolved Planning Items
 
 - **Phase 6 Step 6.5 — Conditional GPU/distributed evaluation:** reviewed the current roadmap and examples; no concrete device target or measurable benchmark fixture is committed. GPU/distributed implementation remains explicitly out of scope until both prerequisites exist. This closes the evaluation decision, not a backend feature.
 
 ## Verified Partial Milestones
+
+- [x] **025.10.A7–A8 — Closure End-to-End Acceptance and Fixed Point:** mismatch, missing, removed, stale-generation, overflow, underflow, unsupported callback, collection, and contract negative cases pass through conformance and focused WASM lifecycle runners. Generated `compiler_fc/flowc.flow`, double fixed-point rebuild, `scripts/verify.sh` 12/12, conformance 134/134, fuzz 220/220, tracing contract, lifecycle parity, formatting/test runner, and checksum/W^X gates pass. Parent entry `#025` is now `SUPPORTED`; remaining future language expansion is outside the closed closure gate.
 
 - [x] **025.9.E2–E4 — Closure Lifecycle and Cross-Backend Acceptance:** `scripts/test-closure-lifecycle-parity.py` runs conformance, FloworkOS callback-map removal, and direct/piped callback call-frame GC fixtures. It requires native/VM debugger parity, `WASM_CLOSURES=OK`, removal lifecycle `PASS`, exact `["12","12"]` call-frame output, and final `FLOWCODE_CONFORMANCE=PASS`. This closes the existing supported native/VM/WASM lifecycle subset and retains FLWC v1/v2 compatibility; unsupported forms and broader ownership/error-path gates remain open under `025.10.A7`.
 

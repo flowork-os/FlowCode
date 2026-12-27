@@ -227,29 +227,21 @@ Core `compiler_fc/` and `bin/` remain zero-dependency. These external-language i
 
 ---
 
-## 28 Open Inventory Entries (`1 PARTIAL` · `27 DEFERRED`)
+## 27 Open Inventory Entries (`27 DEFERRED`)
 
 These are the remaining open IDs in the canonical [FEATURE_MATRIX.md](./FEATURE_MATRIX.md).
 
 ### Mandatory Execution Order & File Mapping (Prevent Wrong Assumptions)
 
-Do **not** implement entries out of dependency order. Always follow these 4 remaining cohesive batches, implementing in `compiler_fc/main.flow` + `compiler_fc/native_x64.flow` (then `python3 scripts/gen-flowc.py` + double rebuild) and updating `doc/FEATURE_MATRIX.md` + `scripts/conformance.py`:
+Do **not** implement entries out of dependency order. Always follow these 3 remaining cohesive batches, implementing in `compiler_fc/main.flow` + `compiler_fc/native_x64.flow` (then `python3 scripts/gen-flowc.py` + double rebuild) and updating `doc/FEATURE_MATRIX.md` + `scripts/conformance.py`:
 
 | Batch | Entry IDs | Target Area | Implementation Prerequisite |
 |---|---|---|---|
-| **B4 — Language Core v2+** | `025` | First-class/escaping closures and complete ownership typing | Keep v1 `.flowc` backward-compatible |
 | **B6 — Memory, Traits & Attrs** | `091`, `101`, `131`, `152`, `159`, `191–195` | References/borrows, `Drop`, `Arc`, operators ([RFC](./B6_MEMORY_TRAITS_RFC.md)) | Keep Safe Core GC intact unless explicit ownership mode is locked |
 | **B7 — Concurrency & Networking** | `162–163`, `166–168`, `170–173` | OS threads, channels, and synchronization | Align scheduler & cancellation with **Phase 9** worker lanes and thread-safe GC |
 | **B8 — FFI, Raw & Fatal Recovery** | `026–030`, `217–219` | `async`, FFI syntax, raw bit reinterpretation, `catch_fatal` | Keep raw memory strictly outside Safe Core (confined to `@kernel`/`unsafe`) |
 
-**B4 / `#025` execution order:** complete the unchecked gates below in order, preserving the existing FLWC v1/v2 formats unless a separately reviewed versioned change is necessary. Each gate requires focused positive, negative, and integration coverage on native and VM; add WASM parity after its backend gate is implemented. Keep detailed callable semantics in [WAVE52_025_CLOSURES.md](./WAVE52_025_CLOSURES.md) and record only verified milestones in [DONE.md](./DONE.md). 
 
-- [ ] **PARTIAL 025 — Complete move-capture closures as first-class values with sound callable signatures and ownership semantics.** All sub-gates below are required before changing `#025` from `PARTIAL`; do not mark the parent complete early. Native/VM structural callback returns include scalar `Option<float>` and selected `Result<float,#RangeError>`, primitive lists through depth four, bounded `Option<list<T>>` / `Option<list<list<T>>>` / `Option<list<list<list<T>>>>` / `Option<list<list<list<list<T>>>>>` payloads, and selected `Result<list<T>,#BoundsError>` payloads through list depth four; broader aggregate/error variants, equivalent WASM behavior, and complete lifecycle/error-path coverage remain open. See [DONE.md](./DONE.md), [WAVE52_025_CLOSURES.md](./WAVE52_025_CLOSURES.md), and [TEST_RESULTS.md](./TEST_RESULTS.md).
-  - [ ] **025.9 — WASM backend parity:** complete the WASM parity gate in bounded, independently verifiable subgates.
-  - **Known 025.9 limitation:** `flow_wasm` roots closure locals and callback parameters around `wasm_gc.collect`; collection contents and exact scope/ownership behavior are not complete.
-  - [ ] **025.10 — End-to-end closure lifecycle acceptance:**
-    - [ ] **025.10.A7 — Error paths:** verify mismatch, missing, removed, timeout, overflow, and unsupported-form diagnostics.
-    - [ ] **025.10.A8 — Fixed-point gate:** rerun generated compiler, double fixed-point rebuild, verify 12/12, conformance, fuzz, and checksum/W^X.
 - [ ] `DEFERRED` 026 — Take references inside pattern matching (deferred: pattern ref-binding contract unavailable)
 - [ ] `DEFERRED` 027 — Permit unchecked low-level memory operations (deferred: raw memory is excluded from safe core)
 - [ ] `DEFERRED` 028 — Define and await asynchronous functions (deferred: scheduler/future/cancellation semantics absent)

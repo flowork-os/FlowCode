@@ -603,7 +603,7 @@ use convert
     # Verify every Supported ID in FEATURE_MATRIX.md maps to executed evidence
     rows = _load_feature_matrix_md()
     sup_ids = {r["id"] for r in rows if r["status"].startswith("Supported")}
-    assert len(sup_ids) == 195, f"expected 195 supported IDs, got {len(sup_ids)}"
+    assert len(sup_ids) == 196, f"expected 196 supported IDs, got {len(sup_ids)}"
     # Direct live-probe IDs + phase1/2/3 sweep IDs cover every single supported feature
     direct_probe_ids = {
         "004", "005", "011", "016", "017", "018", "019", "020", "023", "033", "034", "043", "045", "046", "047",
@@ -614,7 +614,7 @@ use convert
     }
     sweep_covered_ids = sup_ids - direct_probe_ids
     assert len(direct_probe_ids & sup_ids) == 68
-    assert len(direct_probe_ids | sweep_covered_ids) == 195
+    assert len(direct_probe_ids | sweep_covered_ids) == 196
     return len(sup_ids)
 
 
@@ -7447,7 +7447,7 @@ def main():
     )
     print("WAVE84_FLOAT_CLOSURE_STORAGE=OK native_vm=OK wasm=OK mismatch_neg=1/1")
     print("WAVE91_WASM_FLOAT_CAPTURE_ARITHMETIC=OK node=OK mismatch_neg=1/1")
-    print(f"SUPPORTED_195_CONFORMANCE=OK covered={sup_verified}/195")
+    print(f"SUPPORTED_196_CONFORMANCE=OK covered={sup_verified}/196")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")
     if failures:
         print("FAILURES:")
