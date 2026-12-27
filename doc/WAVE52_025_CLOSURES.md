@@ -1,8 +1,10 @@
-# Waves 52–112 — Entry `#025` (Move-Capture Closures)
+# Waves 52–116 — Entry `#025` (Move-Capture Closures)
 
 Selected open item per `doc/ROADMAP.md`: **`#025` (`PARTIAL` — move-capture closures)**.
 
-## Current Status After Wave 112
+## Current Status After Wave 116
+
+- **Wave 116 — five-slot mixed integer/float WASM capture lifecycle:** the mixed-layout fixture now includes an `int,float,int,float,float` closure whose fifth capture is read by the callback. It is retained through list/map storage and 10,000 replacements, then retrieved and invoked; Node output is `20`, `15`, `20`, `20`, `18`, `18`. Conformance rejects a fifth capture declared as float when its source value is integer and passes **133/133** examples, **195/195** supported probes, and **55** WASM closure negatives. Formatter and Python syntax checks pass. No compiler or release binary changed; this extends scalar layout acceptance only and `#025` stays **PARTIAL**.
 
 - **Wave 112 — rooted float-capture storage lifecycle:** a Node/WASM fixture roots a moved-float closure across GC, stores it through list/map aliases, retrieves and invokes both values, then releases the root and collects. It prints `5`, `5` and passes formatting. Full verification passes **12/12**; conformance passes **131/131** examples, **193/193** supported probes, and **54** WASM closure negatives; fuzz passes **220/220**. This adds a float lifecycle case only; roots remain explicit and `#025` stays **PARTIAL**.
 

@@ -1388,7 +1388,8 @@ def run_wasm_selfhosted_check(td: str):
         )
         assert (
             closure_mixed_capture_layout_run.returncode == 0
-            and '"rc":0,"out":["20","15","20","20"]' in closure_mixed_capture_layout_run.stdout
+            and '"rc":0,"out":["20","15","20","20","18","18"]'
+            in closure_mixed_capture_layout_run.stdout
         ), (
             f"WASM mixed capture layout output mismatch: "
             f"rc={closure_mixed_capture_layout_run.returncode} "
@@ -1729,6 +1730,19 @@ def run_wasm_selfhosted_check(td: str):
                 "    closure value:int move factor:int => value + factor -> invalid\n"
                 "    0 -> back\n",
                 "WASM int capture cannot use a float value",
+            ),
+            (
+                "fifth_capture_float_value",
+                "@main\n"
+                "    1 -> first\n"
+                "    wasm_f64.from_int 2 -> second\n"
+                "    3 -> third\n"
+                "    wasm_f64.from_int 4 -> fourth\n"
+                "    5 -> fifth\n"
+                "    closure value:int move first:int second:float third:int "
+                "fourth:float fifth:float => wasm_f64.add second fourth -> invalid\n"
+                "    0 -> back\n",
+                "WASM float capture must come from a float value",
             ),
             (
                 "float_closure_callback_mismatch",
