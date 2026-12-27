@@ -13,6 +13,12 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### 025.9.D5 — WASM Collection Reachability Negatives (2026-12-27)
+
+- **Regression:** `closure_map_delete_lifecycle.flow` verifies first/second map removal, absence, empty length, fallback invocation, explicit-root collection, and retained callback invocation. `closure_gc_stale_reuse.flow` verifies stale handles trap after reclaimed block reuse.
+- **Verification:** `python3 /home/mrflow/Projects/floworkos/scripts/test-wasm-callback-removal.py` → **PASS** with exact output `["1","1","0","0","0","15","15"]`; `python3 scripts/conformance.py` → **`FLOWCODE_CONFORMANCE=PASS`** (`134/134` examples, `195/195` supported probes, `60` WASM closure negatives).
+- **Scope:** this closes removed/deleted entry reachability negatives and stale-reuse traps for the supported WASM subset. Full ownership contracts and native/VM/WASM lifecycle parity remain open.
+
 ### 025.9.D4 — WASM Callback Call-Frame Retention (2026-12-27)
 
 - **Regression:** `examples/wasm_selfhosted/closure_gc_call_frame.flow` creates an escaped callback, calls it directly and through the pipeline, and executes `wasm_gc.collect` inside the callback frame before invoking it.

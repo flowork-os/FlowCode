@@ -1055,6 +1055,12 @@ def run_wasm_selfhosted_check(td: str):
     closure_gc_call_frame_out = os.path.join(
         td, "closure_gc_call_frame.wasm"
     )
+    closure_map_delete_lifecycle_in = os.path.join(
+        wdir, "closure_map_delete_lifecycle.flow"
+    )
+    closure_map_delete_lifecycle_out = os.path.join(
+        td, "closure_map_delete_lifecycle.wasm"
+    )
     closure_gc_uaf_in = os.path.join(
         wdir, "closure_gc_use_after_free.flow"
     )
@@ -1235,6 +1241,7 @@ def run_wasm_selfhosted_check(td: str):
         (closure_gc_auto_collection_map_in, closure_gc_auto_collection_map_out),
         (closure_gc_auto_local_root_in, closure_gc_auto_local_root_out),
         (closure_gc_call_frame_in, closure_gc_call_frame_out),
+        (closure_map_delete_lifecycle_in, closure_map_delete_lifecycle_out),
         (closure_gc_uaf_in, closure_gc_uaf_out),
         (closure_gc_stale_reuse_in, closure_gc_stale_reuse_out),
         (closure_gc_stale_root_reuse_in, closure_gc_stale_root_reuse_out),
@@ -1615,6 +1622,22 @@ def run_wasm_selfhosted_check(td: str):
             f"rc={closure_gc_call_frame_run.returncode} "
             f"out={closure_gc_call_frame_run.stdout!r} "
             f"err={closure_gc_call_frame_run.stderr!r}"
+        )
+        closure_map_delete_lifecycle_run = subprocess.run(
+            [node_bin, runner, closure_map_delete_lifecycle_out],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert (
+            closure_map_delete_lifecycle_run.returncode == 0
+            and '"rc":0,"out":["1","1","0","0","0","15","15"]'
+            in closure_map_delete_lifecycle_run.stdout
+        ), (
+            f"WASM closure-map removal lifecycle output mismatch: "
+            f"rc={closure_map_delete_lifecycle_run.returncode} "
+            f"out={closure_map_delete_lifecycle_run.stdout!r} "
+            f"err={closure_map_delete_lifecycle_run.stderr!r}"
         )
         closure_gc_uaf_run = subprocess.run(
             [node_bin, runner, closure_gc_uaf_out],
