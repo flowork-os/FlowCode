@@ -21742,6 +21742,92 @@ use result
     push_bytes code0 c -> out
     out -> back
 
+// ----- Helper: _rt_fs_mount(rdi=src, rsi=target, rdx=type, rcx=flags, r8=data) -> Result<unit, #IoError> -----
+
+
+@emit_rt_fs_mount code0:list<int> str_to_cstr_off:int wrap_tag_off:int err_off:int
+    code0 -> collections.count -> base_off
+    str_to_cstr_off - base_off -> rel_cstr
+    wrap_tag_off - base_off -> rel_wt
+    err_off - base_off -> rel_e
+    0 - 8 -> m8
+    0 - 16 -> m16
+    0 - 24 -> m24
+    0 - 32 -> m32
+    0 - 40 -> m40
+    0 - 48 -> m48
+    0 - 56 -> m56
+    0 - 64 -> m64
+    0 - 72 -> m72
+    empty_ints -> set c
+    empty_ints -> set lp
+    emit_prologue c 80 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 189 -> push_i32 m8 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 181 -> push_i32 m16 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 149 -> push_i32 m24 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 141 -> push_i32 m32 -> c
+    c -> push_u8 76 -> push_u8 137 -> push_u8 133 -> push_i32 m40 -> c
+    emit_load_rbp c m8 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 199 -> c
+    c -> push_u8 232 -> c
+    c -> collections.count -> cp_src
+    c -> push_u32 0 -> c
+    put_rel32_patch lp cp_src rel_cstr -> lp
+    emit_store_rbp c m48 -> c
+    emit_load_rbp c m16 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 199 -> c
+    c -> push_u8 232 -> c
+    c -> collections.count -> cp_target
+    c -> push_u32 0 -> c
+    put_rel32_patch lp cp_target rel_cstr -> lp
+    emit_store_rbp c m56 -> c
+    emit_load_rbp c m24 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 199 -> c
+    c -> push_u8 232 -> c
+    c -> collections.count -> cp_type
+    c -> push_u32 0 -> c
+    put_rel32_patch lp cp_type rel_cstr -> lp
+    emit_store_rbp c m64 -> c
+    emit_load_rbp c m40 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 199 -> c
+    c -> push_u8 232 -> c
+    c -> collections.count -> cp_data
+    c -> push_u32 0 -> c
+    put_rel32_patch lp cp_data rel_cstr -> lp
+    emit_store_rbp c m72 -> c
+    emit_load_rbp c m48 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 199 -> c
+    emit_load_rbp c m56 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 198 -> c
+    emit_load_rbp c m64 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 194 -> c
+    c -> push_u8 76 -> push_u8 139 -> push_u8 149 -> push_i32 m32 -> c
+    emit_load_rbp c m72 -> c
+    c -> push_u8 73 -> push_u8 137 -> push_u8 192 -> c
+    emit_mov_rax_imm64 c 165 -> c
+    emit_syscall c -> c
+    c -> push_u8 72 -> push_u8 133 -> push_u8 192 -> c
+    c -> push_u8 15 -> push_u8 136 -> c
+    c -> collections.count -> js_mount_err
+    c -> push_u32 0 -> c
+    emit_mov_rdi_imm64 c 1 -> c
+    emit_mov_rsi_imm64 c 0 -> c
+    c -> push_u8 232 -> c
+    c -> collections.count -> cp_ok
+    c -> push_u32 0 -> c
+    put_rel32_patch lp cp_ok rel_wt -> lp
+    emit_epilogue c -> c
+    c -> collections.count -> err_off_local
+    put_rel32_patch lp js_mount_err err_off_local -> lp
+    c -> push_u8 232 -> c
+    c -> collections.count -> cp_err
+    c -> push_u32 0 -> c
+    put_rel32_patch lp cp_err rel_e -> lp
+    emit_epilogue c -> c
+    apply_patches c lp -> c
+    push_bytes code0 c -> out
+    out -> back
+
 // ----- Helper: _rt_fs_create_dir_all(rdi=path_desc) -> Result<unit, #IoError> -----
 
 
@@ -25585,6 +25671,18 @@ use result
             add_int_unique live 209 -> live
     list_has_int live 209 -> h_syncfs_err
     h_syncfs_err
+        yes ->
+            add_int_unique live 9 -> live
+            add_int_unique live 38 -> live
+    list_has_int live 210 -> h_mount
+    h_mount
+        yes ->
+            add_int_unique live 9 -> live
+            add_int_unique live 13 -> live
+            add_int_unique live 37 -> live
+            add_int_unique live 211 -> live
+    list_has_int live 211 -> h_mount_err
+    h_mount_err
         yes ->
             add_int_unique live 9 -> live
             add_int_unique live 38 -> live
@@ -32497,6 +32595,7 @@ use result
                             bytes_eq_str data mem_st mem_ln "metadata" -> is_metadata
                             bytes_eq_str data mem_st mem_ln "read_dir" -> is_read_dir
                             bytes_eq_str data mem_st mem_ln "sync_filesystem" -> is_sync_filesystem
+                            bytes_eq_str data mem_st mem_ln "mount" -> is_fmount
                             bytes_eq_str data mem_st mem_ln "create_dir_all" -> is_create_dir_all
                             bytes_eq_str data mem_st mem_ln "rename" -> is_frename
                             bytes_eq_str data mem_st mem_ln "copy" -> is_fcopy
@@ -33557,6 +33656,47 @@ use result
                                     code -> push_u32 0 -> code
                                     rt_call_pos -> collections.add cp -> rt_call_pos
                                     rt_call_id -> collections.add 208 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    ty_stack -> collections.add 5 -> ty_stack
+                                    true -> handled
+
+                            is_fs and is_fmount
+                                yes ->
+                                    ty_stack -> collections.last | 0 -> mount_data_type
+                                    mount_data_type != 3
+                                        yes ->
+                                            "fs.mount expects a string data argument" -> debug.fail
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.last | 0 -> mount_flags_type
+                                    mount_flags_type != 1
+                                        yes ->
+                                            "fs.mount expects integer flags" -> debug.fail
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.last | 0 -> mount_type_type
+                                    mount_type_type != 3
+                                        yes ->
+                                            "fs.mount expects a string filesystem type" -> debug.fail
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.last | 0 -> mount_target_type
+                                    mount_target_type != 3
+                                        yes ->
+                                            "fs.mount expects a string target path" -> debug.fail
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.last | 0 -> mount_source_type
+                                    mount_source_type != 3
+                                        yes ->
+                                            "fs.mount expects a string source" -> debug.fail
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    code -> push_u8 65 -> push_u8 88 -> code
+                                    code -> push_u8 89 -> code
+                                    code -> push_u8 90 -> code
+                                    code -> push_u8 94 -> code
+                                    code -> push_u8 95 -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 210 -> rt_call_id
                                     code -> push_u8 80 -> code
                                     ty_stack -> collections.add 5 -> ty_stack
                                     true -> handled
@@ -39850,6 +39990,20 @@ use result
             emit_rt_fs_sync_filesystem code rt_str_to_cstr rt_wrap_tag rt_err_io_syncfs rt_openat2_confined -> code
     rt_offs -> collections.add rt_fs_syncfs -> rt_offs
     rt_offs -> collections.add rt_err_io_syncfs -> rt_offs
+    0 -> set rt_err_io_mount
+    list_has_int rt_live 211 -> e_211
+    e_211
+        yes ->
+            code -> collections.count -> rt_err_io_mount
+            emit_rt_make_err_io_msg code rt_alloc rt_make_err_io "failed to mount filesystem" -> code
+    0 -> set rt_fs_mount
+    list_has_int rt_live 210 -> e_210
+    e_210
+        yes ->
+            code -> collections.count -> rt_fs_mount
+            emit_rt_fs_mount code rt_str_to_cstr rt_wrap_tag rt_err_io_mount -> code
+    rt_offs -> collections.add rt_fs_mount -> rt_offs
+    rt_offs -> collections.add rt_err_io_mount -> rt_offs
     0 - 1 -> set sh_init_len_fix
     0 - 1 -> set sh_init_bss_fix
     0 - 1 -> set sh_init_tbl_fix

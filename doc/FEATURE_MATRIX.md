@@ -1,6 +1,6 @@
-# FlowCode Feature Matrix (222 Entries)
+# FlowCode Feature Matrix (223 Entries)
 
-Spreadsheet-style canonical audit of all **222** FlowCode features, organized into a summary sheet, category pivot table, and full entry ledger.
+Spreadsheet-style canonical audit of all **223** FlowCode features, organized into a summary sheet, category pivot table, and full entry ledger.
 
 - Open items checklist: [ROADMAP.md](./ROADMAP.md)
 - Completed milestones: [DONE.md](./DONE.md)
@@ -22,10 +22,10 @@ Spreadsheet-style canonical audit of all **222** FlowCode features, organized in
 
 | Status | Count | Share | Progress | Tracked In |
 |:---|---:|---:|:---|:---|
-| `SUPPORTED` | **194** | 87.4% | `█████████░` | [DONE.md](./DONE.md) |
-| `PARTIAL` | **1** | 0.5% | `░░░░░░░░░░` | [ROADMAP.md](./ROADMAP.md) |
-| `DEFERRED` | **27** | 12.2% | `█░░░░░░░░░` | [ROADMAP.md](./ROADMAP.md) |
-| **TOTAL** | **222** | **100.0%** | `██████████` | 222 unique IDs (`001–222`) |
+| `SUPPORTED` | **195** | 87.4% | `█████████░` | [DONE.md](./DONE.md) |
+| `PARTIAL` | **1** | 0.4% | `░░░░░░░░░░` | [ROADMAP.md](./ROADMAP.md) |
+| `DEFERRED` | **27** | 12.1% | `█░░░░░░░░░` | [ROADMAP.md](./ROADMAP.md) |
+| **TOTAL** | **223** | **100.0%** | `██████████` | 223 unique IDs (`001–223`) |
 
 ## Sheet 2 — Category Pivot Table
 
@@ -35,7 +35,7 @@ Spreadsheet-style canonical audit of all **222** FlowCode features, organized in
 | `language/syntax/type` | 24 | 1 | 5 | **30** | `████████░░`  80.0% |
 | `type behaviors/compiler attributes` | 14 | 0 | 5 | **19** | `███████░░░`  73.7% |
 | `I/O/diagnostics/compile-time` | 17 | 0 | 0 | **17** | `██████████` 100.0% |
-| `filesystem/path/terminal` | 18 | 0 | 0 | **18** | `██████████` 100.0% |
+| `filesystem/path/terminal` | 19 | 0 | 0 | **19** | `██████████` 100.0% |
 | `numeric/character` | 15 | 0 | 0 | **15** | `██████████` 100.0% |
 | `text/Unicode` | 15 | 0 | 0 | **15** | `██████████` 100.0% |
 | `Option/Result/errors` | 12 | 0 | 1 | **13** | `█████████░`  92.3% |
@@ -44,11 +44,11 @@ Spreadsheet-style canonical audit of all **222** FlowCode features, organized in
 | `OS strings/FFI/raw memory/fatal diagnostics` | 8 | 0 | 3 | **11** | `███████░░░`  72.7% |
 | `system/process/network` | 11 | 0 | 0 | **11** | `██████████` 100.0% |
 | `slice/collection/text` | 7 | 0 | 0 | **7** | `██████████` 100.0% |
-| **TOTAL** | **194** | **1** | **27** | **222** | `█████████░`  87.4% |
+| **TOTAL** | **195** | **1** | **27** | **223** | `█████████░`  87.4% |
 
 ---
 
-## Sheet 3 — Full Feature Ledger (`001–222`)
+## Sheet 3 — Full Feature Ledger (`001–223`)
 
 | ID | Status | Category | Requirement | Canonical API / Decision | Dependencies | Evidence / Tests |
 |:---:|:---|:---|:---|:---|:---|:---|
@@ -274,3 +274,4 @@ Spreadsheet-style canonical audit of all **222** FlowCode features, organized in
 | `220` | `SUPPORTED` · Wave 33 | `OS strings/FFI/raw memory/fatal diagnostics` | Customize fatal error handler/format | `debug.set_fatal_prefix(prefix:string) -> unit` stores an optional descriptor pointer in `.bss+312`; `debug.fail` writes the custom prefix (falling back to `"runtime error: "` when unset or empty) to `stderr` before exiting `1` | `nasm`-verified `rt_set_fatal_prefix` (ID `155`) + updated `emit_rt_debug_fail` in `compiler_fc/native_x64.flow` | `examples/phase2/68-wave33-cstr-fatal.flow --fatal` (`CUSTOM_FATAL: boom\n`, rc `1`); `scripts/conformance.py::run_w33_checks` (default prefix regression `runtime error: oops\n`) |
 | `221` | `SUPPORTED` · Phase 3E | `OS strings/FFI/raw memory/fatal diagnostics` | Capture function call stack trace | `flow debug` exposes `backtrace`; `flow exec`/`flow debug` runtime failures include structured VM call frames | debug hook + source spans + VM call-frame capture | tests/debugger.rs::debugger_supports_breakpoints_stepping_backtrace_and_locals; tests/debugger.rs::runtime_error_includes_structured_stack_trace |
 | `222` | `SUPPORTED` · Linux x86-64 native | `filesystem/path/terminal` | Flush pending data and metadata for the filesystem containing a directory | `fs.sync_filesystem(path:string) -> Result<unit, IoError>` opens a directory using the native confined path helper, calls Linux `syncfs(2)`, and closes the descriptor; reports open/sync/close errors (including `EINTR`) without retry; blocking, with no timeout; not supported by VM/WASM/freestanding targets | Linux x86-64 syscall 306 + `openat2` directory handle | `examples/phase2/fs-sync-filesystem.flow`; `scripts/conformance.py::run_supported_probes` (directory success, regular-file/missing/FIFO errors, bounded FIFO rejection, absolute-path confinement, non-string compile rejection) |
+| `223` | `SUPPORTED` · Linux x86-64 native | `filesystem/path/terminal` | Mount a filesystem at a target path | `fs.mount(source:string, target:string, filesystem:string, flags:int, data:string) -> Result<unit, IoError>` invokes Linux `mount(2)`; the kernel enforces `CAP_SYS_ADMIN`; callers must provide valid, NUL-free strings and validate paths, flags, and data; blocking and unavailable to VM/WASM/freestanding targets | Linux x86-64 syscall 165 + NUL-terminated string conversion | `examples/phase2/fs-mount.flow`; `scripts/conformance.py::run_supported_probes` (syscall error result, all argument types and arity rejected); FloworkOS QEMU init mounts `proc`, `sysfs`, and tmpfs via its fixed-policy FlowCode utility |

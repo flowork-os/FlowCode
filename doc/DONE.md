@@ -2,22 +2,24 @@
 
 Archive of verified milestones and completed features separated from [ROADMAP.md](./ROADMAP.md) so the roadmap tracks open work exclusively.
 
-> Canonical 222-entry matrix: [FEATURE_MATRIX.md](./FEATURE_MATRIX.md) · Verification log: [TEST_RESULTS.md](./TEST_RESULTS.md) · Release hashes: [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md).
+> Canonical 223-entry matrix: [FEATURE_MATRIX.md](./FEATURE_MATRIX.md) · Verification log: [TEST_RESULTS.md](./TEST_RESULTS.md) · Release hashes: [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md).
 
 ## Inventory Summary (Synced 1:1 with `FEATURE_MATRIX.md`)
 
 | Status | Count | Tracked In |
 |---|---:|---|
-| `SUPPORTED` (`[x]`) | **194** | This document (`193` Supported features + `1` runtime implementation detail `#161`) |
+| `SUPPORTED` (`[x]`) | **195** | This document (`194` Supported features + `1` runtime implementation detail `#161`) |
 | `PARTIAL` (`[ ]`) | **1** | [ROADMAP.md](./ROADMAP.md) (`#025` native/VM returned-closure subset, typed callbacks, structural callable checks, primitive-list returns through depth four, bounded scalar/aggregate Option returns including `Option<float>`, Option-list returns through depth four, selected scalar and list-valued Result returns including `Result<float,#RangeError>` and list depth four, struct returns, verified list/map/struct storage, native revocable file-handle capture policy, integer/float WASM captures and callback returns, WASM arithmetic over moved float captures, typed integer/float local WASM map/list closure storage and collection parameters, and a cross-backend lifecycle slice; broader capture types and parity for all supported forms remain open) |
 | `DEFERRED` (`[ ]`) | **27** | [ROADMAP.md](./ROADMAP.md) |
-| **Total** | **222** | **194 completed · 28 remaining** |
+| **Total** | **223** | **195 completed · 28 remaining** |
 
 ## Resolved Planning Items
 
 - **Phase 6 Step 6.5 — Conditional GPU/distributed evaluation:** reviewed the current roadmap and examples; no concrete device target or measurable benchmark fixture is committed. GPU/distributed implementation remains explicitly out of scope until both prerequisites exist. This closes the evaluation decision, not a backend feature.
 
 ## Verified Partial Milestones
+
+- [x] **Wave 114 — `#223` Native Linux filesystem mount:** added `fs.mount(source, target, filesystem, flags, data)` to the Linux x86-64 native backend using `mount(2)`. The kernel's `CAP_SYS_ADMIN` check remains the privilege boundary; callers must provide NUL-free strings and validate paths, flags, and data. The example verifies an error result for an unavailable filesystem, and conformance rejects invalid types and arity. FloworkOS uses a separate FlowCode utility with fixed `proc`, `sysfs`, and `/run` tmpfs policies; QEMU integration verifies successful pseudo-filesystem mounts. `scripts/rebuild_flowc.sh` passes fixed-point equality and all `12/12` verification gates (Phase 1 `11/11`, Phase 2 `121/121`); conformance passes `133/133` examples, `195/195` supported probes, and 54 WASM closure negatives; fuzz passes `220/220`, and checksum/W^X checks pass `9/9`. The compiler is `1,526,670` B (SHA-256 `b55592905eb7270bf1776fe2369e74765fba07a39a32575bd8813c5292e2f603`); all nine release binaries total `2,229,278` B. The API is blocking and remains unavailable on VM/WASM/freestanding targets.
 
 - [x] **Wave 113 — `#222` Native Linux filesystem sync:** added `fs.sync_filesystem(path)` to the Linux x86-64 native backend using `openat2` with `O_DIRECTORY`, `syncfs`, and descriptor close; open/sync/close errors return `IoError`, and non-string paths are rejected at compile time. The positive example syncs the current directory. Conformance verifies missing paths, regular files, FIFO rejection within a 10-second bound, absolute-path confinement, and invalid-type rejection. `scripts/rebuild_flowc.sh` passes both fixed-point build stages and all verification gates: `12/12` (Phase 1 `11/11`, Phase 2 `120/120`), conformance `132/132` examples and `194/194` supported probes with 54 WASM closure negatives, fuzz `220/220` with zero crashes, checksums/W^X `9/9`. The fixed-point compiler is `1,521,169` B (SHA-256 `6244cc88a021be7e3e3a250a8c9c0f2e91a6ce476654272e556e3fa091d8d0ed`); all nine release binaries total `2,223,777` B. `#222` is supported on native Linux x86-64; other targets remain unsupported.
 

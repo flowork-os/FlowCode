@@ -13,6 +13,12 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### Wave 114 — Native Linux Filesystem Mount (`#223`, 2026-12-27)
+
+- **Regression:** `fs.mount(source, target, filesystem, flags, data)` lowers to Linux `mount(2)` on native x86-64 and returns `IoError` for syscall failures. The FlowCode example exercises an unavailable filesystem error; conformance rejects wrong types for every argument and missing arguments. The FloworkOS mount utility whitelists only the fixed `proc`, `sysfs`, and `/run` tmpfs operations required by boot.
+- **Verification:** `scripts/rebuild_flowc.sh` passes byte-identical fixed-point builds and **12/12** gates (Phase 1 **11/11**, Phase 2 **121/121**); conformance passes **133/133** examples, **195/195** supported probes, and 54 WASM closure negatives; fuzz passes **220/220**, zero crashes; checksums and static W^X pass **9/9**. `bin/flowc` is **1,526,670 B** (SHA-256 `b55592905eb7270bf1776fe2369e74765fba07a39a32575bd8813c5292e2f603`); all nine binaries total **2,229,278 B**. FloworkOS host CLI/error tests pass; QEMU verifies proc/sysfs mounts, the unavailable-filesystem error path, ext4 persistence and console regressions, and Slint `/run` tmpfs/input regressions.
+- **Scope:** the kernel's `CAP_SYS_ADMIN` check is the privilege boundary; the primitive does not independently restrict paths, flags, or mount data. Callers must provide NUL-free strings. It blocks in the kernel and is unavailable to VM/WASM/freestanding targets. `scripts/build-and-test.sh` could not rebuild the unchanged kernel because Flex is missing; all userspace and QEMU acceptance steps were run directly against the existing verified kernel image.
+
 ### Wave 113 — Native Linux Filesystem Sync (`#222`, 2026-12-27)
 
 - **Regression:** `fs.sync_filesystem(path)` opens a directory with `openat2`/`O_DIRECTORY`, calls Linux `syncfs`, and closes the descriptor; syscall and filesystem failures return `IoError`. Non-string paths are rejected at compile time. The positive example syncs the current directory. Conformance checks regular-file and missing-path errors, rejects FIFOs within a 10-second bound, verifies absolute-path confinement, and rejects invalid types.

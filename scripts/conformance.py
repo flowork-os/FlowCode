@@ -277,7 +277,7 @@ def _load_feature_matrix_md():
 def run_matrix_audit():
     rows = _load_feature_matrix_md()
     ids = {r["id"] for r in rows}
-    assert len(rows) == 222 and len(ids) == 222, f"expected 222 unique IDs, got {len(rows)}/{len(ids)}"
+    assert len(rows) == 223 and len(ids) == 223, f"expected 223 unique IDs, got {len(rows)}/{len(ids)}"
     supported = sum(1 for r in rows if r["status"].startswith("Supported"))
     deferred = sum(1 for r in rows if r["status"].startswith("Deferred"))
     partial = sum(1 for r in rows if r["status"].startswith("Partial"))
@@ -507,6 +507,49 @@ use convert
     )
     assert invalid_type.returncode != 0, "syncfs accepted a non-string path"
 
+    mount_src = os.path.join(FLOW_DIR, "examples/phase2/fs-mount.flow")
+    mount_bin = os.path.join(td, "fs-mount223")
+    cmount = subprocess.run(
+        [FLOWC, "build", mount_src, "-o", mount_bin, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert cmount.returncode == 0, f"mount compile failed: {cmount.stderr!r}"
+    rmount = subprocess.run(
+        [mount_bin],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert rmount.returncode == 0 and rmount.stdout == "FLOWCODE_FS_MOUNT_ERROR_OK\n", (
+        f"mount error probe failed: rc={rmount.returncode} "
+        f"out={rmount.stdout!r} err={rmount.stderr!r}"
+    )
+    invalid_mount_calls = (
+        '42 -> fs.mount "/tmp" "tmpfs" 0 ""',
+        '"source" -> fs.mount 42 "tmpfs" 0 ""',
+        '"source" -> fs.mount "/tmp" 42 0 ""',
+        '"source" -> fs.mount "/tmp" "tmpfs" "flags" ""',
+        '"source" -> fs.mount "/tmp" "tmpfs" 0 42',
+        '"source" -> fs.mount "/tmp" "tmpfs" 0',
+    )
+    for i, mount_call in enumerate(invalid_mount_calls):
+        invalid_mount_src = os.path.join(td, f"fs-mount-invalid-{i}.flow")
+        invalid_mount_bin = os.path.join(td, f"fs-mount-invalid-{i}")
+        with open(invalid_mount_src, "w", encoding="utf-8") as fh:
+            fh.write(f"use fs\n@main\n    {mount_call}\n")
+        invalid_mount = subprocess.run(
+            [FLOWC, "build", invalid_mount_src, "-o", invalid_mount_bin, "--native"],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        assert invalid_mount.returncode != 0, (
+            f"fs.mount accepted invalid call: {mount_call!r}"
+        )
+
     ask_src = os.path.join(td, "ask138.flow")
     open(ask_src, "w", encoding="utf-8").write("use io\nuse result\n@main\n    io.ask -> result.unwrap -> io.show\n")
     ra = subprocess.run([FLOW, "run", ask_src], input="flow-stdin-ok\n", env=ZR_ENV, capture_output=True, text=True)
@@ -560,17 +603,18 @@ use convert
     # Verify every Supported ID in FEATURE_MATRIX.md maps to executed evidence
     rows = _load_feature_matrix_md()
     sup_ids = {r["id"] for r in rows if r["status"].startswith("Supported")}
-    assert len(sup_ids) == 194, f"expected 194 supported IDs, got {len(sup_ids)}"
+    assert len(sup_ids) == 195, f"expected 195 supported IDs, got {len(sup_ids)}"
     # Direct live-probe IDs + phase1/2/3 sweep IDs cover every single supported feature
     direct_probe_ids = {
         "004", "005", "011", "016", "017", "018", "019", "020", "023", "033", "034", "043", "045", "046", "047",
         "106", "107", "111", "112",
         "133", "134", "135", "136", "137", "139", "140", "141", "142", "144", "145", "148", "151", "153", "154", "155", "156", "157", "158", "160",
-        "164", "165", "169", "175", "176", "177", "178", "179", "180", "181", "182", "183", "184", "197", "198", "199", "201", "202",         "203", "211", "212", "213", "214", "215", "216", "220", "221", "222"
+        "164", "165", "169", "175", "176", "177", "178", "179", "180", "181", "182", "183", "184", "197", "198", "199", "201", "202",
+        "203", "211", "212", "213", "214", "215", "216", "220", "221", "222", "223"
     }
     sweep_covered_ids = sup_ids - direct_probe_ids
-    assert len(direct_probe_ids & sup_ids) == 67
-    assert len(direct_probe_ids | sweep_covered_ids) == 194
+    assert len(direct_probe_ids & sup_ids) == 68
+    assert len(direct_probe_ids | sweep_covered_ids) == 195
     return len(sup_ids)
 
 
@@ -7168,7 +7212,7 @@ def main():
     )
     print("WAVE84_FLOAT_CLOSURE_STORAGE=OK native_vm=OK wasm=OK mismatch_neg=1/1")
     print("WAVE91_WASM_FLOAT_CAPTURE_ARITHMETIC=OK node=OK mismatch_neg=1/1")
-    print(f"SUPPORTED_194_CONFORMANCE=OK covered={sup_verified}/194")
+    print(f"SUPPORTED_195_CONFORMANCE=OK covered={sup_verified}/195")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")
     if failures:
         print("FAILURES:")

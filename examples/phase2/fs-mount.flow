@@ -1,0 +1,9 @@
+use debug
+use fs
+use io
+use result
+
+@main
+    "flowcode-invalid-source" -> fs.mount "/proc" "flowcode-no-such-filesystem" 0 "" -> mount_result
+    mount_result -> result.is_err -> debug.assert
+    "FLOWCODE_FS_MOUNT_ERROR_OK" -> io.show
