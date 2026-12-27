@@ -15,8 +15,8 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ### Wave 116 — Five-Slot Mixed Integer/Float WASM Closure Captures (`#025.9`, 2026-12-27)
 
-- **Regression:** `closure_mixed_capture_layout.flow` now exercises a fifth capture in an `int,float,int,float,float` environment; the callback reads the fifth float capture. It is retained in WASM list/map collections through 10,000 in-place replacements, explicitly rooted across GC, and invoked before and after collection. Node/WASM output is `20`, `15`, `20`, `20`, `18`, `18`, `18`, `18`. Conformance rejects a mismatched fifth capture type.
-- **Verification:** `python3 scripts/conformance.py` passes **133/133** examples, **195/195** supported probes, and **55** WASM closure negatives (`FLOWCODE_CONFORMANCE=PASS`). The fixture passes `bin/flow_fmt --check`; `python3 -m py_compile scripts/conformance.py` passes. No compiler source or release binary changed.
+- **Regression:** `119-wave116-five-capture-closure.flow` verifies an escaping five-int closure returns `7` on native and VM. `closure_mixed_capture_layout.flow` exercises a fifth capture in an `int,float,int,float,float` environment; the callback reads the fifth float capture. It is retained in WASM list/map collections through 10,000 in-place replacements, explicitly rooted across GC, and invoked before and after collection. Node/WASM output is `20`, `15`, `20`, `20`, `18`, `18`, `18`, `18`. Conformance rejects a mismatched fifth capture type.
+- **Verification:** `python3 scripts/conformance.py` passes **134/134** examples, **195/195** supported probes, and **55** WASM closure negatives (`FLOWCODE_CONFORMANCE=PASS`). Both fixtures pass `bin/flow_fmt --check`; `python3 -m py_compile scripts/conformance.py` passes. No compiler source or release binary changed.
 - **Scope:** this verifies one additional scalar capture layout and explicit-root lifecycle, not general capture-type parity, automatic rooting, ownership, or full lifecycle/error-path behavior; `#025` stays **PARTIAL**.
 
 ### Wave 114 — Native Linux Filesystem Mount (`#223`, 2026-12-27)

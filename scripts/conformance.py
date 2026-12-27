@@ -4060,6 +4060,58 @@ def run_closure_file_handle_lifetime_checks(td: str):
     print("CLOSURE_FILE_HANDLE_LIFETIME=OK")
 
 
+def run_wave116_five_capture_native_vm_checks(td: str):
+    example = os.path.join(
+        FLOW_DIR, "examples/phase2/119-wave116-five-capture-closure.flow"
+    )
+    native = os.path.join(td, "wave116_five_capture_native")
+    native_build = subprocess.run(
+        [FLOWC, "build", example, "-o", native, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert native_build.returncode == 0, (
+        f"native five-capture closure failed to compile: "
+        f"rc={native_build.returncode} out={native_build.stdout!r} "
+        f"err={native_build.stderr!r}"
+    )
+    bytecode = os.path.join(td, "wave116_five_capture.flowc")
+    vm_build = subprocess.run(
+        [FLOW, "build", example, "-o", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert vm_build.returncode == 0, (
+        f"VM five-capture closure failed to compile: "
+        f"rc={vm_build.returncode} out={vm_build.stdout!r} "
+        f"err={vm_build.stderr!r}"
+    )
+    native_run = subprocess.run(
+        [native], env=ZR_ENV, capture_output=True, text=True, timeout=5
+    )
+    vm_run = subprocess.run(
+        [FLOW, "debug", "run", bytecode],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    assert (
+        native_run.returncode == 0
+        and native_run.stdout == "7\n"
+        and vm_run.returncode == 0
+        and vm_run.stdout == native_run.stdout
+    ), (
+        f"five-capture native/VM mismatch: native "
+        f"rc={native_run.returncode} out={native_run.stdout!r} "
+        f"err={native_run.stderr!r}; VM rc={vm_run.returncode} "
+        f"out={vm_run.stdout!r} err={vm_run.stderr!r}"
+    )
+    print("WAVE116_FIVE_CAPTURE_CLOSURE=OK native_vm=OK escaping=OK")
+
+
 def run_w55_closure_callback_param_checks(td: str):
     example = os.path.join(
         FLOW_DIR, "examples/phase2/87-closure-callback-parameter.flow"
@@ -7094,6 +7146,7 @@ def main():
         run_closure_lifecycle_checks(td)
         run_option_closure_lifecycle_checks(td)
         run_closure_file_handle_lifetime_checks(td)
+        run_wave116_five_capture_native_vm_checks(td)
         run_w55_closure_callback_param_checks(td)
         run_w56_closure_callback_param_ops_checks(td)
         run_w57_closure_callback_param_option_result_checks(td)

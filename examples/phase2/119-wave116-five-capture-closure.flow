@@ -1,0 +1,10 @@
+use io
+
+@make_five first:int second:int third:int fourth:int fifth:int
+    closure value:int move first:int second:int third:int fourth:int fifth:int => value + fifth -> add_fifth
+    add_fifth -> back
+
+@main
+    1 -> make_five 2 3 4 5 -> callback
+    2 -> callback -> result
+    result -> io.show
