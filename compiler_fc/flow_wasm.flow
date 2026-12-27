@@ -293,6 +293,8 @@ use debug
                 expr_parts -> collections.count -> expr_count
                 false -> set closure_uses_float_op
                 false -> set closure_float_int_arg
+                false -> set closure_float_int_capture_left
+                false -> set closure_float_int_capture_right
                 expr_count == 1
                     yes ->
                         expr_parts -> collections.at 0 | "" -> expr_operand
@@ -326,13 +328,29 @@ use debug
                                 capture_float_names -> collections.contains_key expr_right -> right_is_float_capture
                                 expr_op == arg_name -> left_is_int_arg
                                 expr_right == arg_name -> right_is_int_arg
+                                false -> set left_is_int_capture
+                                false -> set right_is_int_capture
+                                closure_captures -> loop capture_name
+                                    expr_op == capture_name
+                                        yes ->
+                                            capture_float_names -> collections.contains_key capture_name -> capture_is_float
+                                            capture_is_float == false -> set left_is_int_capture
+                                closure_captures -> loop capture_name
+                                    expr_right == capture_name
+                                        yes ->
+                                            capture_float_names -> collections.contains_key capture_name -> capture_is_float
+                                            capture_is_float == false -> set right_is_int_capture
                                 left_is_int_arg or right_is_int_arg -> closure_float_int_arg
-                                left_is_float_capture or left_is_int_arg -> left_can_float
-                                right_is_float_capture or right_is_int_arg -> right_can_float
+                                left_is_float_capture or left_is_int_arg -> left_can_float_a
+                                left_can_float_a or left_is_int_capture -> left_can_float
+                                right_is_float_capture or right_is_int_arg -> right_can_float_a
+                                right_can_float_a or right_is_int_capture -> right_can_float
                                 left_can_float and right_can_float -> closure_uses_float_op
+                                left_is_int_capture -> set closure_float_int_capture_left
+                                right_is_int_capture -> set closure_float_int_capture_right
                                 closure_uses_float_op == false
                                     yes ->
-                                        "WASM float closure arithmetic requires float captures or its int callback argument" -> debug.fail
+                                        "WASM float closure arithmetic requires captures or its int callback argument" -> debug.fail
                             no ->
                                 expr_left -> is_int_lit -> left_is_number
                                 expr_left == arg_name -> left_is_arg
@@ -433,6 +451,18 @@ use debug
                         "__flow_wasm_closure_arg_float_" -> text.append id_text -> float_arg_name
                         helper -> text.append "    wasm_f64.from_int " -> text.append arg_name -> text.append " -> " -> text.append float_arg_name -> text.append "\n" -> helper
                         helper_expr -> text.replace arg_name float_arg_name -> helper_expr
+                closure_float_int_capture_left
+                    yes ->
+                        "__flow_wasm_closure_capture_float_" -> text.append id_text -> float_capture_left_name
+                        float_capture_left_name -> text.append "_left" -> float_capture_left_name
+                        helper -> text.append "    wasm_f64.from_int " -> text.append expr_op -> text.append " -> " -> text.append float_capture_left_name -> text.append "\n" -> helper
+                        helper_expr -> text.replace expr_op float_capture_left_name -> helper_expr
+                closure_float_int_capture_right
+                    yes ->
+                        "__flow_wasm_closure_capture_float_" -> text.append id_text -> float_capture_right_name
+                        float_capture_right_name -> text.append "_right" -> float_capture_right_name
+                        helper -> text.append "    wasm_f64.from_int " -> text.append expr_right -> text.append " -> " -> text.append float_capture_right_name -> text.append "\n" -> helper
+                        helper_expr -> text.replace expr_right float_capture_right_name -> helper_expr
                 helper -> text.append "    " -> text.append helper_expr -> text.append " -> back\n" -> helper
                 generated -> text.append helper -> generated
                 closure_id + 1 -> closure_id

@@ -13,11 +13,17 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### Wave 118 — WASM Float Arithmetic with Integer Captures (`#025.9`, 2026-12-27)
+
+- **Regression:** `closure_float_capture_arithmetic.flow` adds `wasm_f64.add/sub` callbacks whose two moved captures are integers. The generated helpers explicitly convert both operands to f64; Node output adds `14`, `14`, `6`, `6`. An unknown operand is rejected at compile time.
+- **Verification:** `bash scripts/rebuild_flowc.sh` passes byte-identical fixed-point compiler rebuilds and **12/12** gates (Phase 1 **11/11**, Phase 2 **122/122**); conformance passes **134/134** examples, **195/195** supported probes, and **55** WASM closure negatives. `python3 scripts/fuzz_smoke.py` passes **220/220** with zero crashes. Checksum/W^X checks pass **9/9**. `bin/flow_wasm` is **136,507 B** (SHA-256 `9a04f7513120956e55549060959333aac87eb2a394b09ae3407ce686476db8c4`); `bin/flowc` remains **1,526,670 B** (SHA-256 `b55592905eb7270bf1776fe2369e74765fba07a39a32575bd8813c5292e2f603`); all nine binaries total **2,231,099 B**.
+- **Scope:** this converts integer captures only for the bounded `wasm_f64` closure arithmetic subset. It does not add general capture/return parity or automatic GC roots; `#025` remains **PARTIAL**.
+
 ### Wave 117 — WASM Float-Capture Arithmetic with Integer Callback Input (`#025.9`, 2026-12-27)
 
-- **Regression:** `closure_float_capture_arithmetic.flow` now exercises `wasm_f64.add` and `wasm_f64.sub` with the closure's integer callback argument converted via `wasm_f64.from_int`, for both operand positions. Node output extends the previous four captured-float operations with `12`, `13`, `-3`, `-2`; a captured integer still fails the float-capture type check.
+- **Regression:** `closure_float_capture_arithmetic.flow` now exercises `wasm_f64.add` and `wasm_f64.sub` with the closure's integer callback argument converted via `wasm_f64.from_int`, for both operand positions. Node output extends the previous four captured-float operations with `12`, `13`, `-3`, `-2`; at this point in sequence, captured integer operands remain rejected; Wave 118 extends the conversion to moved integer captures.
 - **Verification:** `sh scripts/verify.sh` passes **12/12** gates (Phase 1 **11/11**, Phase 2 **122/122**); `python3 scripts/conformance.py` passes **134/134** examples, **195/195** supported probes, and **55** WASM closure negatives; `python3 scripts/fuzz_smoke.py` passes **220/220**, zero crashes. `sha256sum -c bin/SHA256SUMS` and static W^X checks pass **9/9**. `bin/flow_wasm` is **135,212 B** (SHA-256 `83d0909eb1c4566c1cba7155173ec738674fd8d4cc0c229ef79fdf772cba9174`); `bin/flowc` remains **1,526,670 B** (SHA-256 `b55592905eb7270bf1776fe2369e74765fba07a39a32575bd8813c5292e2f603`); nine binaries total **2,229,804 B**.
-- **Scope:** this adds only an explicit int-to-float conversion for the callback argument in the bounded closure float-operation subset; captured ints remain rejected, and broader capture/return parity and automatic rooting remain open.
+- **Scope:** this adds only an explicit int-to-float conversion for the callback argument in the bounded closure float-operation subset; at this point in sequence, captured ints remain rejected; Wave 118 extends conversion to moved integer captures. Broader capture/return parity and automatic rooting remain open.
 
 ### Wave 116 — Five-Slot Mixed Integer/Float WASM Closure Captures (`#025.9`, 2026-12-27)
 
