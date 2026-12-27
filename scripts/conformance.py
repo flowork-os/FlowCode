@@ -4100,7 +4100,7 @@ def run_wave116_five_capture_native_vm_checks(td: str):
     )
     assert (
         native_run.returncode == 0
-        and native_run.stdout == "7\n"
+        and native_run.stdout == "7\n2\n"
         and vm_run.returncode == 0
         and vm_run.stdout == native_run.stdout
     ), (

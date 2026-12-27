@@ -1,10 +1,20 @@
 use io
+use math
+use result
 
 @make_five first:int second:int third:int fourth:int fifth:int
     closure value:int move first:int second:int third:int fourth:int fifth:int => value + fifth -> add_fifth
     add_fifth -> back
 
+@make_mixed first:int low:float second:int middle:float high:float
+    closure value:float move first:int low:float second:int middle:float high:float => value -> math.clamp low high -> clamp_value
+    clamp_value -> back
+
 @main
     1 -> make_five 2 3 4 5 -> callback
     2 -> callback -> result
     result -> io.show
+    7 -> make_mixed 0.0 8 1.0 2.0 -> mixed_callback
+    3.0 -> mixed_callback -> clamped
+    clamped -> result.unwrap -> clamped_value
+    clamped_value -> io.show
