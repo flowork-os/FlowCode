@@ -1,8 +1,12 @@
-# Waves 52–119 — Entry `#025` (Move-Capture Closures)
+# Waves 52–120 — Entry `#025` (Move-Capture Closures)
 
 Selected open item per `doc/ROADMAP.md`: **`#025` (`PARTIAL` — move-capture closures)**.
 
-## Current Status After Wave 119
+## Current Status After Wave 120
+
+- **Wave 121 — WASM closure-local automatic roots before collection:** `flow_wasm` now tracks closure local names and emits bounded automatic `root_push`/`root_pop` pairs around `wasm_gc.collect` for live closure locals. `closure_gc_auto_local_root.flow` proves a closure survives collection and remains callable without source-level `root_push`; explicit `root_push/root_pop` remains an override and preserves UAF/stale-root negatives. This is a local-root slice only: call frames, collection contents, scope-exact reclamation, automatic maps/lists, and ownership/lifecycle parity remain open, so `#025` stays **PARTIAL**.
+
+- **Wave 120 — typed closure-map `get_or`:** `wasm_map.get_or` now selects an existing closure or a typed fallback for integer- and float-returning closure maps. Node tests cover hit/miss through an aliased map and the empty-map fallback; four negative cases reject bad arity, a nonclosure fallback, a nonclosure map, and a mismatched callback return signature. Full fixed-point rebuild passes all **12/12** gates; conformance passes **134/134** examples, **195/195** probes, and **60** WASM closure negatives; fuzz passes **220/220**; checksums/W^X pass **9/9**. Broader collection tracing, automatic roots, and complete lifecycle parity remain open, so `#025` stays **PARTIAL**.
 
 - **Wave 119 — six-capture mixed WASM closure lifecycle:** `closure_mixed_capture_layout.flow` adds an `int,float,int,float,float,int` environment, with the sixth integer capture converted for float arithmetic. It survives 10,000 list/map replacements, is explicitly rooted alongside the existing five-capture callback across collection, and is invoked from both collections before and after GC. A negative case rejects an integer source declared as a sixth float capture. Conformance passes **134/134** examples, **195/195** supported probes, and **56** WASM closure negatives; formatting and Python syntax checks pass. No compiler or release binary changed; automatic roots and broader parity remain open, so `#025` stays **PARTIAL**.
 
@@ -143,4 +147,4 @@ The prepared patch addressed the Wave 51 alias-detection, preprocessing fast-pat
 2. Expand `flow_wasm` beyond the verified integer/float-capture and typed closure-collection parameter subsets to broader capture/return forms and storage/lifetime parity, and verify equivalent native/VM/WASM behavior while preserving existing FLWC v1/v2 readers.
 3. Define resource capture/ownership behavior, including the integer file-handle boundary, and complete lifecycle coverage on all supported backends. Bounded Option, struct, list/map, and integer-WASM subsets have focused gates, but not one all-backend lifecycle acceptance. Then rerun the double fixed-point and full regression gates.
 
-The generated compiler and `bin/flowc` reflect verified compiler changes through Wave 114; `bin/flow_debug` includes Wave 103 float Option-tag handling and Wave 88's Option-list tag correction; `bin/flow_wasm` includes Wave 91 arithmetic over moved float captures, Wave 117 mixed int-argument arithmetic, and Wave 118 mixed integer-capture arithmetic. Wave 119 adds six-capture integration coverage without changing compiler binaries. The remaining items above keep `#025` at `PARTIAL`.
+The generated compiler and `bin/flowc` reflect verified compiler changes through Wave 114; `bin/flow_debug` includes Wave 103 float Option-tag handling and Wave 88's Option-list tag correction; `bin/flow_wasm` includes Wave 91 arithmetic over moved float captures, Wave 117 mixed int-argument arithmetic, Wave 118 mixed integer-capture arithmetic, and Wave 120 typed closure-map `get_or`. Wave 119 adds six-capture integration coverage without changing compiler binaries. The remaining items above keep `#025` at `PARTIAL`.

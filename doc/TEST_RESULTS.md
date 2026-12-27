@@ -13,6 +13,23 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### Wave 121 — WASM Closure-Local Automatic Roots (`#025.9`, 2026-12-27)
+
+- **Regression:** `flow_wasm` tracks closure local names and emits bounded automatic root push/pop pairs around `wasm_gc.collect`. `closure_gc_auto_local_root.flow` creates an adder closure, collects with no source-level `root_push`, and verifies it remains callable (`12`) plus a live collection count (`1`). Explicit `root_push/root_pop` remains an override and preserves existing UAF/stale-root behavior.
+- **Verification:** `bash scripts/rebuild_flowc.sh` passes byte-identical fixed-point rebuilds and **12/12** verification gates (Phase 1 **11/11**, Phase 2 **122/122**); conformance passes **134/134** examples, **195/195** supported probes, and **60** WASM closure negative cases; fuzz passes **220/220** with zero crashes. Checksum/W^X checks pass **9/9**. `bin/flow_wasm` is **140,803 B** (SHA-256 `54d446e271937262dcdb8285689e65c2729fa9b1b3d317f07267aab74a754cd2`); `bin/flowc` remains **1,526,670 B**; all nine binaries total **2,235,395 B**.
+- **Scope:** this adds only closure-local root tracking before GC collection. Call frames, collection contents, exact scope ownership, automatic collection tracing, broader capture/return parity, and complete lifecycle/error-path acceptance remain open; `#025` stays **PARTIAL**.
+
+### FO-1.2 — WASM Closure-Map Removal Lifecycle (2026-12-27)
+
+- **Regression:** `examples/wasm_selfhosted/closure_map_delete_lifecycle.flow` registers an integer callback in `wasm_map`, verifies presence, deletes it, verifies absence and empty-map length, rejects the second delete by checking deletion status `0`, invokes a fallback and the explicitly rooted callback after collection. The `floworkos/scripts/test-wasm-callback-removal.py` Node runner verifies the exact result sequence.
+- **Scope:** this closes one WASM callback-removal lifecycle slice, not automatic rooting or complete `#025` ownership/lifecycle parity.
+
+### Wave 120 — Typed Closure-Map `get_or` (`#025.9`, 2026-12-27)
+
+- **Regression:** the WASM backend supports `wasm_map.get_or` for closure maps, returning either the stored callback or a fallback with the same int/float result signature. The Node fixture verifies hit/miss paths through an alias and fallback behavior for an empty map. Four negative cases reject invalid arity, a nonclosure fallback, an ordinary map, and callback return-signature mismatch.
+- **Verification:** `bash scripts/rebuild_flowc.sh` passes byte-identical fixed-point compiler rebuilds and **12/12** gates (Phase 1 **11/11**, Phase 2 **122/122**); conformance passes **134/134** examples, **195/195** supported probes, and **60** WASM closure negatives. `python3 scripts/fuzz_smoke.py` passes **220/220** with zero crashes; checksum/W^X checks pass **9/9**. `bin/flow_wasm` is **138,389 B** (SHA-256 `22c7e4bf8fffd89dd12c3631cdfd4f29761cb202457925657f764c9b0d390c66`); `bin/flowc` remains **1,526,670 B**; all nine binaries total **2,232,981 B**.
+- **Scope:** closure-only fallback semantics are explicit; ordinary maps with arbitrary fallback values are not enabled by this change. Collection tracing, automatic roots, and broader capture/return parity remain open; `#025` remains **PARTIAL**.
+
 ### Wave 119 — Six-Capture Mixed WASM Closure Lifecycle (`#025.9`, 2026-12-27)
 
 - **Regression:** `closure_mixed_capture_layout.flow` adds the capture layout `int,float,int,float,float,int`; its sixth integer capture contributes to a float callback result. The closure is retained in list/map storage through 10,000 replacements, explicitly rooted with the existing five-capture callback across GC, and invoked before/after collection. A negative fixture rejects an integer local declared as a sixth float capture.

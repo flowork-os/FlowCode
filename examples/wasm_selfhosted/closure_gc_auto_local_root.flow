@@ -1,0 +1,11 @@
+use io
+
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@main
+    10 -> make_adder -> retained
+    wasm_gc.collect -> io.show
+    2 -> retained -> value
+    value -> io.show

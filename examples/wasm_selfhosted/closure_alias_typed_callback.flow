@@ -22,6 +22,10 @@ use io
     wasm_map.new 1 -> callback_map
     callback_map -> set callback_map_alias
     wasm_map.set callback_map_alias 3 second_callback -> map_size
+    wasm_map.get_or callback_map_alias 3 first_callback -> existing_or_default
+    wasm_map.get_or callback_map_alias 4 first_callback -> missing_or_default
+    wasm_map.new 1 -> empty_callback_map
+    wasm_map.get_or empty_callback_map 8 first_callback -> empty_or_default
 
     loop 128
         wasm_list.set callbacks_alias 0 first_callback -> list_set
@@ -31,4 +35,7 @@ use io
     wasm_map.get callback_map 3 -> retained_map_callback
     retained_list_callback -> apply_float -> list_result
     retained_map_callback -> apply_float -> map_result
+    existing_or_default -> apply_float -> existing_or_default_result
+    missing_or_default -> apply_float -> missing_or_default_result
+    empty_or_default -> apply_float -> empty_or_default_result
     0 -> back

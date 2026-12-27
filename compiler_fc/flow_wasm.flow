@@ -1144,11 +1144,13 @@ use debug
         empty_int_map -> loc_is_closure_map
         empty_int_map -> loc_is_closure_list
         empty_int_map -> loc_wasm_collection_kind
+        empty_int_map -> loc_auto_root_suppressed
         empty_str_map -> loc_map_root
         empty_str_map -> loc_list_root
         empty_int_map -> loc_is_str
         empty_int_map -> str_ptr_map
         empty_int_map -> str_len_map
+        empty_bytes -> closure_local_names
         lines -> collections.at sl | "" -> hdr_line
         hdr_line -> text.trim -> hdr_t
         hdr_t -> text.remove 0 | "" -> hdr_d
@@ -1203,6 +1205,7 @@ use debug
                                             ptype == "fn(int)"
                                                 yes ->
                                                     loc_is_closure -> collections.put pname 1 -> loc_is_closure
+                                                    closure_local_names -> collections.add pname -> closure_local_names
                                                     fn_closure_float_arg_map -> collections.get_or fname -1 -> float_callback_index
                                                     float_callback_index == lcount
                                                         yes ->
@@ -2222,6 +2225,65 @@ use debug
                                                         yes ->
                                                             true -> s0_is_float_closure
                                             true -> emitted_expr
+                                    st0_head == "wasm_map.get_or"
+                                        yes ->
+                                            w36_tc != 4
+                                                yes ->
+                                                    "wasm_map.get_or expects 3 args" -> debug.fail
+                                            toks -> collections.at 1 | "" -> w36_a1
+                                            toks -> collections.at 2 | "" -> w36_a2
+                                            toks -> collections.at 3 | "" -> w36_a3
+                                            loc_wasm_collection_kind -> collections.get_or w36_a1 0 -> w36_kind
+                                            w36_kind != 2
+                                                yes ->
+                                                    "WASM map operation requires a wasm_map value" -> debug.fail
+                                            loc_is_closure -> collections.get_or w36_a3 0 -> w36_fallback_is_closure
+                                            w36_fallback_is_closure == 0
+                                                yes ->
+                                                    "WASM closure map fallback must be a closure" -> debug.fail
+                                            loc_map -> collections.get_or w36_a1 0 -> w36_s1
+                                            w36_a2 -> is_int_lit -> w36_i2
+                                            w36_i2
+                                                yes ->
+                                                    w36_a2 -> convert.to_int | 0 -> w36_v2
+                                                no ->
+                                                    loc_map -> collections.get_or w36_a2 0 -> w36_v2
+                                            loc_map_root -> collections.get_or w36_a1 "" -> w36_map_root
+                                            w36_map_root -> text.is_empty -> w36_root_empty
+                                            w36_root_empty
+                                                yes ->
+                                                    w36_a1 -> set w36_map_root
+                                            loc_is_closure_map -> collections.get_or w36_map_root 0 -> w36_map_kind
+                                            loc_is_float_closure -> collections.get_or w36_a3 0 -> w36_fallback_is_float
+                                            w36_map_kind == 1 and w36_fallback_is_float != 0
+                                                yes ->
+                                                    "WASM closure map fallback return type mismatch" -> debug.fail
+                                            w36_map_kind == 2 and w36_fallback_is_float == 0
+                                                yes ->
+                                                    "WASM closure map fallback return type mismatch" -> debug.fail
+                                            w36_map_kind == -1
+                                                yes ->
+                                                    "WASM closure map fallback return type mismatch" -> debug.fail
+                                            w36_map_kind == 0
+                                                yes ->
+                                                    w36_fallback_is_float != 0
+                                                        yes ->
+                                                            loc_is_closure_map -> collections.put w36_map_root 2 -> loc_is_closure_map
+                                                        no ->
+                                                            loc_is_closure_map -> collections.put w36_map_root 1 -> loc_is_closure_map
+                                            body -> push_u8 32 -> push_uleb w36_s1 -> push_u8 167 -> push_u8 36 -> push_uleb 1 -> body
+                                            body -> wm_arg_i64 w36_i2 w36_v2 -> push_u8 36 -> push_uleb 3 -> body
+                                            body -> wm_emit_map_has -> push_u8 167 -> push_u8 4 -> push_u8 126 -> body
+                                            body -> wm_emit_map_get -> body
+                                            body -> push_u8 5 -> body
+                                            loc_map -> collections.get_or w36_a3 0 -> w36_fallback_slot
+                                            body -> push_u8 32 -> push_uleb w36_fallback_slot -> body
+                                            body -> push_u8 11 -> body
+                                            true -> s0_is_closure
+                                            w36_fallback_is_float != 0
+                                                yes ->
+                                                    true -> s0_is_float_closure
+                                            true -> emitted_expr
                                     st0_head == "wasm_map.del"
                                         yes ->
                                             w36_tc != 3
@@ -2333,6 +2395,7 @@ use debug
                                                     "wasm_gc.root_push expects 1 arg" -> debug.fail
                                             toks -> collections.at 1 | "" -> w36_a1
                                             loc_map -> collections.get_or w36_a1 0 -> w36_s1
+                                            loc_auto_root_suppressed -> collections.put w36_a1 1 -> loc_auto_root_suppressed
                                             body -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 1024 -> push_u8 79 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> body
                                             body -> push_u8 65 -> push_sleb 16384 -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 8 -> push_u8 108 -> push_u8 106 -> push_u8 32 -> push_uleb w36_s1 -> push_u8 55 -> push_uleb 3 -> push_uleb 0 -> body
                                             body -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 1 -> push_u8 106 -> push_u8 36 -> push_uleb 7 -> body
@@ -2340,13 +2403,51 @@ use debug
                                             true -> emitted_expr
                                     st0_head == "wasm_gc.root_pop"
                                         yes ->
+                                            w36_tc != 1
+                                                yes ->
+                                                    "wasm_gc.root_pop expects no args" -> debug.fail
+                                            closure_local_names -> collections.count -> root_pop_name_count
+                                            0 -> set root_pop_name_index
+                                            loop root_pop_name_count
+                                                root_pop_name_index >= root_pop_name_count
+                                                    yes ->
+                                                        stop
+                                                closure_local_names -> collections.at root_pop_name_index | "" -> root_pop_name
+                                                loc_auto_root_suppressed -> collections.put root_pop_name 1 -> loc_auto_root_suppressed
+                                                root_pop_name_index + 1 -> root_pop_name_index
                                             body -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 0 -> push_u8 70 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> body
                                             body -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 1 -> push_u8 107 -> push_u8 36 -> push_uleb 7 -> body
                                             body -> push_u8 65 -> push_sleb 16384 -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 8 -> push_u8 108 -> push_u8 106 -> push_u8 41 -> push_uleb 3 -> push_uleb 0 -> body
                                             true -> emitted_expr
                                     st0_head == "wasm_gc.collect"
                                         yes ->
+                                            0 -> set auto_root_count
+                                            closure_local_names -> collections.count -> auto_root_name_count
+                                            0 -> set auto_root_index
+                                            loop auto_root_name_count
+                                                auto_root_index >= auto_root_name_count
+                                                    yes ->
+                                                        stop
+                                                closure_local_names -> collections.at auto_root_index | "" -> auto_root_name
+                                                loc_is_closure -> collections.get_or auto_root_name 0 -> auto_root_is_closure
+                                                loc_auto_root_suppressed -> collections.get_or auto_root_name 0 -> auto_root_is_suppressed
+                                                auto_root_is_closure != 0 and auto_root_is_suppressed == 0
+                                                    yes ->
+                                                        loc_map -> collections.get_or auto_root_name 0 -> auto_root_slot
+                                                        body -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 1024 -> push_u8 79 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> body
+                                                        body -> push_u8 65 -> push_sleb 16384 -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 8 -> push_u8 108 -> push_u8 106 -> push_u8 32 -> push_uleb auto_root_slot -> push_u8 55 -> push_uleb 3 -> push_uleb 0 -> body
+                                                        body -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 1 -> push_u8 106 -> push_u8 36 -> push_uleb 7 -> body
+                                                        auto_root_count + 1 -> auto_root_count
+                                                auto_root_index + 1 -> auto_root_index
                                             body -> wm_emit_gc_collect -> body
+                                            0 -> set auto_pop_index
+                                            loop auto_root_count
+                                                auto_pop_index >= auto_root_count
+                                                    yes ->
+                                                        stop
+                                                body -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 0 -> push_u8 70 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> body
+                                                body -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 1 -> push_u8 107 -> push_u8 36 -> push_uleb 7 -> body
+                                                auto_pop_index + 1 -> auto_pop_index
                                             true -> emitted_expr
                                     st0_head == "wasm_gc.live"
                                         yes ->
@@ -2936,6 +3037,22 @@ use debug
                         s0_is_closure
                             yes ->
                                 loc_is_closure -> collections.put dst_name 1 -> loc_is_closure
+                                loc_auto_root_suppressed -> collections.put dst_name 0 -> loc_auto_root_suppressed
+                                0 -> set closure_name_seen
+                                closure_local_names -> collections.count -> closure_name_count
+                                0 -> set closure_name_index
+                                loop closure_name_count
+                                    closure_name_index >= closure_name_count
+                                        yes ->
+                                            stop
+                                    closure_local_names -> collections.at closure_name_index | "" -> closure_name_value
+                                    closure_name_value == dst_name
+                                        yes ->
+                                            1 -> closure_name_seen
+                                    closure_name_index + 1 -> closure_name_index
+                                closure_name_seen == 0
+                                    yes ->
+                                        closure_local_names -> collections.add dst_name -> closure_local_names
                         s0_is_float_closure
                             yes ->
                                 loc_is_float_closure -> collections.put dst_name 1 -> loc_is_float_closure

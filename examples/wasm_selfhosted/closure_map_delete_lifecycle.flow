@@ -1,0 +1,35 @@
+use io
+
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@main
+    10 -> make_adder -> callback
+    wasm_gc.root_push callback -> _
+
+    wasm_map.new 1 -> callbacks
+    wasm_map.set callbacks 1 callback -> set_size
+    wasm_map.has callbacks 1 -> has_before
+    has_before -> io.show
+
+    wasm_map.del callbacks 1 -> deleted
+    deleted -> io.show
+    wasm_map.has callbacks 1 -> has_after
+    has_after -> io.show
+
+    wasm_map.del callbacks 1 -> deleted_again
+    deleted_again -> io.show
+    wasm_map.len callbacks -> remaining
+    remaining -> io.show
+
+    wasm_map.get_or callbacks 1 callback -> fallback
+    5 -> fallback -> fallback_value
+    fallback_value -> io.show
+
+    wasm_gc.collect -> _
+    5 -> callback -> retained_value
+    retained_value -> io.show
+    wasm_gc.root_pop -> _
+    wasm_gc.collect -> _
+    0 -> back

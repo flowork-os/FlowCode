@@ -1,6 +1,6 @@
 # FlowCode Self-Hosting & Fixed-Point Verification Guide
 
-> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `2,229,278` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,526,670` B, SHA-256 `b55592905eb7270bf1776fe2369e74765fba07a39a32575bd8813c5292e2f603`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
+> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `2,232,981` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,526,670` B, SHA-256 `b55592905eb7270bf1776fe2369e74765fba07a39a32575bd8813c5292e2f603`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
 
 ## 1. Self-Hosted Toolchain (`FLOW-CODE/bin/`)
 
@@ -14,7 +14,7 @@
 | `flow_lsp` | `60,837` | `0e10ca801f13148055fe570514756a39d65b2b917205b5d0d1465d86190329b0` | JSON-RPC 2.0 LSP server over stdio |
 | `flow_pkg` | `56,753` | `ae9fc66ac8b73a8f834243b7f2a72a689a442326bbeb0cc7902f9872c879b17f` | Deterministic `FLPK` v2 packager |
 | `flow_freestanding` | `106,380` | `65ba94318f442e9bf34e6538d896383bf87541a116ee6a64aa87ddbdba12f68b` | `@no_std` Multiboot2, PVH, UEFI, `--flat`, fixed-address globals, and isolated raw-memory primitives |
-| `flow_wasm` | `134,686` | `75159bb97f5883a5e43446380d0d61e286689dc53b9e1983dee38646d8c70fc5` | Self-hosted WebAssembly v1 compiler with typed callback-list/map parameters, alias-aware closure storage, and managed closure lifecycle support |
+| `flow_wasm` | `138,389` | `22c7e4bf8fffd89dd12c3631cdfd4f29761cb202457925657f764c9b0d390c66` | Self-hosted WebAssembly v1 compiler with typed callback-list/map parameters, alias-aware closure storage, integer-capture float arithmetic, typed closure-map `wasm_map.get_or`, and managed closure lifecycle support |
 
 ## 2. Tagged-Union `enum` + Exhaustive `match`
 

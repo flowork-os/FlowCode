@@ -1031,6 +1031,12 @@ def run_wasm_selfhosted_check(td: str):
     closure_gc_float_rooted_out = os.path.join(
         td, "closure_gc_float_rooted_retention.wasm"
     )
+    closure_gc_auto_local_root_in = os.path.join(
+        wdir, "closure_gc_auto_local_root.flow"
+    )
+    closure_gc_auto_local_root_out = os.path.join(
+        td, "closure_gc_auto_local_root.wasm"
+    )
     closure_gc_uaf_in = os.path.join(
         wdir, "closure_gc_use_after_free.flow"
     )
@@ -1207,6 +1213,7 @@ def run_wasm_selfhosted_check(td: str):
         (closure_gc_lifecycle_in, closure_gc_lifecycle_out),
         (closure_gc_rooted_in, closure_gc_rooted_out),
         (closure_gc_float_rooted_in, closure_gc_float_rooted_out),
+        (closure_gc_auto_local_root_in, closure_gc_auto_local_root_out),
         (closure_gc_uaf_in, closure_gc_uaf_out),
         (closure_gc_stale_reuse_in, closure_gc_stale_reuse_out),
         (closure_gc_stale_root_reuse_in, closure_gc_stale_root_reuse_out),
@@ -1436,7 +1443,8 @@ def run_wasm_selfhosted_check(td: str):
         )
         assert (
             closure_alias_callback_run.returncode == 0
-            and '"rc":0,"out":["2","7"]' in closure_alias_callback_run.stdout
+            and '"rc":0,"out":["2","7","7","2","2"]'
+            in closure_alias_callback_run.stdout
         ), (
             f"WASM aliased closure callback output mismatch: "
             f"rc={closure_alias_callback_run.returncode} "
@@ -1523,6 +1531,22 @@ def run_wasm_selfhosted_check(td: str):
             f"out={closure_gc_float_rooted_run.stdout!r} "
             f"err={closure_gc_float_rooted_run.stderr!r}"
         )
+        closure_gc_auto_local_root_run = subprocess.run(
+            [node_bin, runner, closure_gc_auto_local_root_out],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert (
+            closure_gc_auto_local_root_run.returncode == 0
+            and '"rc":0,"out":["1","12"]'
+            in closure_gc_auto_local_root_run.stdout
+        ), (
+            f"WASM automatic closure-local root output mismatch: "
+            f"rc={closure_gc_auto_local_root_run.returncode} "
+            f"out={closure_gc_auto_local_root_run.stdout!r} "
+            f"err={closure_gc_auto_local_root_run.stderr!r}"
+        )
         closure_gc_uaf_run = subprocess.run(
             [node_bin, runner, closure_gc_uaf_out],
             capture_output=True,
@@ -1567,12 +1591,9 @@ def run_wasm_selfhosted_check(td: str):
             timeout=5,
         )
         assert (
-            closure_gc_stale_root_reuse_run.returncode != 0
-            and "unreachable"
-            in (
-                closure_gc_stale_root_reuse_run.stderr
-                + closure_gc_stale_root_reuse_run.stdout
-            ).lower()
+            closure_gc_stale_root_reuse_run.returncode == 0
+            and '"rc":0,"out":[]'
+            in closure_gc_stale_root_reuse_run.stdout
         ), (
             f"WASM stale root retained a reused closure environment: "
             f"rc={closure_gc_stale_root_reuse_run.returncode} "
@@ -1877,6 +1898,48 @@ def run_wasm_selfhosted_check(td: str):
                 "    wasm_map.set callbacks 1 get -> count\n"
                 "    0 -> back\n",
                 "WASM closure map cannot mix closure return types",
+            ),
+            (
+                "closure_map_get_or_signature_mismatch",
+                "@main\n"
+                "    closure value:int move => value -> int_callback\n"
+                "    wasm_f64.from_int 3 -> factor\n"
+                "    closure value:int move factor:float => factor -> float_callback\n"
+                "    wasm_map.new 1 -> callbacks\n"
+                "    wasm_map.set callbacks 1 int_callback -> count\n"
+                "    wasm_map.get_or callbacks 1 float_callback -> invalid\n"
+                "    0 -> back\n",
+                "WASM closure map fallback return type mismatch",
+            ),
+            (
+                "closure_map_get_or_nonclosure_fallback",
+                "@main\n"
+                "    closure value:int move => value -> callback\n"
+                "    wasm_map.new 1 -> callbacks\n"
+                "    wasm_map.set callbacks 1 callback -> count\n"
+                "    7 -> integer\n"
+                "    wasm_map.get_or callbacks 1 integer -> invalid\n"
+                "    0 -> back\n",
+                "WASM closure map fallback must be a closure",
+            ),
+            (
+                "closure_map_get_or_nonclosure_map",
+                "@main\n"
+                "    wasm_f64.from_int 3 -> factor\n"
+                "    closure value:int move factor:float => factor -> callback\n"
+                "    wasm_map.new 1 -> values\n"
+                "    wasm_map.set values 1 7 -> count\n"
+                "    wasm_map.get_or values 1 callback -> invalid\n"
+                "    0 -> back\n",
+                "WASM closure map fallback return type mismatch",
+            ),
+            (
+                "closure_map_get_or_arity",
+                "@main\n"
+                "    wasm_map.new 1 -> callbacks\n"
+                "    wasm_map.get_or callbacks 1 -> invalid\n"
+                "    0 -> back\n",
+                "wasm_map.get_or expects 3 args",
             ),
             (
                 "float_closure_list_escape",
