@@ -4,7 +4,7 @@ Status: **DRAFT — Design Spec Only** (all 10 entries remain `DEFERRED` in [FEA
 
 ## Prerequisite Gate
 
-Per [ROADMAP.md](./ROADMAP.md), Batch **B4 (`#025` closures)** must be resolved before opening B6 implementation in `compiler_fc/main.flow` or `compiler_fc/native_x64.flow`. Any compiler change also requires passing `sh scripts/rebuild_flowc.sh` on a native Linux host or `.github/workflows/verify.yml`.
+Per [ROADMAP.md](./ROADMAP.md), Batch **B4 (`#025` closures)** must be resolved before opening B6 implementation in `compiler_fc/main.flow` or `compiler_fc/native_x64.flow`. Any compiler change requires passing `sh scripts/rebuild_flowc.sh` on a native Linux host; hosted workflow automation remains open.
 
 ## Recommended 3-Tier Split
 

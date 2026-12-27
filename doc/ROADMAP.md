@@ -116,7 +116,7 @@ These are concrete FlowCode gaps to investigate and implement only when the Flow
 
 **FloworkOS gate:** close each item only with a FlowCode example, positive and negative tests, and an end-to-end test where applicable. Update `FEATURE_MATRIX.md` when an existing inventory feature changes, and move work to `DONE.md` only after implementation and verification pass. Do not add handwritten OS logic in another language to work around an incomplete FlowCode feature.
 
-The QEMU baseline now proves guest USB keyboard and tablet events reach Slint and that the UI closes cleanly. Input-driven state redraw, runtime resizing/display updates, and guest-initiated shutdown remain explicit release blockers (see [the FloworkOS roadmap](../roadmap.md)). Booting or stopping QEMU from the host is not evidence that guest shutdown passed.
+The QEMU baseline now proves guest USB keyboard and tablet events reach Slint and that the UI closes cleanly. Input-driven state redraw, runtime resizing/display updates, and guest-initiated shutdown remain explicit release blockers (see [the FloworkOS roadmap](../../roadmap.md)). Booting or stopping QEMU from the host is not evidence that guest shutdown passed.
 
 ## Phase 5 — Production Security, Hardening & Flowork OS Distribution (Execution Blueprint)
 
@@ -124,12 +124,62 @@ The QEMU baseline now proves guest USB keyboard and tablet events reach Slint an
 
 - [ ] **Step 5.3 — Hosted CI coverage-guided fuzzing:** local AFL++ QEMU-mode verification (`4,189` execs, `0` crashes, `0` hangs) is complete and recorded in [DONE.md](./DONE.md). Publish the piped `core_pattern` fix, confirm a hosted `.github/workflows/fuzz.yml` run succeeds, and investigate any saved crash or hang.
 - [ ] **Step 5.2 — Aggregate multi-task memory limits:** add aggregate cross-task memory limits after multi-task concurrency (Batch B7) lands. Keep per-task quotas opt-in until measured self-hosting memory requirements are covered.
+- [ ] **Step 5.8 — CVE advisory and SBOM scanner:** add a bounded, offline-first CVE workflow to FlowCode.
+  - [ ] **5.8.A — SBOM contract:** define minimal component fields, ecosystem, name, version, PURL, and deterministic JSON output.
+  - [ ] **5.8.B — Local advisory database:** parse signed or checksummed NVD/OSV-style records into a bounded local index.
+  - [ ] **5.8.C — Version range matcher:** implement exact, range, epoch, and malformed-version behavior with structured confidence/errors.
+  - [ ] **5.8.D — Scanner core:** match an SBOM to the local advisory index and emit deduplicated findings by severity, package, fixed version, and advisory ID.
+  - [ ] **5.8.E — Signed advisory sync:** add capability-gated network fetch, timeout, size bounds, digest/signature verification, and rollback-safe cache updates.
+  - [ ] **5.8.F — Package/update integration:** integrate FLPK/package metadata and FloworkOS update recovery with deny/report/fail-policy behavior.
+  - [ ] **5.8.G — Acceptance:** runnable FlowCode example plus positive, negative, integration, stale-cache, corrupt-record, signature-revoked, timeout, oversized, and nonzero exit tests.
+
+  **Gate:** a reproducible FlowCode SBOM scan detects and rejects known vulnerable fixtures deterministically against a pinned advisory snapshot; network sync cannot bypass signature/digest checks or archive bounds.
+- [ ] **Step 5.9 — AI-native IDE workflow:** add repository-native agent skills and IDE feedback modeled on Rattle's agent workflow without copying its proof implementation.
+  - [ ] **5.9.A — Repo-local agent skill contract:** define mandatory read order, scope/stop rules, positive/negative/integration requirements, clean-roadmap rules, and push policy.
+  - [ ] **5.9.B — Structured open-goal diagnostics:** expose JSON diagnostics for unresolved goals/errors, known facts, exact source span, suggested repair, and noninteractive fix status.
+  - [ ] **5.9.C — Incremental check pipeline:** add fast incremental check/watch/dev mode that rechecks only affected modules and reports bounded edit-to-result latency.
+  - [ ] **5.9.D — Project layout separation:** support code/spec/example/test metadata with clear directories or manifest fields instead of mixing contracts, tests, and generated output.
+  - [ ] **5.9.E — LSP AI surfaces:** extend `flow_lsp` with hover, definition, completion, goal/diagnostic view, code actions, and structured context for agent tools.
+  - [ ] **5.9.F — Verified/unverified mode disclosure:** label proof/check coverage, unverified build mode, trusted dependencies, and threat assumptions in CLI, IDE, and output JSON.
+  - [ ] **5.9.G — Acceptance:** runnable IDE/agent example passes edit/check/watch, exact diagnostics, code action, proof-gap/no-gap, unverified-mode warning, and clean-workspace tests.
+
+  **Gate:** an AI agent can enter an existing FlowCode workspace, read a repo-local skill, make a bounded change, receive exact structured diagnostics/open goals, run incremental verification, and leave the roadmap/DONE/feature evidence synchronized.
+- [ ] **Step 5.10 — Generalize closure #025 instead of wave creep:** stop adding special-case capture/return branches in `main.flow` and define bounded general representations.
+  - [ ] **5.10.A — Capture layout contract:** arbitrary supported move-capture layouts with explicit limits and type-checked environment layout.
+  - [ ] **5.10.B — Generic structural callable typing:** generalized callable signatures for supported scalar/list/Option/Result/struct forms.
+  - [ ] **5.10.C — Partial-completion rule:** define the exact supported/unsupported boundary and reject unsupported forms uniformly.
+  - [ ] **5.10.D — Cross-backend generalization:** native, VM, and WASM parity for the exact general subset before moving `#025` to `SUPPORTED`.
+
+- [ ] **Step 5.11 — Backend parity matrix:** create an authoritative Native/VM/WASM/freestanding capability table for every language/stdlib feature.
+  - [ ] **5.11.A — Feature declaration:** classify exact-identical, native-only, VM-only, WASM-only, and unsupported behavior.
+  - [ ] **5.11.B — Structured fallback:** native-only APIs must return explicit capabilities/errors in VM/WASM/freestanding.
+  - [ ] **5.11.C — CI parity check:** reject feature-matrix drift and stale conformance counts.
+
+- [ ] **Step 5.12 — Compiler performance and binary-size budgets:** monitor fixed-point rebuild, compiler binary, WASM compiler binary, peak RSS, and cold/edition incremental builds.
+  - [ ] **5.12.A — Baseline lock:** record exact median, environment, command, binary size, and peak RSS for each rebuild.
+  - [ ] **5.12.B — Regression policy:** reject documented budgets only through a reviewed threshold update.
+  - [ ] **5.12.C — Monthly/CI trend:** append reproducible results to `doc/TEST_RESULTS.md` and release manifest.
+
+- [ ] **Step 5.13 — Linux kernel ABI and fallback contract:** pin the minimum supported Linux kernel/toolchain ABI and define fallback for missing syscalls/capabilities.
+  - [ ] **5.13.A — Kernel minimum:** document Linux x86-64 baseline and required feature/Kconfig set.
+  - [ ] **5.13.B — `ENOSYS`/permission fallback:** map unsupported syscall or denied capability to structured `UnsupportedCap`/`Denied`/`IoError`.
+  - [ ] **5.13.C — QEMU/host matrix:** test minimum, current, missing-device, and denied-capability behavior.
+
+- [ ] **Step 5.14 — Release and supply-chain hardening:** complete trust DB, key lifecycle, reproducible attestation, and compatibility gates.
+  - [ ] **5.14.A — Ed25519 key rotation:** add generation, distribution, trust, revoke, rollback, and audit evidence.
+  - [ ] **5.14.B — Reproducible release attestation:** pin tools, kernel/config, binaries, SBOM, checksum, signature, and build log.
+  - [ ] **5.14.C — Compatibility policy:** define `.flowc` v1/v2 and FLPK v2 downgrade/upgrade compatibility and target release criteria.
+
+- [ ] **Step 5.15 — FO-5 Slint Go/No-Go:** time-box the FlowCode-controlled Slint boundary and define Plan B without silently changing architecture.
+  - [ ] **5.15.A — Official direct API feasibility:** prove UI creation, surface, properties, callbacks, worker lifecycle, input, and shutdown through a supported C ABI with no project-authored C++/Rust host.
+  - [ ] **5.15.B — Audited thin shim:** if direct control is insufficient, evaluate a generated/audited shim and revise FO-0 explicitly.
+  - [ ] **5.15.C — FlowCode-native fallback:** if Slint cannot meet the boundary, evaluate a minimal FlowCode DRM/KMS UI toolkit and stop the prohibited host path.
 
 ## Phase 8 — Native Backend Optimization & Performance Parity (Execution Blueprint)
 
 Goal: preserve FlowCode's **tiny static binaries**, **fast cold startup**, and **fast compilation** while closing the CPU throughput and latency gap against optimizing ahead-of-time systems compilers.
  
-**Target files:** `compiler_fc/main.flow` (`@compile_source` L1349), `compiler_fc/native_x64.flow` (`@emit_rt_gc_alloc` L10155, `@compile_flowc_to_elf64_with_source` L10263), `scripts/gen-flowc.py`, `doc/TEST_RESULTS.md`.
+**Target files:** `compiler_fc/main.flow` (`@compile_source`), `compiler_fc/native_x64.flow` (`@emit_rt_gc_alloc`, `@compile_flowc_to_elf64_with_source`), `scripts/gen-flowc.py`, `doc/TEST_RESULTS.md`.
 
 - [ ] **Step 8.3 — Loop-invariant hoisting & full SSA IR (`native_x64.flow`):** implement loop-invariant code motion and a full SSA intermediate representation while preserving existing compiler behavior.
 - [ ] **Step 8.4 — General linear-scan register allocator (`native_x64.flow`):** extend allocation across general locals and multi-loop/cross-call functions while preserving GC conservative root-scanning invariants.
@@ -196,18 +246,17 @@ Do **not** implement entries out of dependency order. Always follow these 4 rema
 
 - [ ] **PARTIAL 025 — Complete move-capture closures as first-class values with sound callable signatures and ownership semantics.** All sub-gates below are required before changing `#025` from `PARTIAL`; do not mark the parent complete early. Native/VM structural callback returns include scalar `Option<float>` and selected `Result<float,#RangeError>`, primitive lists through depth four, bounded `Option<list<T>>` / `Option<list<list<T>>>` / `Option<list<list<list<T>>>>` / `Option<list<list<list<list<T>>>>>` payloads, and selected `Result<list<T>,#BoundsError>` payloads through list depth four; broader aggregate/error variants, equivalent WASM behavior, and complete lifecycle/error-path coverage remain open. See [DONE.md](./DONE.md), [WAVE52_025_CLOSURES.md](./WAVE52_025_CLOSURES.md), and [TEST_RESULTS.md](./TEST_RESULTS.md).
   - [ ] **025.9 — WASM backend parity:** complete the WASM parity gate in bounded, independently verifiable subgates.
-    - [ ] **025.9.A — Capture and callback subset:** retain and extend moved integer/float captures, float-capture arithmetic, typed callback arguments/returns, type mismatch rejection, and native/VM/Node-WASM parity for every form that is declared supported.
-      **Gate:** positive, negative, alias, and integration fixtures pass on native, VM, and WASM; unsupported captures/returns remain explicit compile-time errors.
-    - [ ] **025.9.B — Collection storage and retrieval:** complete homogeneous closure list/map storage, aliases, typed collection parameters, `get`/`get_or`, repeated replacement/churn, and closure/non-closure mismatch rejection.
-      **Gate:** all supported collection forms pass after bounded growth/churn with native/VM/WASM output parity.
-    - [ ] **025.9.C — Closure-local GC roots:** retain closure locals across `wasm_gc.collect` with bounded automatic roots, while explicit `root_push`/`root_pop` remains an override and stale-generation handles are rejected.
-      **Gate:** positive collection-lifetime fixtures and UAF/stale-root negatives pass in Node/WASM.
-    - [ ] **025.9.D — Collection and call-frame tracing:** implement automatic roots for closure values retained in list/map contents and call frames, with exact scope boundaries and reclamation behavior.
-      **Gate:** closures survive collection only while reachable, stale aliases trap after reuse, and collection/call-frame negative tests pass; explicit roots are no longer required for supported reachable closure locals.
-    - [ ] **025.9.E — Ownership and lifecycle parity:** define sound closure environment ownership, root-release behavior, callback removal, and native/VM/WASM lifecycle/error-path parity while retaining FLWC v1/v2 compatibility.
-      **Gate:** creation, escape, capture transfer, callback passing, collection, invocation, removal, stale reuse, and reclamation have end-to-end positive/negative acceptance.
+    - [ ] **025.9.D3 — Call-frame tracing contract:** define closure parameter/local lifetime across direct and piped callback calls.
+    - [ ] **025.9.D4 — Call-frame tracing implementation:** retain closure parameters/local call values only while their frames are live.
+    - [ ] **025.9.D5 — Collection reachability negative:** verify removed/deleted closure values trap or reclaim deterministically.
+    - [ ] **025.9.E1 — Ownership contract:** define environment allocation, root release, callback removal, and stale-handle ownership.
+    - [ ] **025.9.E2 — Native lifecycle parity:** verify lifecycle/error paths on native/VM for every supported closure form.
+    - [ ] **025.9.E3 — WASM lifecycle parity:** verify lifecycle/error paths on Node-WASM for every supported closure form.
+    - [ ] **025.9.E4 — Cross-backend acceptance:** verify exact native/VM/WASM parity and retain FLWC v1/v2 compatibility.
   - **Known 025.9 limitation:** `flow_wasm` currently roots closure locals around `wasm_gc.collect`; call frames and collection contents are not scanned automatically, and scope/ownership behavior is not complete.
-  - [ ] **025.10 — End-to-end acceptance and closure lifecycle:** existing acceptance covers creation, capture transfer, return, callback passing, map/list alias storage and retrieval, repeated invocation, growth/churn, and cross-backend output parity. Waves 97–98 and 103–106 add typed callback, Result/Option lifecycle, alias, and mismatch coverage; Waves 99–100 cover mixed WASM capture layouts through four slots and 10,000 in-place replacements; Waves 108–109 cover GC-managed environments, explicit-root retention/release, fresh-closure churn, and stale-use traps both before and after block reuse. Extend acceptance across broader map/alias forms, error paths, automatic root tracking, and every supported capture/return form; then rerun the double fixed-point rebuild and all verification/conformance/fuzz gates. Keep `#025` **PARTIAL** until those gates pass.
+  - [ ] **025.10 — End-to-end closure lifecycle acceptance:**
+    - [ ] **025.10.A7 — Error paths:** verify mismatch, missing, removed, timeout, overflow, and unsupported-form diagnostics.
+    - [ ] **025.10.A8 — Fixed-point gate:** rerun generated compiler, double fixed-point rebuild, verify 12/12, conformance, fuzz, and checksum/W^X.
 - [ ] `DEFERRED` 026 — Take references inside pattern matching (deferred: pattern ref-binding contract unavailable)
 - [ ] `DEFERRED` 027 — Permit unchecked low-level memory operations (deferred: raw memory is excluded from safe core)
 - [ ] `DEFERRED` 028 — Define and await asynchronous functions (deferred: scheduler/future/cancellation semantics absent)

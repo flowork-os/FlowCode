@@ -44,7 +44,7 @@ Static W^X ELF64 binaries · Conservative Mark-Sweep GC · Deterministic `.flowc
 
 | Capability | What FlowCode Delivers |
 |---|---|
-| **Self-hosted native compiler** | `bin/flowc` compiles itself (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,510,068` B). |
+| **Self-hosted native compiler** | `bin/flowc` compiles itself (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,526,670` B). |
 | **Static W^X ELF64 output** | Two-segment `PF_R\|PF_X` + `PF_R\|PF_W` binaries with direct Linux syscalls — zero dynamic linker, zero external libc. |
 | **Conservative Mark-Sweep GC** | 12 segregated free lists + immediate `munmap` reclamation for large allocations (`> 4096` B) keep RSS flat under heavy churn. |
 | **Readable, explicit syntax** | Significant 4-space indentation, left-to-right data pipelines (`->`), explicit `Option`/`Result` handling, no hidden ambient exceptions. |
@@ -113,7 +113,7 @@ filesystem was flushed. See the [verified filesystem-sync example](./examples/ph
 
 ## Toolchain Overview
 
-All **9 static W^X ELF64 binaries** ship prebuilt in `bin/` (total **`2,229,278` bytes**, verified by `bin/SHA256SUMS`):
+All **9 static W^X ELF64 binaries** ship prebuilt in `bin/` (total **`2,236,324` bytes**, verified by `bin/SHA256SUMS`):
 
 | Binary | Size | Responsibility |
 |---|---:|---|
@@ -125,7 +125,7 @@ All **9 static W^X ELF64 binaries** ship prebuilt in `bin/` (total **`2,229,278`
 | `bin/flow_lsp` | 60,837 B | Zero-dependency JSON-RPC 2.0 Language Server over stdio (diagnostics, symbols, hover, definition, completion, formatting) |
 | `bin/flow_pkg` | 56,753 B | Deterministic `FLPK` v2 package tool with SHA-256, audited Ed25519 signature verification (`--pubkey`/`--trust`/`--verifier`), legacy v1 compatibility, and tamper rejection |
 | `bin/flow_freestanding` | 106,380 B | Bare-metal `@no_std` / `@kernel` compiler emitting Multiboot2 ELF64, UEFI PE32+, raw `--flat` binaries, fixed-address globals, raw-memory primitives, and full Step 7D.2 selftests (`idt`/`pmm`/`paging`/`sched`/`kcap`/`pic`/`pit`/`pci`/`ring3`/`preempt`/`ps2`/`rtc`/`ata`) |
-| `bin/flow_wasm` | 140,803 B | Self-hosted WebAssembly v1 compiler with moved `int`/`float` captures, typed callbacks and closure list/map storage, GC-managed closure environments, bounded automatic roots for closure locals before collection, and explicit `wasm_gc.root_push` roots for manual lifetime control |
+| `bin/flow_wasm` | 141,732 B | Self-hosted WebAssembly v1 compiler with moved `int`/`float` captures, typed callbacks and closure list/map storage, GC-managed closure environments, bounded automatic roots for closure locals before collection, and explicit `wasm_gc.root_push` roots for manual lifetime control |
 
 Structural callback returns support primitive lists through depth four, scalar `Option<int|float|string|bool>`, and `Option<list<T>>` payloads through list depth four for `int`, `string`, `bool`, and `float`, plus `Result<int,string>`, `Result<int,#RangeError>`, `Result<int,#MathError>`, the selected scalar `Result<float,#RangeError>`, and selected `Result<list<T>,#BoundsError>` payloads through list depth four for the same primitive types, with native/VM parity. Depth-five lists, depth-five Option/Result-list aggregates, and other unsupported Result payload combinations are rejected explicitly. Branches returning different `Result` payload types are rejected; same-payload branches are supported.
 
@@ -272,7 +272,7 @@ FLOW-CODE/
 | [doc/FREESTANDING_SPEC.md](./doc/FREESTANDING_SPEC.md) | Bare-metal `@no_std` / `@kernel` specification |
 | [doc/THREAT_MODEL_V1.md](./doc/THREAT_MODEL_V1.md) | Security scope, boundaries, and operational guidance |
 | [doc/FEATURE_MATRIX.md](./doc/FEATURE_MATRIX.md) | Canonical 223-entry feature audit (`195` Supported · `1` Partial · `27` Deferred) |
-| [doc/RELEASE_MANIFEST.md](./doc/RELEASE_MANIFEST.md) | Active 9-binary release manifest (`2,229,278` B) and SHA-256 checksums |
+| [doc/RELEASE_MANIFEST.md](./doc/RELEASE_MANIFEST.md) | Active 9-binary release manifest (`2,236,324` B) and SHA-256 checksums |
 | [doc/DONE.md](./doc/DONE.md) | Summary of completed milestones and `195` supported features |
 | [doc/ROADMAP.md](./doc/ROADMAP.md) | Open work only (`28` remaining inventory items and open Phase 5, 8 & 11 work) |
 

@@ -46,8 +46,8 @@ Successor engineers and agents should **execute these defaults directly** withou
 | Component | Repository File | Anchor / Entry Point | Responsibility in Phase 10 |
 |---|---|---|---|
 | Unified CLI driver | `compiler_fc/flow.flow` | `@run_passthrough`, `@main` | Pass `--release`, `--shield`, `--shield-seed`, `--shield-watermark`, `--symbol-map`, `--emit-interface` to `flowc` |
-| Frontend & bytecode | `compiler_fc/main.flow` | `@compile_source` (L1349), `@fnv1a64` (L60), `@main` (L6523) | Parse `@shield`, `@no_shield`, `@server_only`, `@client_only`; enforce split-logic boundary errors; emit `.flowi` interface stub; flag `@shield` functions in `.flowc` metadata |
-| Native x86-64 emitter | `compiler_fc/native_x64.flow` | `@compile_flowc_to_elf64_with_source` (L10263), `@main` (L17059) | Strip symbols; emit ARX encrypted string pool + scratch zeroize; polymorphic layout/reg/block permutation; `@shield` shuffled micro-VM emitter + dispatch loop; `LOAD R E` self-hash checks; watermark encoder |
+| Frontend & bytecode | `compiler_fc/main.flow` | `@compile_source`, `@fnv1a64`, `@main` | Parse `@shield`, `@no_shield`, `@server_only`, `@client_only`; enforce split-logic boundary errors; emit `.flowi` interface stub; flag `@shield` functions in `.flowc` metadata |
+| Native x86-64 emitter | `compiler_fc/native_x64.flow` | `@compile_flowc_to_elf64_with_source`, `@main` | Strip symbols; emit ARX encrypted string pool + scratch zeroize; polymorphic layout/reg/block permutation; `@shield` shuffled micro-VM emitter + dispatch loop; `LOAD R E` self-hash checks; watermark encoder |
 | Merged compiler rebuild | `scripts/gen-flowc.py` | Regenerates `compiler_fc/flowc.flow` | Run after any edit to `main.flow` or `native_x64.flow`, then execute fixed-point double rebuild |
 | Package distribution | `compiler_fc/flow_pkg.flow` | `pack` / `verify` commands | Support `--interface-only` bundle mode (`.flowi` + shielded binary, zero `.flow` sources) |
 | Private symbolication | `compiler_fc/flow_debug.flow` | `info` / `disasm` / `debug` | Accept optional `--symbol-map <file.symmap>` to resolve stripped addresses privately |

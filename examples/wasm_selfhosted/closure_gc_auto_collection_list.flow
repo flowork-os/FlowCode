@@ -1,0 +1,14 @@
+use io
+
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@main
+    10 -> make_adder -> retained
+    wasm_list.new 1 -> callbacks
+    wasm_list.push callbacks retained -> list_length
+    wasm_gc.collect -> io.show
+    wasm_list.get callbacks 0 -> list_callback
+    2 -> list_callback -> list_value
+    list_value -> io.show

@@ -82,8 +82,8 @@ The current artifact loader rejects malformed artifacts before execution, includ
 
 | Role | Required Tools | What It Runs |
 |---|---|---|
-| **FlowCode Compiler / Toolchain Maintainer** | Prebuilt `FLOW-CODE/bin/` toolchain + POSIX `sh` + `python3` | Rebuilds `compiler_fc/flowc.flow` to a byte-identical fixed point and runs `sh scripts/verify.sh` + `python3 scripts/conformance.py`. |
-| **FlowCode Application Author / End User** | Prebuilt `FLOW-CODE/bin/flow` toolchain only | `flow build/run/check/emit/fmt/test/debug/pkg/lsp/freestanding` and deterministic `.flowc`/`.flowpkg` artifacts. |
+| **FlowCode Compiler / Toolchain Maintainer** | Prebuilt `bin/` toolchain + POSIX `sh` + `python3` | Rebuilds `compiler_fc/flowc.flow` to a byte-identical fixed point and runs `sh scripts/verify.sh` + `python3 scripts/conformance.py`. |
+| **FlowCode Application Author / End User** | Prebuilt `bin/flow` toolchain only | `flow build/run/check/emit/fmt/test/debug/pkg/lsp/freestanding` and deterministic `.flowc`/`.flowpkg` artifacts. |
 | **Freestanding Kernel Author** | `flow_freestanding` (+ `qemu-system-x86_64` and OVMF for live boot tests) | `@no_std` / `@kernel` Multiboot2 ELF64, UEFI PE32+, and `--flat` raw binaries with zero hosted OS syscalls. |
 
 ## 5. Compatibility & Versioning Policy

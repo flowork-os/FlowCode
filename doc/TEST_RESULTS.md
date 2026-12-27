@@ -13,10 +13,22 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### 025.9.D1 — WASM Closure Tracing Contract (2026-12-27)
+
+- **Contract:** `doc/WASM_CLOSURE_TRACING_V1.md` defines closure-local, callback-parameter, `wasm_list`/`wasm_map`, generation, bounded-root, stale-handle, and positive/negative collection tracing behavior.
+- **Verification:** `python3 scripts/test-wasm-closure-tracing-contract.py` → **`WASM_CLOSURE_TRACING_CONTRACT=PASS`**; `python3 -m py_compile scripts/test-wasm-closure-tracing-contract.py` passes.
+- **Scope:** this closes the tracing contract only. Collection, call-frame implementation, reachability negatives, ownership, and cross-backend lifecycle gates remain open.
+
+### 025.9.D2 — WASM Closure Collection Roots (2026-12-27)
+
+- **Regression:** list-only and map-only fixtures store one closure, collect it, retrieve it, and invoke it without source-level `root_push`. The implementation registers the first collection closure through the existing generation-tagged GC root stack and skips implicit registration when explicit roots are already in use.
+- **Verification:** fixed-point rebuild passes byte-identically; verification passes 12/12, conformance passes 134/134 examples and 195/195 supported probes, fuzz passes 220/220 with zero crashes, and checksum/W^X pass 9/9. `bin/flow_wasm` is 141,732 B (SHA-256 `5b9cdf1a514d66026cf3e9066b73f036400b8ea1d9cb1d7a7690eb2273dc098d`).
+- **Scope:** this closes collection-root setup for first closure list/map entries only. Replacement/deletion reachability, call-frame tracing, and complete ownership/lifecycle parity remain open under D3–D5.
+
 ### Wave 121 — WASM Closure-Local Automatic Roots (`#025.9`, 2026-12-27)
 
 - **Regression:** `flow_wasm` tracks closure local names and emits bounded automatic root push/pop pairs around `wasm_gc.collect`. `closure_gc_auto_local_root.flow` creates an adder closure, collects with no source-level `root_push`, and verifies it remains callable (`12`) plus a live collection count (`1`). Explicit `root_push/root_pop` remains an override and preserves existing UAF/stale-root behavior.
-- **Verification:** `bash scripts/rebuild_flowc.sh` passes byte-identical fixed-point rebuilds and **12/12** verification gates (Phase 1 **11/11**, Phase 2 **122/122**); conformance passes **134/134** examples, **195/195** supported probes, and **60** WASM closure negative cases; fuzz passes **220/220** with zero crashes. Checksum/W^X checks pass **9/9**. `bin/flow_wasm` is **140,803 B** (SHA-256 `54d446e271937262dcdb8285689e65c2729fa9b1b3d317f07267aab74a754cd2`); `bin/flowc` remains **1,526,670 B**; all nine binaries total **2,235,395 B**.
+- **Verification:** `bash scripts/rebuild_flowc.sh` passes byte-identical fixed-point rebuilds and **12/12** verification gates (Phase 1 **11/11**, Phase 2 **122/122**); conformance passes **134/134** examples, **195/195** supported probes, and **60** WASM closure negative cases; fuzz passes **220/220** with zero crashes. Checksum/W^X checks pass **9/9**. `bin/flow_wasm` is **141,732 B** (SHA-256 `5b9cdf1a514d66026cf3e9066b73f036400b8ea1d9cb1d7a7690eb2273dc098d`); `bin/flowc` remains **1,526,670 B**; all nine binaries total **2,236,324 B**.
 - **Scope:** this adds only closure-local root tracking before GC collection. Call frames, collection contents, exact scope ownership, automatic collection tracing, broader capture/return parity, and complete lifecycle/error-path acceptance remain open; `#025` stays **PARTIAL**.
 
 ### FO-1.2 — WASM Closure-Map Removal Lifecycle (2026-12-27)
@@ -1757,7 +1769,7 @@ Canonical log for active verification runs, conformance checks, and memory measu
   - `implicit_ret_then_map`: exact parity (`'[2, 4, 6]'`).
   - `fallback_2args` (`'37'`) & `fallback_wave52` (`'5'`): exact parity regression PASS.
   - `conformance.py`: zero regressions (`SUPPORTED_193_CONFORMANCE=OK covered=193/193`, `WASM_SELFHOSTED=OK`, `FEATURE_MATRIX total=221 supported=193 partial=1 deferred=27`).
-- **Tooling & Docs:** added `scripts/rebuild_flowc.sh` (`sh -n` OK), `.github/workflows/verify.yml` (structural check OK), and `doc/B6_MEMORY_TRAITS_RFC.md` (draft 3-tier plan; no `FEATURE_MATRIX.md` status flipped).
+- **Tooling & Docs:** added `scripts/rebuild_flowc.sh` (`sh -n` OK) and `doc/B6_MEMORY_TRAITS_RFC.md` (draft 3-tier plan; no `FEATURE_MATRIX.md` status flipped). Hosted `.github/workflows/verify.yml` automation remains open.
 
 ### 2026-12-24 — `flow_debug` `option.*` Helpers & `math.clamp` Error Parity
 

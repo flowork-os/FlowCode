@@ -1,0 +1,14 @@
+use io
+
+@make_adder offset:int
+    closure value:int move offset:int => value + offset -> add
+    add -> back
+
+@main
+    10 -> make_adder -> retained
+    wasm_map.new 1 -> callback_map
+    wasm_map.set callback_map 1 retained -> map_length
+    wasm_gc.collect -> io.show
+    wasm_map.get callback_map 1 -> map_callback
+    2 -> map_callback -> map_value
+    map_value -> io.show

@@ -813,6 +813,13 @@ use debug
     body -> push_u8 11 -> body
     body -> back
 
+@wm_emit_collection_root_push body:list<int>
+    // Expects g4 = generation-tagged closure handle.
+    body -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 1024 -> push_u8 79 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> body
+    body -> push_u8 65 -> push_sleb 16384 -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 8 -> push_u8 108 -> push_u8 106 -> push_u8 35 -> push_uleb 4 -> push_u8 55 -> push_uleb 3 -> push_uleb 0 -> body
+    body -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 1 -> push_u8 106 -> push_u8 36 -> push_uleb 7 -> body
+    body -> back
+
 @wm_emit_gc_collect body:list<int>
     // 1. Mark phase: for each root in [16384 .. 16384 + gc_root_sp*8)
     body -> push_u8 65 -> push_sleb 0 -> push_u8 36 -> push_uleb 10 -> body
@@ -1151,6 +1158,7 @@ use debug
         empty_int_map -> str_ptr_map
         empty_int_map -> str_len_map
         empty_bytes -> closure_local_names
+        0 -> set has_explicit_root
         lines -> collections.at sl | "" -> hdr_line
         hdr_line -> text.trim -> hdr_t
         hdr_t -> text.remove 0 | "" -> hdr_d
@@ -1940,6 +1948,9 @@ use debug
                                     body -> push_u8 35 -> push_uleb 3 -> push_u8 66 -> push_sleb 0 -> push_u8 83 -> push_u8 35 -> push_uleb 3 -> push_u8 35 -> push_uleb 1 -> push_u8 41 -> push_uleb 3 -> push_uleb 0 -> push_u8 89 -> push_u8 114 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> body
                                     body -> push_u8 35 -> push_uleb 1 -> push_u8 41 -> push_uleb 3 -> push_uleb 16 -> push_u8 167 -> body
                                     body -> push_u8 35 -> push_uleb 3 -> push_u8 167 -> push_u8 65 -> push_sleb 8 -> push_u8 108 -> push_u8 106 -> body
+                                    wl_list_kind == 0 and wl_value_is_closure != 0 and has_explicit_root == 0
+                                        yes ->
+                                            body -> wm_emit_collection_root_push -> body
                                     body -> push_u8 35 -> push_uleb 4 -> push_u8 55 -> push_uleb 3 -> push_uleb 0 -> body
                                     body -> push_u8 35 -> push_uleb 4 -> body
                                     wl_value_is_closure != 0
@@ -2031,6 +2042,9 @@ use debug
                                     body -> push_u8 35 -> push_uleb 1 -> push_u8 35 -> push_uleb 2 -> push_u8 173 -> push_u8 55 -> push_uleb 3 -> push_uleb 16 -> body
                                     body -> push_u8 11 -> body
                                     // store val at data_ptr + len * 8
+                                    wl_list_kind == 0 and wl_value_is_closure != 0 and has_explicit_root == 0
+                                        yes ->
+                                            body -> wm_emit_collection_root_push -> body
                                     body -> push_u8 35 -> push_uleb 1 -> push_u8 41 -> push_uleb 3 -> push_uleb 16 -> push_u8 167 -> body
                                     body -> push_u8 35 -> push_uleb 1 -> push_u8 41 -> push_uleb 3 -> push_uleb 0 -> push_u8 167 -> push_u8 65 -> push_sleb 8 -> push_u8 108 -> push_u8 106 -> body
                                     body -> push_u8 35 -> push_uleb 4 -> push_u8 55 -> push_uleb 3 -> push_uleb 0 -> body
@@ -2368,6 +2382,9 @@ use debug
                                             body -> push_u8 32 -> push_uleb w36_s1 -> push_u8 167 -> push_u8 36 -> push_uleb 1 -> body
                                             body -> wm_arg_i64 w36_i2 w36_v2 -> push_u8 36 -> push_uleb 3 -> body
                                             body -> wm_arg_i64 w36_i3 w36_v3 -> push_u8 36 -> push_uleb 4 -> body
+                                            w36_map_kind == 0 and w36_value_is_closure != 0 and has_explicit_root == 0
+                                                yes ->
+                                                    body -> wm_emit_collection_root_push -> body
                                             body -> wm_emit_map_set -> body
                                             w36_value_is_closure != 0
                                                 yes ->
@@ -2396,6 +2413,7 @@ use debug
                                             toks -> collections.at 1 | "" -> w36_a1
                                             loc_map -> collections.get_or w36_a1 0 -> w36_s1
                                             loc_auto_root_suppressed -> collections.put w36_a1 1 -> loc_auto_root_suppressed
+                                            1 -> set has_explicit_root
                                             body -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 1024 -> push_u8 79 -> push_u8 4 -> push_u8 64 -> push_u8 0 -> push_u8 11 -> body
                                             body -> push_u8 65 -> push_sleb 16384 -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 8 -> push_u8 108 -> push_u8 106 -> push_u8 32 -> push_uleb w36_s1 -> push_u8 55 -> push_uleb 3 -> push_uleb 0 -> body
                                             body -> push_u8 35 -> push_uleb 7 -> push_u8 65 -> push_sleb 1 -> push_u8 106 -> push_u8 36 -> push_uleb 7 -> body

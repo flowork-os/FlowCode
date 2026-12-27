@@ -1031,6 +1031,18 @@ def run_wasm_selfhosted_check(td: str):
     closure_gc_float_rooted_out = os.path.join(
         td, "closure_gc_float_rooted_retention.wasm"
     )
+    closure_gc_auto_collection_list_in = os.path.join(
+        wdir, "closure_gc_auto_collection_list.flow"
+    )
+    closure_gc_auto_collection_list_out = os.path.join(
+        td, "closure_gc_auto_collection_list.wasm"
+    )
+    closure_gc_auto_collection_map_in = os.path.join(
+        wdir, "closure_gc_auto_collection_map.flow"
+    )
+    closure_gc_auto_collection_map_out = os.path.join(
+        td, "closure_gc_auto_collection_map.wasm"
+    )
     closure_gc_auto_local_root_in = os.path.join(
         wdir, "closure_gc_auto_local_root.flow"
     )
@@ -1213,6 +1225,8 @@ def run_wasm_selfhosted_check(td: str):
         (closure_gc_lifecycle_in, closure_gc_lifecycle_out),
         (closure_gc_rooted_in, closure_gc_rooted_out),
         (closure_gc_float_rooted_in, closure_gc_float_rooted_out),
+        (closure_gc_auto_collection_list_in, closure_gc_auto_collection_list_out),
+        (closure_gc_auto_collection_map_in, closure_gc_auto_collection_map_out),
         (closure_gc_auto_local_root_in, closure_gc_auto_local_root_out),
         (closure_gc_uaf_in, closure_gc_uaf_out),
         (closure_gc_stale_reuse_in, closure_gc_stale_reuse_out),
@@ -1530,6 +1544,38 @@ def run_wasm_selfhosted_check(td: str):
             f"rc={closure_gc_float_rooted_run.returncode} "
             f"out={closure_gc_float_rooted_run.stdout!r} "
             f"err={closure_gc_float_rooted_run.stderr!r}"
+        )
+        closure_gc_auto_collection_list_run = subprocess.run(
+            [node_bin, runner, closure_gc_auto_collection_list_out],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert (
+            closure_gc_auto_collection_list_run.returncode == 0
+            and '"rc":0,"out":["1","12"]'
+            in closure_gc_auto_collection_list_run.stdout
+        ), (
+            f"WASM automatic closure-list root output mismatch: "
+            f"rc={closure_gc_auto_collection_list_run.returncode} "
+            f"out={closure_gc_auto_collection_list_run.stdout!r} "
+            f"err={closure_gc_auto_collection_list_run.stderr!r}"
+        )
+        closure_gc_auto_collection_map_run = subprocess.run(
+            [node_bin, runner, closure_gc_auto_collection_map_out],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert (
+            closure_gc_auto_collection_map_run.returncode == 0
+            and '"rc":0,"out":["1","12"]'
+            in closure_gc_auto_collection_map_run.stdout
+        ), (
+            f"WASM automatic closure-map root output mismatch: "
+            f"rc={closure_gc_auto_collection_map_run.returncode} "
+            f"out={closure_gc_auto_collection_map_run.stdout!r} "
+            f"err={closure_gc_auto_collection_map_run.stderr!r}"
         )
         closure_gc_auto_local_root_run = subprocess.run(
             [node_bin, runner, closure_gc_auto_local_root_out],
