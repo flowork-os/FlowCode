@@ -1,0 +1,126 @@
+use debug
+use io
+use net
+use result
+
+@main
+    0 -> net.tcp_listen -> listener_result
+    listener_result -> result.unwrap -> listener
+    listener -> net.tcp_port -> port_result
+    port_result -> result.unwrap -> port
+
+    port -> net.tcp_connect -> client1_result
+    client1_result -> result.unwrap -> client1
+    port -> net.tcp_connect -> client2_result
+    client2_result -> result.unwrap -> client2
+    listener -> net.tcp_accept -> server1_result
+    server1_result -> result.unwrap -> server1
+    listener -> net.tcp_accept -> server2_result
+    server2_result -> result.unwrap -> server2
+
+    [server1, server2] -> net.poll_readable_many 25 -> idle_result
+    idle_result -> result.unwrap -> idle_mask
+    idle_mask != 0
+        yes ->
+            "multi poll reported idle sockets ready" -> debug.fail
+
+    client2 -> net.send "two" -> sent2_result
+    sent2_result -> result.unwrap -> sent2
+    sent2 != 3
+        yes ->
+            "multi poll setup sent a partial second payload" -> debug.fail
+    [server1, server2] -> net.poll_readable_many 1000 -> second_ready_result
+    second_ready_result -> result.unwrap -> second_mask
+    second_mask != 2
+        yes ->
+            "multi poll returned a wrong second-descriptor bit" -> debug.fail
+
+    client1 -> net.send "one" -> sent1_result
+    sent1_result -> result.unwrap -> sent1
+    sent1 != 3
+        yes ->
+            "multi poll setup sent a partial first payload" -> debug.fail
+    [server1, server2] -> net.poll_readable_many 1000 -> both_ready_result
+    both_ready_result -> result.unwrap -> both_mask
+    both_mask != 3
+        yes ->
+            "multi poll did not report both ready descriptors" -> debug.fail
+
+    server1 -> net.recv 8 -> received1_result
+    received1_result -> result.unwrap -> received1
+    received1 != "one"
+        yes ->
+            "multi poll first socket returned a different payload" -> debug.fail
+    server2 -> net.recv 8 -> received2_result
+    received2_result -> result.unwrap -> received2
+    received2 != "two"
+        yes ->
+            "multi poll second socket returned a different payload" -> debug.fail
+
+    client1 -> net.send "duplicate" -> duplicate_sent_result
+    duplicate_sent_result -> result.unwrap -> duplicate_sent
+    duplicate_sent != 9
+        yes ->
+            "multi poll duplicate setup sent a partial payload" -> debug.fail
+    [server1, server1] -> net.poll_readable_many 1000 -> duplicate_result
+    duplicate_result -> result.unwrap -> duplicate_mask
+    duplicate_mask != 3
+        yes ->
+            "multi poll did not preserve duplicate descriptor positions" -> debug.fail
+    [server1] -> set max_fds
+    loop 62
+        max_fds -> collections.add server1 -> set max_fds
+    max_fds -> net.poll_readable_many 1000 -> max_result
+    max_result -> result.unwrap -> max_mask
+    max_mask != 9223372036854775807
+        yes ->
+            "multi poll failed at the 63-descriptor bound" -> debug.fail
+    server1 -> net.recv 16 -> duplicate_received_result
+    duplicate_received_result -> result.unwrap -> duplicate_received
+    duplicate_received != "duplicate"
+        yes ->
+            "multi poll duplicate probe received a different payload" -> debug.fail
+
+    [] -> net.poll_readable_many 25 -> empty_result
+    empty_result -> result.is_err -> empty_rejected
+    empty_rejected == false
+        yes ->
+            "multi poll accepted an empty descriptor list" -> debug.fail
+    [-1] -> net.poll_readable_many 25 -> invalid_result
+    invalid_result -> result.is_err -> invalid_rejected
+    invalid_rejected == false
+        yes ->
+            "multi poll accepted a negative descriptor" -> debug.fail
+    [2147483648] -> net.poll_readable_many 25 -> overflow_result
+    overflow_result -> result.is_err -> overflow_rejected
+    overflow_rejected == false
+        yes ->
+            "multi poll accepted an out-of-range descriptor" -> debug.fail
+    [server1] -> net.poll_readable_many 0 -> zero_timeout_result
+    zero_timeout_result -> result.is_err -> zero_timeout_rejected
+    zero_timeout_rejected == false
+        yes ->
+            "multi poll accepted a zero timeout" -> debug.fail
+    [server1] -> net.poll_readable_many 60001 -> long_timeout_result
+    long_timeout_result -> result.is_err -> long_timeout_rejected
+    long_timeout_rejected == false
+        yes ->
+            "multi poll accepted an oversized timeout" -> debug.fail
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63] -> net.poll_readable_many 25 -> too_many_result
+    too_many_result -> result.is_err -> too_many_rejected
+    too_many_rejected == false
+        yes ->
+            "multi poll accepted more than 63 descriptors" -> debug.fail
+
+    client1 -> net.close -> close_client1_result
+    close_client1_result -> result.unwrap -> close_client1
+    client2 -> net.close -> close_client2_result
+    close_client2_result -> result.unwrap -> close_client2
+    server1 -> net.close -> close_server1_result
+    close_server1_result -> result.unwrap -> close_server1
+    server2 -> net.close -> close_server2_result
+    close_server2_result -> result.unwrap -> close_server2
+    listener -> net.close -> close_listener_result
+    close_listener_result -> result.unwrap -> close_listener
+
+    "NET_POLL_READABLE_MANY_OK" -> io.show

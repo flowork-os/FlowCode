@@ -47,7 +47,7 @@ bin/flow_debug                         syscalls + mark-sweep GC)
 
 1. **Zero runtime dependencies:** Every binary in `bin/` is a static two-segment W^X Linux `x86_64` ELF64 executable (`ET_EXEC`, `EM_X86_64`) with no dynamic linker, no `DT_NEEDED`, and no external libc dependency.
    Native programs also remain static unless they explicitly declare the partial `#[extern("C")]` import subset; that Linux x86-64 path dynamically links `libc.so.6` and is not used by FloworkOS.
-2. **Self-hosted fixed point:** `bin/flowc` compiles its own merged source (`compiler_fc/flowc.flow`, `2,489,101` B) into a byte-identical binary.
+2. **Self-hosted fixed point:** `bin/flowc` compiles its own merged source (`compiler_fc/flowc.flow`, `2,510,383` B) into a byte-identical binary.
 3. **Explicit capabilities & failure semantics:** Side effects flow through explicit standard-library modules (`io`, `fs`, `sys`, `debug`). Errors and absence are represented explicitly via `Option<T>` and `Result<T, E>` with `| propagate` or lazy fallbacks.
 4. **Strict freestanding isolation:** Hardware intrinsics (`port.*`, `mmio.*`, `cpu.*`) and fixed-address `@global` bindings exist exclusively inside `flow_freestanding`; hosted OS modules and syscalls are rejected at compile time. Global bindings alias caller-selected physical addresses and do not allocate or validate the kernel memory map.
 5. **Deterministic outputs:** `.flowc` (`FLWC` v1/v2), formatted source (`flow_fmt`), and `.flowpkg` (`FLPK` v2 with v1 compatibility) use canonical encoding/order and integrity checks.
@@ -56,14 +56,14 @@ bin/flow_debug                         syscalls + mark-sweep GC)
 
 ## 2. Active Repository & Module Inventory
 
-### 2.1 Self-Hosted Sources (`compiler_fc/`, total `97,301` lines including generated `flowc.flow`)
+### 2.1 Self-Hosted Sources (`compiler_fc/`, total `97,799` lines including generated `flowc.flow`)
 
 | File | Lines | Size (B) | Responsibility |
 |---|---:|---:|---|
 | `compiler_fc/flow.flow` | 243 | 14,170 | Unified CLI dispatcher (`bin/flow`); resolves sibling tools and routes compiler, formatter, test, debugger, package, LSP, and freestanding commands. |
-| `compiler_fc/flowc.flow` | 41,518 | 2,490,594 | Merged self-hosted compiler (`main.flow` + `native_x64.flow`) generated via `scripts/gen-flowc.py`. |
+| `compiler_fc/flowc.flow` | 41,748 | 2,510,383 | Merged self-hosted compiler (`main.flow` + `native_x64.flow`) generated via `scripts/gen-flowc.py`. |
 | `compiler_fc/main.flow` | 14,413 | 998,317 | Lexer, indentation-aware parser, module loader, type checker, compile-time preprocessing (Waves 39–106 closure lowering, exact structural returns including depth-four primitive lists, scalar `Option<float>` and selected `Result<float,#RangeError>`, bounded depth-four `Option<list<list<list<list<T>>>>>`, and selected `Result<list<T>,#BoundsError>` through depth-four list payloads for primitive element types; concrete environment tracking through homogeneous list/map storage and aliases, including callback-type propagation after list retrieval, `set` list aliases, and validated map `get_or`; move-capture validation), and deterministic `FLWC v1`/`v2` bytecode emitter with partial zero-argument C import declarations. Other Option/Result aggregates and closure-container forms remain explicit boundaries. |
-| `compiler_fc/native_x64.flow` | 26,510 | 1,473,791 | Native Linux `x86_64` ELF64 backend and runtime/GC emitter; includes the partial dynamic C-import path (`libc.so.6`, ELF hash/symbol tables, PLT/GOT and RELA relocations), `fs.sync_filesystem` with a directory-only `openat2` handle and Linux `syncfs(2)`, fixed-command `sys.poweroff` via Linux `reboot(2)` with kernel-enforced `CAP_SYS_BOOT`, plus optimization passes, execution-budget support, generation-checked revocable file handles, six-round closure return/error inference, and preserved Result-list element types through `collections.take`/`skip` and user-function returns. |
+| `compiler_fc/native_x64.flow` | 26,663 | 1,486,608 | Native Linux `x86_64` ELF64 backend and runtime/GC emitter; includes bounded single- and multi-descriptor socket readiness polling, the partial dynamic C-import path (`libc.so.6`, ELF hash/symbol tables, PLT/GOT and RELA relocations), `fs.sync_filesystem` with a directory-only `openat2` handle and Linux `syncfs(2)`, fixed-command `sys.poweroff` via Linux `reboot(2)` with kernel-enforced `CAP_SYS_BOOT`, plus optimization passes, execution-budget support, generation-checked revocable file handles, six-round closure return/error inference, and preserved Result-list element types through `collections.take`/`skip` and user-function returns. |
 | `compiler_fc/flow_fmt.flow` | 288 | 8,854 | Deterministic 4-space indentation formatter. |
 | `compiler_fc/flow_test.flow` | 267 | 9,840 | Native test runner for `#[test]` and `@test_*` functions. |
 | `compiler_fc/flow_debug.flow` | 6,486 | 565,921 | `.flowc` inspector, disassembler, VM, interactive debugger, and symbolication; includes map initialization for `collections.map_new`, closure-map value transport, float-bit preservation, finite-float formatting, float `math.clamp`, `Option<float>` and selected `Result<float,#RangeError>` unwrap/expect, distinct runtime tagging for `Option<list<T>>` while preserving the legacy `Option<Unit>` tag, and explicit rejection of native C imports in VM/debug modes. |
@@ -72,12 +72,12 @@ bin/flow_debug                         syscalls + mark-sweep GC)
 | `compiler_fc/flow_freestanding.flow` | 1,799 | 90,229 | Freestanding `@no_std` / `@kernel` compiler for Multiboot2, PVH, UEFI PE32+, raw `--flat`, fixed-address globals, and isolated raw-memory primitives. |
 | `compiler_fc/flow_wasm.flow` | 3,097 | 208,421 | Self-hosted WebAssembly v1 compiler with objects, maps, mark-sweep GC, bounded integer/float closure captures and moved-float arithmetic, typed callbacks and collection parameters, alias-aware closure storage, and generation-tagged GC-managed closure handles with explicit-root validation. |
 
-### 2.2 Prebuilt Release Toolchain (`bin/`, total `2,256,426` B)
+### 2.2 Prebuilt Release Toolchain (`bin/`, total `2,276,915` B)
 
 | Binary | Size (B) | SHA-256 |
 |---|---:|---|
 | `bin/flow` | 17,819 | `2f85256b37878a56ba9115fb6cec2878a0cf25b1e7d91d09d06f1333f4733fc3` |
-| `bin/flowc` | 1,546,463 | `4eafb119e7be48b3bc556c3e07e9263126d3aae8aef32f9347f825dee3d262d3` |
+| `bin/flowc` | 1,566,952 | `dbc2b0d2125dd865ec4445a7c0270e98951bffb3d4f13384773051675dc6156d` |
 | `bin/flow_fmt` | 17,227 | `9c1a91ff8c708f0356b98e3d61413076552335c79a328933744d8eaae268c405` |
 | `bin/flow_test` | 25,147 | `e6e3926febaacf114d0e71bb4faf0d83918cf5e8ad0e9fe7054acec016568a9e` |
 | `bin/flow_debug` | 284,068 | `5ba44cfb2f826f66b3582761858e8fad1f0caeb63a5d44746063db113bcc8b62` |
@@ -177,7 +177,7 @@ With no C imports, the ELF has only the two `PT_LOAD` headers and no dynamic lin
 
 `sys_read` (`0`), `sys_write` (`1`), `sys_close` (`3`), `sys_stat` (`4`), `sys_lstat` (`6`), `sys_mmap` (`9`), `sys_munmap` (`11`), `sys_rename` (`82`), `sys_mkdir` (`83`), `sys_rmdir` (`84`), `sys_unlink` (`87`), `sys_socket` (`41`), `sys_connect` (`42`), `sys_sendto` (`44`), `sys_recvfrom` (`45`), `sys_bind` (`49`), `sys_listen` (`50`), `sys_getsockname` (`51`), `sys_setsockopt` (`54`), `sys_getdents64` (`217`), `sys_clock_gettime` (`228`), `sys_accept4` (`288`), `sys_openat` (`257` with `O_NOFOLLOW` on writes), `sys_reboot` (`169`, fixed `POWER_OFF`, kernel-enforced `CAP_SYS_BOOT`), `sys_exit` (`60`).
 
-The native `net.*` runtime is gated by `BIT_NET = 256`, binds sockets to loopback, and applies mandatory two-second send/receive timeouts and `SOCK_CLOEXEC`. TCP and UDP text sends validate packed UTF-8 bytes before the syscall; receives validate bytes before constructing an `Ok(string)`. Invalid UTF-8 returns a structured `Err`; embedded NUL remains valid. Binary socket transport requires a separate bounded byte API. The existing `os_str.is_utf8` helper accepts `list<int>`, so the socket runtime uses its own packed-string validator.
+The native `net.*` runtime is gated by `BIT_NET = 256`, binds sockets to loopback, and applies mandatory two-second send/receive timeouts and `SOCK_CLOEXEC`. TCP and UDP text sends validate packed UTF-8 bytes before the syscall; receives validate bytes before constructing an `Ok(string)`. Invalid UTF-8 returns a structured `Err`; embedded NUL remains valid. Binary socket transport requires a separate bounded byte API. The existing `os_str.is_utf8` helper accepts `list<int>`, so the socket runtime uses its own packed-string validator. Native Linux x86-64 also provides `net.poll_readable_many(fds: list<int>, timeout_ms: int) -> Result<int,#IoError>` using `poll(2)` with a maximum of 63 descriptors and timeout `1..=60000` ms. Success returns a bitmask indexed by input position (or zero on timeout); invalid descriptors/bounds and syscall errors return `Err`, and interrupted calls are not retried. WASM denies this host networking capability.
 
 The native file runtime keeps 64 records of 32 bytes in a 4 KiB mapping and stores 64 generation counters in the remaining table area. A public handle is `generation * 64 + slot + 1`; handle operations resolve both the slot and generation and reject inactive or stale tokens. Handles are copyable aliases, so `fs.close` invalidates every alias; a reused slot receives a new generation. Explicit close remains the normal resource policy, with close-all cleanup on process exit. This prevents a captured stale handle from affecting a later file but does not provide unique ownership or deterministic `Drop`.
 

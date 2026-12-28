@@ -259,6 +259,31 @@ use debug
         yes ->
             "net.poll_readable timeout_ms must be an int" -> debug.fail
 
+@validate_net_poll_many_call arg_types:list<int> argc:int
+    argc != 2
+        yes ->
+            "net.poll_readable_many expects exactly two arguments" -> debug.fail
+    arg_types -> collections.count -> type_count
+    type_count < 2
+        yes ->
+            "net.poll_readable_many requires list<int> fds and int timeout_ms" -> debug.fail
+    type_count - 2 -> fds_idx
+    arg_types -> collections.at fds_idx | 0 -> fds_type
+    fds_type != 20 and fds_type != 4
+        yes ->
+            "net.poll_readable_many fds must be a list<int>" -> debug.fail
+    type_count - 1 -> timeout_idx
+    arg_types -> collections.at timeout_idx | 0 -> timeout_type
+    timeout_type != 1
+        yes ->
+            "net.poll_readable_many timeout_ms must be an int" -> debug.fail
+
+@emit_rt_net_poll_many code0:list<int>
+    code0 -> set out
+    [85, 72, 137, 229, 72, 129, 236, 64, 2, 0, 0, 72, 137, 125, 248, 72, 137, 117, 240, 72, 133, 255, 15, 132, 25, 1, 0, 0, 72, 139, 71, 8, 72, 133, 192, 15, 132, 12, 1, 0, 0, 72, 131, 248, 63, 15, 135, 14, 1, 0, 0, 72, 137, 69, 232, 72, 139, 7, 72, 133, 192, 15, 132, 242, 0, 0, 0, 72, 137, 69, 224, 72, 139, 69, 240, 72, 131, 248, 1, 15, 140, 224, 0, 0, 0, 72, 61, 96, 234, 0, 0, 15, 143, 212, 0, 0, 0, 72, 199, 69, 216, 0, 0, 0, 0, 72, 139, 77, 216, 72, 59, 77, 232, 115, 57, 72, 139, 125, 224, 72, 139, 4, 207, 72, 133, 192, 15, 136, 201, 0, 0, 0, 72, 61, 255, 255, 255, 127, 15, 135, 189, 0, 0, 0, 72, 141, 148, 205, 208, 253, 255, 255, 137, 2, 102, 199, 66, 4, 1, 0, 102, 199, 66, 6, 0, 0, 72, 255, 69, 216, 235, 189, 72, 141, 189, 208, 253, 255, 255, 72, 139, 117, 232, 72, 139, 85, 240, 184, 7, 0, 0, 0, 15, 5, 72, 133, 192, 15, 136, 142, 0, 0, 0, 116, 90, 72, 199, 69, 216, 0, 0, 0, 0, 72, 199, 69, 208, 0, 0, 0, 0, 72, 139, 77, 216, 72, 59, 77, 232, 115, 48, 72, 141, 148, 205, 208, 253, 255, 255, 15, 183, 66, 6, 169, 32, 0, 0, 0, 117, 83, 169, 25, 0, 0, 0, 116, 16, 72, 139, 77, 216, 184, 1, 0, 0, 0, 72, 211, 224, 72, 9, 69, 208, 72, 255, 69, 216, 235, 198, 191, 1, 0, 0, 0, 72, 139, 117, 208, 232, 0, 0, 0, 0, 201, 195, 191, 1, 0, 0, 0, 49, 246, 232, 0, 0, 0, 0, 201, 195, 191, 22, 0, 0, 0, 232, 0, 0, 0, 0, 201, 195, 191, 7, 0, 0, 0, 232, 0, 0, 0, 0, 201, 195, 191, 9, 0, 0, 0, 232, 0, 0, 0, 0, 201, 195, 72, 247, 216, 72, 137, 199, 232, 0, 0, 0, 0, 201, 195] -> code0
+    push_bytes out code0 -> out
+    out -> back
+
 @put_u64_patch patches0:list<int> pos:int val:int
     patches0 -> set patches
     0 -> set i
@@ -11088,6 +11113,7 @@ use debug
     list_has_int live 181 -> h_nt181
     list_has_int live 182 -> h_nt182
     list_has_int live 212 -> h_nt212
+    list_has_int live 213 -> h_nt213
     h_nt174 or h_nt175 -> h_nt_a
     h_nt176 or h_nt177 -> h_nt_b
     h_nt178 or h_nt179 -> h_nt_c
@@ -11097,6 +11123,7 @@ use debug
     h_nt_ab or h_nt_cd -> h_nt_abcd
     h_nt_abcd or h_nt182 -> h_nt_abcd_182
     h_nt_abcd_182 or h_nt212 -> h_nt_any
+    h_nt_any or h_nt213 -> h_nt_any
     h_nt_any
         yes ->
             add_int_unique live 174 -> live
@@ -11110,6 +11137,10 @@ use debug
             add_int_unique live 182 -> live
             add_int_unique live 212 -> live
             add_int_unique live 9 -> live
+    h_nt213
+        yes ->
+            add_int_unique live 13 -> live
+            add_int_unique live 38 -> live
     // Wave 37: rc (#158) and refcell (#160) blob (183..196)
     list_has_int live 183 -> h_rc183
     list_has_int live 184 -> h_rc184
@@ -13317,6 +13348,7 @@ use debug
                                 bytes_eq_str data pms2 pml2 "udp_recv" -> pis_nt_ur
                                 bytes_eq_str data pms2 pml2 "close" -> pis_nt_cl
                                 bytes_eq_str data pms2 pml2 "poll_readable" -> pis_nt_pr
+                                bytes_eq_str data pms2 pml2 "poll_readable_many" -> pis_nt_pm
                                 bytes_eq_str data pms2 pml2 "validate" -> pis_cstr_val
                                 bytes_eq_str data pms2 pml2 "len" -> pis_cstr_len
                                 bytes_eq_str data pms2 pml2 "from_string" -> pis_cstr_from
@@ -13943,6 +13975,9 @@ use debug
                                     yes ->
                                         53 -> pr_t
                                 pis_net and pis_nt_pr
+                                    yes ->
+                                        21 -> pr_t
+                                pis_net and pis_nt_pm
                                     yes ->
                                         21 -> pr_t
                                 pis_rc and pis_at_new
@@ -18162,6 +18197,7 @@ use debug
                             bytes_eq_str data mem_st mem_ln "udp_recv" -> is_nt_ur
                             bytes_eq_str data mem_st mem_ln "close" -> is_nt_cl
                             bytes_eq_str data mem_st mem_ln "poll_readable" -> is_nt_pr
+                            bytes_eq_str data mem_st mem_ln "poll_readable_many" -> is_nt_pm
                             bytes_eq_str data mem_st mem_ln "validate" -> is_cstr_val
                             bytes_eq_str data mem_st mem_ln "len" -> is_cstr_len
                             bytes_eq_str data mem_st mem_ln "from_string" -> is_cstr_from
@@ -21203,6 +21239,20 @@ use debug
                                     code -> push_u32 0 -> code
                                     rt_call_pos -> collections.add cp -> rt_call_pos
                                     rt_call_id -> collections.add 212 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    ty_stack -> collections.add 21 -> ty_stack
+                                    true -> handled
+
+                            is_net and is_nt_pm
+                                yes ->
+                                    validate_net_poll_many_call ty_stack od
+                                    ty_stack -> collections.remove_last -> collections.remove_last -> ty_stack
+                                    code -> push_u8 94 -> push_u8 95 -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 213 -> rt_call_id
                                     code -> push_u8 80 -> code
                                     ty_stack -> collections.add 21 -> ty_stack
                                     true -> handled
@@ -25860,6 +25910,21 @@ use debug
             emit_rt_fs_mount code rt_str_to_cstr rt_wrap_tag rt_err_io_mount -> code
     rt_offs -> collections.add rt_fs_mount -> rt_offs
     rt_offs -> collections.add rt_err_io_mount -> rt_offs
+    rt_offs -> collections.add rt_nt_us_raw -> rt_offs
+    // The single-descriptor helper is stored; reuse the network temp for id 213.
+    list_has_int rt_live 213 -> rt_nt_us
+    rt_nt_us
+        yes ->
+            code -> collections.count -> rt_nt_us_raw
+            emit_rt_net_poll_many code -> code
+            put_rel32_patch_from_offsets patches rt_nt_us_raw 289 rt_wrap_tag 0 -> patches
+            put_rel32_patch_from_offsets patches rt_nt_us_raw 303 rt_wrap_tag 0 -> patches
+            put_rel32_patch_from_offsets patches rt_nt_us_raw 315 rt_make_err_io 0 -> patches
+            put_rel32_patch_from_offsets patches rt_nt_us_raw 327 rt_make_err_io 0 -> patches
+            put_rel32_patch_from_offsets patches rt_nt_us_raw 339 rt_make_err_io 0 -> patches
+            put_rel32_patch_from_offsets patches rt_nt_us_raw 352 rt_make_err_io 0 -> patches
+        no ->
+            0 -> set rt_nt_us_raw
     rt_offs -> collections.add rt_nt_us_raw -> rt_offs
     0 - 1 -> set sh_init_len_fix
     0 - 1 -> set sh_init_bss_fix

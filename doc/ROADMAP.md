@@ -54,7 +54,6 @@ callbacks without stale invocation or unbounded retention.
 ### FO-2 — Add owned descriptors and local IPC
 
 - [ ] Add Unix-domain stream and datagram sockets plus nonblocking accept/read/write and partial-I/O handling.
-- [ ] Extend the single-descriptor `net.poll_readable` primitive with multi-descriptor `poll`/`epoll` readiness snapshots and explicit interruption/edge-case behavior.
 
 **Lulus jika:** one process can accept, exchange bounded framed messages with, and cleanly disconnect multiple FlowCode clients under negative and timeout tests.
 
@@ -181,7 +180,7 @@ Goal: preserve FlowCode's **tiny static binaries**, **fast cold startup**, and *
 
 ## Phase 11 — Polyglot Interop & External Hosts
 
-Core `compiler_fc/` and `bin/` remain zero-dependency. External-language packages and hosts in this phase are for the general FlowCode ecosystem only; they are **not permitted as FloworkOS components or logic**. The core FlowCode `#029` language capability tracked by PI-4 may be used for FO-5 solely to call the Slint-owned ABI; FloworkOS integration and OS logic remain in FlowCode. External projects may connect via **C ABI (`libflowcode_ffi.so`)**, **NDJSON Bridge v1**, or **`bin/flow_wasm`**. Full technical plans live in **[POLYGLOT_INTEROP_ROADMAP.md](./POLYGLOT_INTEROP_ROADMAP.md)** and **[FLUTTER_TAURI_ROADMAP.md](./FLUTTER_TAURI_ROADMAP.md)**. *(Completed: `PI-0`/`FT-0`, `PI-1`, `PI-2`, and `FT-T3.1` archived in [DONE.md](./DONE.md).)*
+Core `compiler_fc/` and `bin/` remain zero-dependency. External-language packages and hosts in this phase are for the general FlowCode ecosystem only; they are **not permitted as FloworkOS components or logic**. The core FlowCode `#029` language capability tracked by PI-4 may be used for FO-5 solely to call the Slint-owned ABI; FloworkOS integration and OS logic remain in FlowCode. External projects may connect via **C ABI (`libflowcode_ffi.so`)**, **NDJSON Bridge v1**, or **`bin/flow_wasm`**. Full technical plans live in **[POLYGLOT_INTEROP_ROADMAP.md](./POLYGLOT_INTEROP_ROADMAP.md)** and **[FLUTTER_TAURI_ROADMAP.md](./FLUTTER_TAURI_ROADMAP.md)**.
 
 - [ ] **PI-3 — Thin external language packages:** `flowcode-rs` (Rust/Tauri), `flowcode-py` (Python), `flowcode_dart` (Flutter), and `flowcode-go` (Go) strictly outside core `bin/`.
 - [ ] **PI-4 — Extend reverse FFI (`#029`) for FO-5:** implement only the pinned Slint ABI needs: typed scalar and length-bounded UTF-8 arguments/results, Slint-owned opaque handles, capability-scoped library/symbol selection, explicit ownership/lifecycle rules, and structured loader errors. Prefer event polling over callbacks across the ABI. Add compiler/runtime positive and negative tests plus a Slint integration test. Defer arbitrary pointers, generic callback bridges, and backend parity until a separate concrete consumer requires them. Keep this item open until the complete Slint ABI path passes; the existing partial FFI support does not unblock Slint or FloworkOS.

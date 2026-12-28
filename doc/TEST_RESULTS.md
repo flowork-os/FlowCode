@@ -13,6 +13,15 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### FO-2 Multi-Descriptor Socket Readiness (2026-12-29)
+
+- **API:** native Linux x86-64 `net.poll_readable_many(fds: list<int>, timeout_ms: int) -> Result<int,#IoError>` uses bounded `poll(2)` for 1–63 descriptors and requires a `1..=60000` ms timeout. Success returns a readiness bitmask keyed by input index (including input, error, and hangup readiness); timeout returns `Ok(0)`. Empty/oversized lists, invalid descriptors/bounds, and syscall errors return `Err`; `EINTR` is not retried.
+- **Acceptance:** `examples/phase2/124-net-poll-readable-many.flow` verifies idle timeout, per-index readiness, simultaneous readiness, duplicate descriptor positions, the 63-descriptor boundary, empty/oversized lists, invalid descriptors, and timeout bounds. Conformance verifies invalid signatures and WASM capability denial with `-101`.
+- **Exact commands:** `sh scripts/rebuild_flowc.sh`; `python3 scripts/conformance.py`; `python3 scripts/fuzz_smoke.py`; `./bin/flow fmt examples/phase2/124-net-poll-readable-many.flow --check`; `./bin/flowc build examples/phase2/124-net-poll-readable-many.flow -o /tmp/flowcode-poll-many-final --native && timeout 15s /tmp/flowcode-poll-many-final`.
+- **Result:** fixed-point compiler is byte-identical at **1,566,952 B**. Verification passes **12/12** gates (Phase 1 **11/11**, Phase 2 **127/127**, checksum/W^X **9/9**); conformance passes **139/139** examples, **197/197** supported probes, and `FEATURE_MATRIX total=224 supported=197 partial=1 deferred=26`. Fuzz smoke passes **220/220** with **0** crashes. The focused fixture prints `NET_POLL_READABLE_MANY_OK`.
+- **Artifacts:** `bin/flowc` SHA-256 is `dbc2b0d2125dd865ec4445a7c0270e98951bffb3d4f13384773051675dc6156d`; all nine binaries total **2,276,915 B** and `bin/SHA256SUMS` passes **9/9**.
+- **Scope:** this closes only native host-side multi-descriptor readiness polling. Unix-domain sockets, nonblocking accept/read/write, partial-I/O, bounded framing, and FloworkOS QEMU image acceptance remain open.
+
 ### FO-2 Native Single-Descriptor Socket Readiness (2026-12-28)
 
 - **API:** native Linux x86-64 `net.poll_readable(fd, timeout_ms) -> Result<int,#IoError>` uses `poll(2)` and accepts only `1..=60000` ms. It returns `Ok(0)` for timeout, `Ok(1)` for `POLLIN`/`POLLHUP`/`POLLERR`, and `Err` for invalid descriptors or syscall errors; it does not retry `EINTR`.
@@ -20,7 +29,7 @@ Canonical log for active verification runs, conformance checks, and memory measu
 - **Exact commands:** `sh scripts/rebuild_flowc.sh`; `./bin/flow fmt examples/phase2/123-net-poll-readable.flow --check`; `./bin/flowc build examples/phase2/123-net-poll-readable.flow -o /tmp/flowcode-net-poll-readable --native && timeout 15s /tmp/flowcode-net-poll-readable`; `python3 scripts/fuzz_smoke.py`.
 - **Result:** fixed-point rebuild is byte-identical at **1,560,773 B**. `verify.sh` passes **12/12** gates (Phase 1 **11/11**, Phase 2 **126/126**, checksum/W^X **9/9**); full conformance passes **138/138** examples, **197/197** supported probes, four native signature negatives, and the focused WASM denial; fuzz smoke passes **220/220** with **0** crashes. The fixture prints `NET_POLL_READABLE_OK`.
 - **Artifact:** `bin/flowc` is **1,560,773 B**, SHA-256 `97ecc4e46eb3fb7b2a5efdb11891d2dbd6f5d5a07834fae176ef3fd5d53f6e3e`; nine tool binaries total **2,270,736 B** and `bin/SHA256SUMS` passes **9/9**.
-- **Scope:** this closes only single-descriptor readiness polling. It does not provide multi-descriptor readiness snapshots, Unix-domain sockets, nonblocking accept/read/write, partial-I/O handling, or QEMU FloworkOS-image acceptance.
+- **Scope:** this closes only single-descriptor readiness polling. It does not provide Unix-domain sockets, nonblocking accept/read/write, partial-I/O handling, or QEMU FloworkOS-image acceptance.
 
 ### FO-3 Native Socket UTF-8 Contract (2026-12-28)
 

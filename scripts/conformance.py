@@ -3066,6 +3066,13 @@ def run_wasm_selfhosted_check(td: str):
         assert subprocess.run([fw, nd_poll_in, nd_poll_out], env=ZR_ENV, capture_output=True).returncode == 0
         rnd_poll = subprocess.run([node_bin, runner, nd_poll_out], capture_output=True, text=True, timeout=5)
         assert rnd_poll.returncode == 0 and '"rc":-101' in rnd_poll.stdout and '"capDenied":"net.poll_readable"' in rnd_poll.stdout, rnd_poll.stdout + rnd_poll.stderr
+        nd_poll_many_in = os.path.join(td, "w35_net_poll_many_deny.flow")
+        with open(nd_poll_many_in, "w", encoding="utf-8") as fh:
+            fh.write("@main\n    wasm_list.new 2 -> fds\n    fds -> net.poll_readable_many 25 -> _\n    0 -> back\n")
+        nd_poll_many_out = os.path.join(td, "w35_net_poll_many_deny.wasm")
+        assert subprocess.run([fw, nd_poll_many_in, nd_poll_many_out], env=ZR_ENV, capture_output=True).returncode == 0
+        rnd_poll_many = subprocess.run([node_bin, runner, nd_poll_many_out], capture_output=True, text=True, timeout=5)
+        assert rnd_poll_many.returncode == 0 and '"rc":-101' in rnd_poll_many.stdout and '"capDenied":"net.poll_readable_many"' in rnd_poll_many.stdout, rnd_poll_many.stdout + rnd_poll_many.stderr
         # Wave 36: linear-memory objects, dynamic maps, mark-sweep GC + free-list reuse, and traps
         for wname, wexp in [
             ("obj_ops", '"out":["7","10","30","1","0","WASM_W36_OBJ_OK"]'),
@@ -3197,6 +3204,29 @@ def run_w35_checks(td: str):
         )
         assert rejected.returncode != 0 and diagnostic in rejected.stderr + rejected.stdout, (
             f"net.poll_readable accepted invalid {name}: "
+            f"rc={rejected.returncode} err={rejected.stderr!r}"
+        )
+
+    poll_many_negative_cases = (
+        ("missing_timeout", "[3] -> net.poll_readable_many -> _", "expects exactly two arguments"),
+        ("extra_argument", "[3] -> net.poll_readable_many 25 1 -> _", "expects exactly two arguments"),
+        ("string_fds", '["3"] -> net.poll_readable_many 25 -> _', "fds must be a list<int>"),
+        ("bool_fds", "[true] -> net.poll_readable_many 25 -> _", "fds must be a list<int>"),
+        ("string_timeout", '[3] -> net.poll_readable_many "25" -> _', "timeout_ms must be an int"),
+    )
+    for name, statement, diagnostic in poll_many_negative_cases:
+        src = os.path.join(td, f"w35_poll_many_{name}.flow")
+        out = os.path.join(td, f"w35_poll_many_{name}")
+        with open(src, "w", encoding="utf-8") as fh:
+            fh.write(f"@main\n    {statement}\n")
+        rejected = subprocess.run(
+            [FLOWC, "build", src, "-o", out, "--native"],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        assert rejected.returncode != 0 and diagnostic in rejected.stderr + rejected.stdout, (
+            f"net.poll_readable_many accepted invalid {name}: "
             f"rc={rejected.returncode} err={rejected.stderr!r}"
         )
 
