@@ -1,0 +1,69 @@
+use collections
+use convert
+use debug
+use io
+use net
+use result
+use sys
+use text
+
+@main
+    sys.args -> args
+    args -> collections.count -> argc
+    argc != 2
+        yes ->
+            "usage: fo2-localhost-client <port> <message>" -> debug.fail
+
+    args -> collections.at 0 | "" -> port_raw
+    port_raw -> convert.to_int -> port_result
+    port_result -> result.is_ok -> port_ok
+    port_ok == false
+        yes ->
+            "FO2 client port must be an integer" -> debug.fail
+    port_result -> result.unwrap -> port
+
+    args -> collections.at 1 | "" -> message
+    port -> net.tcp_connect -> connection
+    connection -> result.is_ok -> connection_ok
+    port == 0
+        yes ->
+            connection_ok
+                yes ->
+                    connection -> result.unwrap -> unexpected_fd
+                    unexpected_fd -> net.close -> _unexpected_close
+                    "FO2 client accepted invalid port" -> debug.fail
+                no ->
+                    "FO2_CLIENT_INVALID_PORT_REJECTED" -> io.show
+        no ->
+            connection_ok == false
+                yes ->
+                    "FO2 client connect failed" -> debug.fail
+            connection -> result.unwrap -> fd
+
+            fd -> net.send message -> sent
+            sent -> result.is_ok -> sent_ok
+            sent_ok == false
+                yes ->
+                    "FO2 client send failed" -> debug.fail
+            sent -> result.unwrap -> sent_bytes
+            message -> text.byte_length -> message_bytes
+            sent_bytes != message_bytes
+                yes ->
+                    "FO2 client partial send" -> debug.fail
+
+            fd -> net.recv 64 -> received
+            received -> result.is_ok -> received_ok
+            received_ok == false
+                yes ->
+                    "FO2 client receive failed" -> debug.fail
+            received -> result.unwrap -> echoed
+            echoed != message
+                yes ->
+                    "FO2 client echo mismatch" -> debug.fail
+
+            fd -> net.close -> closed
+            closed -> result.is_ok -> closed_ok
+            closed_ok == false
+                yes ->
+                    "FO2 client close failed" -> debug.fail
+            "FO2_CLIENT_OK:" -> text.append message -> io.show

@@ -1,0 +1,7 @@
+use debug
+use io
+use sys
+@main
+    sys.poweroff -> status
+    status == -1 -> debug.assert
+    "FLOWCODE_POWER_OFF_DENIED_OK" -> io.show

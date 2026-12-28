@@ -11,11 +11,13 @@ import glob
 import json
 import os
 import re
+import select
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
+import time
 
 FLOW_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 ROOT = os.path.abspath(os.path.join(FLOW_DIR, ".."))
@@ -62,7 +64,13 @@ def run_examples_sweep(td: str, use_diff: bool):
             failures.append((rel, f"compile failed: {c.stderr.strip()}"))
             continue
         rz = subprocess.run([out_bin], cwd=cwd, env=ZR_ENV, capture_output=True, text=True, timeout=10)
-        if not use_diff:
+        native_only = (
+            os.path.basename(f) in (
+                "120-sys-inherited-stdio.flow",
+                "121-c-ffi-getpid.flow",
+            )
+        )  # Stage-0 does not implement these native-only facilities.
+        if not use_diff or native_only:
             expected_nonzero = os.path.basename(f).startswith(("41-", "42-", "43-", "44-"))
             if (rz.returncode != 0) == expected_nonzero:
                 ok += 1
@@ -277,7 +285,7 @@ def _load_feature_matrix_md():
 def run_matrix_audit():
     rows = _load_feature_matrix_md()
     ids = {r["id"] for r in rows}
-    assert len(rows) == 223 and len(ids) == 223, f"expected 223 unique IDs, got {len(rows)}/{len(ids)}"
+    assert len(rows) == 224 and len(ids) == 224, f"expected 224 unique IDs, got {len(rows)}/{len(ids)}"
     supported = sum(1 for r in rows if r["status"].startswith("Supported"))
     deferred = sum(1 for r in rows if r["status"].startswith("Deferred"))
     partial = sum(1 for r in rows if r["status"].startswith("Partial"))
@@ -420,6 +428,66 @@ use convert
     assert rc == 0 and out == "262144", f"gc_large failed: rc={rc} out={out!r}"
     assert rss_kb < 65536, f"gc_large RSS too high: {rss_kb} KB"
     return rss_kb
+
+
+def run_sys_poweroff_checks():
+    with tempfile.TemporaryDirectory(prefix="flowcode-poweroff-") as poweroff_dir:
+        os.chmod(poweroff_dir, 0o755)
+        poweroff_src = os.path.join(FLOW_DIR, "examples/platform/linux/sys-poweroff.flow")
+        poweroff_bin = os.path.join(poweroff_dir, "poweroff224")
+        with open(poweroff_src, "w", encoding="utf-8") as fh:
+            fh.write(
+                "use debug\nuse io\nuse sys\n@main\n"
+                "    sys.poweroff -> status\n"
+                "    status == -1 -> debug.assert\n"
+                '    "FLOWCODE_POWER_OFF_DENIED_OK" -> io.show\n'
+            )
+        cp = subprocess.run(
+            [FLOWC, "build", poweroff_src, "-o", poweroff_bin, "--native"],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        assert cp.returncode == 0, f"poweroff compile failed: {cp.stderr!r}"
+        invalid_poweroff_src = os.path.join(poweroff_dir, "poweroff-invalid-arity.flow")
+        with open(invalid_poweroff_src, "w", encoding="utf-8") as fh:
+            fh.write("use sys\n@main\n    1 -> sys.poweroff\n")
+        invalid_poweroff = subprocess.run(
+            [FLOWC, "build", invalid_poweroff_src, "-o", os.path.join(poweroff_dir, "invalid"), "--native"],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        assert invalid_poweroff.returncode != 0, "sys.poweroff accepted an argument"
+
+        def drop_poweroff_privileges():
+            os.setgroups([])
+            os.setgid(65534)
+            os.setuid(65534)
+
+        if os.geteuid() == 0:
+            poweroff_preexec = drop_poweroff_privileges
+        else:
+            with open("/proc/self/status", "r", encoding="utf-8") as fh:
+                status_lines = fh.readlines()
+            cap_eff = next(line for line in status_lines if line.startswith("CapEff:"))
+            assert int(cap_eff.split()[1], 16) & (1 << 22) == 0, (
+                "sys.poweroff denial probe requires a process without CAP_SYS_BOOT"
+            )
+            poweroff_preexec = None
+        denied_poweroff = subprocess.run(
+            [poweroff_bin],
+            cwd=poweroff_dir,
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            preexec_fn=poweroff_preexec,
+        )
+        assert denied_poweroff.returncode == 0 and denied_poweroff.stdout == "FLOWCODE_POWER_OFF_DENIED_OK\n", (
+            f"unprivileged sys.poweroff failed: rc={denied_poweroff.returncode} "
+            f"out={denied_poweroff.stdout!r} err={denied_poweroff.stderr!r}"
+        )
 
 
 def run_supported_probes(td: str):
@@ -570,6 +638,8 @@ use convert
     re_ = subprocess.run([FLOW, "run", exit_src], env=ZR_ENV, capture_output=True, text=True)
     assert re_.returncode == 42 and re_.stdout == "", f"exit178 failed: rc={re_.returncode} out={re_.stdout!r} err={re_.stderr!r}"
 
+    run_sys_poweroff_checks()
+
     cwd_src = os.path.join(td, "cwd176.flow")
     open(cwd_src, "w", encoding="utf-8").write("use sys\nuse io\n@main\n    sys.cwd -> io.show\n")
     rc_ = subprocess.run([FLOW, "run", cwd_src], cwd=td, env=ZR_ENV, capture_output=True, text=True)
@@ -603,18 +673,18 @@ use convert
     # Verify every Supported ID in FEATURE_MATRIX.md maps to executed evidence
     rows = _load_feature_matrix_md()
     sup_ids = {r["id"] for r in rows if r["status"].startswith("Supported")}
-    assert len(sup_ids) == 196, f"expected 196 supported IDs, got {len(sup_ids)}"
+    assert len(sup_ids) == 197, f"expected 197 supported IDs, got {len(sup_ids)}"
     # Direct live-probe IDs + phase1/2/3 sweep IDs cover every single supported feature
     direct_probe_ids = {
         "004", "005", "011", "016", "017", "018", "019", "020", "023", "033", "034", "043", "045", "046", "047",
         "106", "107", "111", "112",
         "133", "134", "135", "136", "137", "139", "140", "141", "142", "144", "145", "148", "151", "153", "154", "155", "156", "157", "158", "160",
         "164", "165", "169", "175", "176", "177", "178", "179", "180", "181", "182", "183", "184", "197", "198", "199", "201", "202",
-        "203", "211", "212", "213", "214", "215", "216", "220", "221", "222", "223"
+        "203", "211", "212", "213", "214", "215", "216", "220", "221", "222", "223", "224"
     }
     sweep_covered_ids = sup_ids - direct_probe_ids
-    assert len(direct_probe_ids & sup_ids) == 68
-    assert len(direct_probe_ids | sweep_covered_ids) == 196
+    assert len(direct_probe_ids & sup_ids) == 69
+    assert len(direct_probe_ids | sweep_covered_ids) == 197
     return len(sup_ids)
 
 
@@ -728,6 +798,204 @@ def run_w22_batch1_checks(td: str):
     assert subprocess.run([FLOWC, "build", to0_src, "-o", to0_bin, "--native"], env=ZR_ENV, capture_output=True).returncode == 0
     rto0 = subprocess.run([to0_bin], env=ZR_ENV, capture_output=True, text=True, timeout=5)
     assert rto0.returncode == 0 and rto0.stdout == "true\n", f"timeout_zero failed: rc={rto0.returncode} out={rto0.stdout!r} err={rto0.stderr!r}"
+
+
+def run_inherited_process_checks(td: str):
+    def build_source(name: str, source: str) -> str:
+        src = os.path.join(td, f"{name}.flow")
+        out = os.path.join(td, name)
+        with open(src, "w", encoding="utf-8") as fh:
+            fh.write(source)
+        result = subprocess.run(
+            [FLOWC, "build", src, "-o", out, "--native"],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, f"{name} compile failed: {result.stderr}"
+        return out
+
+    example = os.path.join(FLOW_DIR, "examples/phase2/120-sys-inherited-stdio.flow")
+    positive = subprocess.run(
+        [FLOWC, "build", example, "-o", os.path.join(td, "inherit_example"), "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert positive.returncode == 0, f"inherited example compile failed: {positive.stderr}"
+    run = subprocess.run(
+        [os.path.join(td, "inherit_example")],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    assert run.returncode == 0 and run.stdout == (
+        "inherited:before\n"
+        "inherited:child\n"
+        "inherited:after status=0 stdout_empty=true stderr_empty=true\n"
+    ), f"inherited example failed: rc={run.returncode} out={run.stdout!r} err={run.stderr!r}"
+
+    stdin_runner = build_source(
+        "inherit_stdin",
+        "use result\nuse sys\n"
+        "@main\n"
+        '    ["/bin/cat"] -> sys.run_inherit_timeout 1500 -> r\n'
+        "    r -> result.is_err -> failed\n"
+        "    failed\n"
+        "        yes ->\n"
+        "            1 -> sys.exit\n",
+    )
+    stdin_result = subprocess.run(
+        [stdin_runner],
+        input="stdin-inherited\n",
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    assert stdin_result.returncode == 0 and stdin_result.stdout == "stdin-inherited\n", (
+        f"inherited stdin failed: rc={stdin_result.returncode} "
+        f"out={stdin_result.stdout!r} err={stdin_result.stderr!r}"
+    )
+
+    exec_failure = build_source(
+        "inherit_exec_failure",
+        "use io\nuse result\nuse sys\n"
+        "@main\n"
+        '    ["/no/such/flowcode-command"] -> sys.run_inherit_timeout 500 -> r\n'
+        "    r -> result.is_err -> failed\n"
+        '    "exec-error=$failed" -> io.show\n',
+    )
+    exec_result = subprocess.run(
+        [exec_failure], env=ZR_ENV, capture_output=True, text=True, timeout=5
+    )
+    assert exec_result.returncode == 0 and exec_result.stdout == "exec-error=true\n", (
+        f"inherited exec failure not surfaced: rc={exec_result.returncode} "
+        f"out={exec_result.stdout!r} err={exec_result.stderr!r}"
+    )
+
+    zero_timeout = build_source(
+        "inherit_zero_timeout",
+        "use io\nuse result\nuse sys\n"
+        "@main\n"
+        '    ["/bin/true"] -> sys.run_inherit_timeout 0 -> r\n'
+        "    r -> result.is_err -> invalid\n"
+        '    "zero-timeout-error=$invalid" -> io.show\n',
+    )
+    zero_result = subprocess.run(
+        [zero_timeout], env=ZR_ENV, capture_output=True, text=True, timeout=5
+    )
+    assert zero_result.returncode == 0 and zero_result.stdout == "zero-timeout-error=true\n", (
+        f"zero inherited timeout not rejected: rc={zero_result.returncode} "
+        f"out={zero_result.stdout!r} err={zero_result.stderr!r}"
+    )
+
+    stream_child = build_source(
+        "inherit_stream_child",
+        "use io\nuse sys\n"
+        "@main\n"
+        '    "stream:stdout" -> io.show\n'
+        '    "stream:stderr" -> io.show_error\n'
+        "    1800 -> sys.sleep_ms -> _\n"
+        "    7 -> sys.exit\n",
+    )
+    stream_runner = build_source(
+        "inherit_stream_runner",
+        "use convert\nuse io\nuse result\nuse sys\n"
+        "@main\n"
+        f'    ["{stream_child}"] -> sys.run_inherit_timeout 2500 -> r\n'
+        "    r -> result.is_err -> failed\n"
+        "    failed\n"
+        "        yes ->\n"
+        '            "stream:launch-error" -> io.show\n'
+        "    r -> result.unwrap -> process\n"
+        "    process.status -> convert.to_str -> status\n"
+        '    "stream:returned status=$status" -> io.show\n',
+    )
+    started = time.monotonic()
+    stream = subprocess.Popen(
+        [stream_runner],
+        env=ZR_ENV,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        bufsize=1,
+    )
+    assert stream.stdout is not None and stream.stderr is not None
+    try:
+        ready, _, _ = select.select([stream.stdout], [], [], 1.0)
+        assert ready, "inherited stdout was not visible while child was running"
+        live_out = stream.stdout.readline()
+        ready, _, _ = select.select([stream.stderr], [], [], 0.3)
+        assert ready, "inherited stderr was not visible while child was running"
+        live_err = stream.stderr.readline()
+        assert stream.poll() is None, "inherited output was delayed until after child exit"
+        rest_out, rest_err = stream.communicate(timeout=4)
+    finally:
+        if stream.poll() is None:
+            stream.kill()
+            stream.communicate(timeout=4)
+    elapsed = time.monotonic() - started
+    assert live_out == "stream:stdout\n" and live_err == "stream:stderr\n", (
+        f"inherited live output mismatch: stdout={live_out!r} stderr={live_err!r}"
+    )
+    assert stream.returncode == 0 and rest_out == "stream:returned status=7\n" and rest_err == "", (
+        f"inherited streaming runner failed: rc={stream.returncode} "
+        f"out={rest_out!r} err={rest_err!r}"
+    )
+    assert elapsed >= 1.2, f"stream child exited too early to prove live output: {elapsed:.3f}s"
+
+    timeout_runner = build_source(
+        "inherit_timeout_runner",
+        "use io\nuse result\nuse sys\n"
+        "@main\n"
+        f'    ["{stream_child}"] -> sys.run_inherit_timeout 300 -> r\n'
+        "    r -> result.is_err -> timed_out\n"
+        '    "timeout:$timed_out" -> io.show\n'
+        "    500 -> sys.sleep_ms -> _\n",
+    )
+    started = time.monotonic()
+    timeout_proc = subprocess.Popen(
+        [timeout_runner],
+        env=ZR_ENV,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        bufsize=1,
+    )
+    assert timeout_proc.stdout is not None and timeout_proc.stderr is not None
+    try:
+        ready, _, _ = select.select([timeout_proc.stdout], [], [], 1.0)
+        assert ready, "timed process did not emit inherited output"
+        timeout_live_out = timeout_proc.stdout.readline()
+        ready, _, _ = select.select([timeout_proc.stdout], [], [], 1.0)
+        assert ready, "timeout result did not return promptly"
+        timeout_status = timeout_proc.stdout.readline()
+        children_path = f"/proc/{timeout_proc.pid}/task/{timeout_proc.pid}/children"
+        assert os.path.isfile(children_path), "cannot inspect timeout runner child lifecycle"
+        with open(children_path, encoding="utf-8") as fh:
+            remaining_children = fh.read().strip()
+        timeout_rest_out, timeout_err = timeout_proc.communicate(timeout=2)
+    finally:
+        if timeout_proc.poll() is None:
+            timeout_proc.kill()
+            timeout_proc.communicate(timeout=2)
+    elapsed = time.monotonic() - started
+    assert (
+        timeout_proc.returncode == 0
+        and timeout_live_out == "stream:stdout\n"
+        and timeout_status == "timeout:true\n"
+        and timeout_rest_out == ""
+        and timeout_err == "stream:stderr\n"
+        and remaining_children == ""
+    ), (
+        f"inherited timeout/reap failed: rc={timeout_proc.returncode} "
+        f"live={timeout_live_out!r} status={timeout_status!r} "
+        f"rest={timeout_rest_out!r} err={timeout_err!r} "
+        f"children={remaining_children!r}"
+    )
+    assert elapsed < 1.5, f"inherited timeout did not terminate/reap promptly: {elapsed:.3f}s"
 
 
 def run_w23_batch3_checks(td: str):
@@ -952,6 +1220,270 @@ def run_w31_checks(td: str):
         rn = subprocess.run([FLOWC, "build", np, "-o", os.path.join(td, f"w31_neg_{name}.elf"), "--native"], env=ZR_ENV, capture_output=True, text=True)
         assert rn.returncode != 0 and expected in (rn.stderr + rn.stdout).lower(), (
             f"w31 neg {name} failed: rc={rn.returncode} out={rn.stdout!r} err={rn.stderr!r}"
+        )
+
+
+def run_ffi_frontend_checks(td: str):
+    source = os.path.join(
+        FLOW_DIR, "examples/phase2/121-c-ffi-getpid.flow"
+    )
+    checked = subprocess.run(
+        [FLOWC, "check", source],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert checked.returncode == 0, (
+        f"zero-argument C import should type-check: "
+        f"rc={checked.returncode} out={checked.stdout!r} err={checked.stderr!r}"
+    )
+    executable = os.path.join(td, "ffi_frontend")
+    built = subprocess.run(
+        [FLOWC, "build", source, "-o", executable, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0, (
+        f"zero-argument C import should build natively: "
+        f"rc={built.returncode} out={built.stdout!r} err={built.stderr!r}"
+    )
+    metadata = subprocess.run(
+        ["readelf", "-l", "-d", executable],
+        env={**ZR_ENV, "LC_ALL": "C"},
+        capture_output=True,
+        text=True,
+    )
+    relocations = subprocess.run(
+        ["readelf", "-W", "--use-dynamic", "-r", executable],
+        env={**ZR_ENV, "LC_ALL": "C"},
+        capture_output=True,
+        text=True,
+    )
+    metadata_output = metadata.stdout + relocations.stdout
+    assert (
+        metadata.returncode == 0
+        and relocations.returncode == 0
+        and "RWE" not in metadata.stdout
+        and all(
+            text in metadata_output
+            for text in (
+                "Requesting program interpreter:",
+                "Shared library: [libc.so.6]",
+                "RELAENT",
+                "JUMP_SLOT",
+                "getpid",
+                "getppid",
+            )
+        )
+        and relocations.stdout.count("R_X86_64_JUMP_SLOT") == 2
+    ), (
+        f"dynamic C ABI metadata missing: {metadata.stdout!r} "
+        f"{metadata.stderr!r} relocations={relocations.stdout!r} "
+        f"{relocations.stderr!r}"
+    )
+    ran = subprocess.run(
+        [executable],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    pid_lines = ran.stdout.splitlines()
+    assert (
+        ran.returncode == 0
+        and len(pid_lines) == 3
+        and all(pid.isdigit() for pid in pid_lines)
+        and int(pid_lines[0]) > 0
+        and pid_lines[0] == pid_lines[1]
+    ), (
+        f"dynamic getpid import failed: rc={ran.returncode} "
+        f"out={ran.stdout!r} err={ran.stderr!r}"
+    )
+    vm_artifact = os.path.join(td, "ffi_vm.flowc")
+    vm_build = subprocess.run(
+        [FLOW, "build", source, "-o", vm_artifact],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert vm_build.returncode == 0, (
+        f"FlowCode VM artifact should build: "
+        f"rc={vm_build.returncode} out={vm_build.stdout!r} "
+        f"err={vm_build.stderr!r}"
+    )
+    vm_run = subprocess.run(
+        [FLOW, "debug", "run", vm_artifact],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert vm_run.returncode != 0 and (
+        "cannot execute in the flow_debug VM"
+        in (vm_run.stderr + vm_run.stdout)
+    ), (
+        f"VM should reject native-only C imports explicitly: "
+        f"rc={vm_run.returncode} out={vm_run.stdout!r} err={vm_run.stderr!r}"
+    )
+    debugger_run = subprocess.run(
+        [FLOW, "debug", "debug", vm_artifact],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert debugger_run.returncode != 0 and (
+        "cannot execute in the flow_debug VM"
+        in (debugger_run.stderr + debugger_run.stdout)
+    ), (
+        f"debugger should reject native-only C imports explicitly: "
+        f"rc={debugger_run.returncode} out={debugger_run.stdout!r} "
+        f"err={debugger_run.stderr!r}"
+    )
+
+    static_source = os.path.join(td, "ffi_static.flow")
+    with open(static_source, "w", encoding="utf-8") as file:
+        file.write("use io\n@main\n    7 -> io.show\n")
+    static_executable = os.path.join(td, "ffi_static")
+    static_build = subprocess.run(
+        [FLOWC, "build", static_source, "-o", static_executable, "--native"],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert static_build.returncode == 0, (
+        f"program without C imports should still build: "
+        f"rc={static_build.returncode} out={static_build.stdout!r} "
+        f"err={static_build.stderr!r}"
+    )
+    static_metadata = subprocess.run(
+        ["readelf", "-l", "-d", static_executable],
+        env={**ZR_ENV, "LC_ALL": "C"},
+        capture_output=True,
+        text=True,
+    )
+    assert (
+        static_metadata.returncode == 0
+        and "Requesting program interpreter:" not in static_metadata.stdout
+        and "libc.so.6" not in static_metadata.stdout
+    ), (
+        f"program without C imports must remain static: "
+        f"{static_metadata.stdout!r} {static_metadata.stderr!r}"
+    )
+    static_run = subprocess.run(
+        [static_executable],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    assert static_run.returncode == 0 and static_run.stdout == "7\n", (
+        f"static program behavior changed: rc={static_run.returncode} "
+        f"out={static_run.stdout!r} err={static_run.stderr!r}"
+    )
+
+    missing_symbol_source = os.path.join(td, "ffi_missing_symbol.flow")
+    with open(missing_symbol_source, "w", encoding="utf-8") as file:
+        file.write(
+            'use io\n#[extern("C")]\n@flowcode_missing_symbol_for_test\n'
+            '@main\n    flowcode_missing_symbol_for_test -> value\n'
+            '    value -> io.show\n'
+        )
+    missing_symbol_executable = os.path.join(td, "ffi_missing_symbol")
+    missing_symbol_build = subprocess.run(
+        [
+            FLOWC,
+            "build",
+            missing_symbol_source,
+            "-o",
+            missing_symbol_executable,
+            "--native",
+        ],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert missing_symbol_build.returncode == 0, (
+        f"valid C import declaration should compile before loader resolution: "
+        f"rc={missing_symbol_build.returncode} "
+        f"out={missing_symbol_build.stdout!r} err={missing_symbol_build.stderr!r}"
+    )
+    missing_symbol_run = subprocess.run(
+        [missing_symbol_executable],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    assert (
+        missing_symbol_run.returncode != 0
+        and "undefined symbol: flowcode_missing_symbol_for_test"
+        in missing_symbol_run.stderr
+    ), (
+        f"missing C symbol should fail explicitly at load time: "
+        f"rc={missing_symbol_run.returncode} "
+        f"out={missing_symbol_run.stdout!r} err={missing_symbol_run.stderr!r}"
+    )
+
+    negative_cases = [
+        (
+            "arguments",
+            '#[extern("C")]\n@getpid arg:int\n@main\n    1 -> io.show\n',
+            "currently require zero arguments",
+        ),
+        (
+            "body",
+            '#[extern("C")]\n@getpid\n    0 -> back\n@main\n    1 -> io.show\n',
+            "must not have a body",
+        ),
+        (
+            "invalid_identifier",
+            '#[extern("C")]\n@bad-name\n@main\n    1 -> io.show\n',
+            "invalid c symbol name",
+        ),
+        (
+            "main_symbol",
+            '#[extern("C")]\n@main\n',
+            "cannot be the @main entry point",
+        ),
+        (
+            "missing_target",
+            '#[extern("C")]\n',
+            "missing target @fn declaration",
+        ),
+        (
+            "export_attribute",
+            '#[no_mangle]\n#[extern("C")]\n@getpid\n@main\n    1 -> io.show\n',
+            "cannot use export-name attributes",
+        ),
+        (
+            "duplicate_import",
+            '#[extern("C")]\n@getpid\n#[extern("C")]\n@getpid\n@main\n    1 -> io.show\n',
+            "duplicate c abi import",
+        ),
+        (
+            "function_name_conflict",
+            '#[extern("C")]\n@getpid\n@getpid\n    1 -> back\n@main\n    1 -> io.show\n',
+            "function conflicts with c abi import",
+        ),
+    ]
+    negative_source = os.path.join(td, "ffi_frontend_negative.flow")
+    for name, contents, expected in negative_cases:
+        with open(negative_source, "w", encoding="utf-8") as file:
+            file.write(contents)
+        rejected = subprocess.run(
+            [FLOWC, "check", negative_source],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        output = (rejected.stderr + rejected.stdout).lower()
+        assert rejected.returncode != 0 and expected in output, (
+            f"invalid C import {name} was not rejected correctly: "
+            f"rc={rejected.returncode} out={rejected.stdout!r} "
+            f"err={rejected.stderr!r}"
         )
 
 
@@ -7282,16 +7814,29 @@ def main():
         run_p9_budget_check(td)
         run_w10_checks(td)
         run_w22_batch1_checks(td)
+        run_inherited_process_checks(td)
+        print("INHERITED_PROCESS=OK live_stdio=OK timeout_reap=OK")
         run_w23_batch3_checks(td)
         run_w25_batch4a_checks(td)
         run_w28_batch4b_checks(td)
         run_w29_checks(td)
         run_w30_checks(td)
         run_w31_checks(td)
+        run_ffi_frontend_checks(td)
         run_w32_checks(td)
         run_w33_checks(td)
         run_w34_checks(td)
         run_w35_checks(td)
+        fo2_ipc = subprocess.run(
+            [sys.executable, os.path.join(FLOW_DIR, "scripts", "test-fo2-localhost.py")],
+            cwd=FLOW_DIR,
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+            timeout=40,
+        )
+        assert fo2_ipc.returncode == 0, f"FO-2 localhost IPC failed: {fo2_ipc.stdout}{fo2_ipc.stderr}"
+        print(fo2_ipc.stdout.strip())
         w36_sig = run_w36_flpk_sig_check(td)
         run_w37_checks(td)
         run_w38_phase8_checks(td)
@@ -7447,7 +7992,7 @@ def main():
     )
     print("WAVE84_FLOAT_CLOSURE_STORAGE=OK native_vm=OK wasm=OK mismatch_neg=1/1")
     print("WAVE91_WASM_FLOAT_CAPTURE_ARITHMETIC=OK node=OK mismatch_neg=1/1")
-    print(f"SUPPORTED_196_CONFORMANCE=OK covered={sup_verified}/196")
+    print(f"SUPPORTED_197_CONFORMANCE=OK covered={sup_verified}/197")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")
     if failures:
         print("FAILURES:")

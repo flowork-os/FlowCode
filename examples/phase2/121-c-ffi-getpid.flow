@@ -1,0 +1,15 @@
+use io
+
+#[extern("C")]
+@getpid
+
+#[extern("C")]
+@getppid
+
+@main
+    getpid -> pid
+    getpid -> pid_again
+    getppid -> parent_pid
+    pid -> io.show
+    pid_again -> io.show
+    parent_pid -> io.show

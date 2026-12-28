@@ -33,6 +33,7 @@ Audit of OS- and architecture-specific assumptions in the active self-hosted too
 | `83` | `mkdir` | `fs.create_dir_all` (`0755`) | POSIX `mkdir(2)` / Win32 `CreateDirectoryW` |
 | `84` | `rmdir` | `fs.remove_dir_all` | POSIX `rmdir(2)` / Win32 `RemoveDirectoryW` |
 | `87` | `unlink` | `fs.remove` / `fs.remove_dir_all` | POSIX `unlink(2)` / Win32 `DeleteFileW` |
+| `169` | `reboot` | `sys.poweroff` fixed `POWER_OFF` request; kernel enforces `CAP_SYS_BOOT` | Linux-only; privileged use can power off the entire system |
 | `217` | `getdents64` | `fs.read_dir` directory listing | Linux-only; macOS/BSD use `getdirentries`/`readdir` |
 | `228` | `clock_gettime` | `sys.now` (`CLOCK_REALTIME = 0`), `sys.monotonic_ms` (`CLOCK_MONOTONIC = 1`, `#179`) | `clock_gettime` differs on Windows (`GetSystemTimeAsFileTime`, `QueryPerformanceCounter`) |
 | `231` | `exit_group` | `_rt_sys_run` child exec failure exit (`127`) | Linux-only; POSIX `_exit` |

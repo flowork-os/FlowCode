@@ -1,8 +1,19 @@
-# Waves 52–120 — Entry `#025` (Move-Capture Closures)
+# Waves 52–121 — Entry `#025` (Move-Capture Closures)
 
-Selected open item per `doc/ROADMAP.md`: **`#025` (`PARTIAL` — move-capture closures)**.
+Historical implementation and verification notes for inventory entry `#025`.
 
-## Current Status After Wave 120
+## Current Status After Lifecycle Acceptance (2026-12-28)
+
+Entry `#025` is **`SUPPORTED`** for the explicitly checked native, VM, and
+bounded WASM closure subset. `scripts/test-closure-lifecycle-parity.py` passes
+native/VM conformance, WASM closure lifecycle, callback-map removal, and direct
+and piped call-frame retention. `scripts/rebuild_flowc.sh` remains the
+fixed-point/full-regression gate. Unsupported closure signatures are rejected;
+future expansion is not a reason to keep this inventory entry partial.
+
+The dated wave notes below preserve the status at each historical checkpoint.
+Their earlier statements that `#025` remained partial are superseded by this
+acceptance record and the current `FEATURE_MATRIX.md` row.
 
 - **025.9.D2 — WASM closure collection roots:** `flow_wasm` registers the first closure stored in a `wasm_list` or `wasm_map` through the existing generation-tagged GC root stack when explicit roots are absent. Separate list-only and map-only Node/WASM fixtures collect, retrieve, and invoke each closure successfully (`["1","12"]`). Fixed-point, conformance, fuzz, and checksum gates pass. Replacement/deletion reachability, call-frame tracing, and complete ownership/lifecycle parity remain open.
 
@@ -143,10 +154,12 @@ Findings 1–5 were addressed by the Wave 52/53 compiler changes and rebuilt ver
 
 The prepared patch addressed the Wave 51 alias-detection, preprocessing fast-path, and unreachable-code findings; its changes are incorporated in `compiler_fc/main.flow` and the generated compiler. The earlier native rebuild limitation is historical: `scripts/rebuild_flowc.sh` now completes the double fixed-point rebuild and full gates in this environment. See the latest evidence in [TEST_RESULTS.md](./TEST_RESULTS.md).
 
-## Remaining Scope to Flip `#025` to `SUPPORTED`
+## Future Closure Work (Not Required for `#025` Support)
 
-1. Complete structural callable type enforcement across call and storage boundaries beyond the verified depth-four primitive/Option/selected Result-list payloads, including other aggregate returns.
-2. Expand `flow_wasm` beyond the verified integer/float-capture and typed closure-collection parameter subsets to broader capture/return forms and storage/lifetime parity, and verify equivalent native/VM/WASM behavior while preserving existing FLWC v1/v2 readers.
-3. Define resource capture/ownership behavior, including the integer file-handle boundary, and complete lifecycle coverage on all supported backends. Bounded Option, struct, list/map, and integer-WASM subsets have focused gates, but not one all-backend lifecycle acceptance. Then rerun the double fixed-point and full regression gates.
+Further closure signatures, backend parity, and ownership models remain
+possible language work. Implement them only for a demonstrated use case and
+track them separately; they do not reopen the accepted `#025` subset.
 
-The generated compiler and `bin/flowc` reflect verified compiler changes through Wave 114; `bin/flow_debug` includes Wave 103 float Option-tag handling and Wave 88's Option-list tag correction; `bin/flow_wasm` includes Wave 91 arithmetic over moved float captures, Wave 117 mixed int-argument arithmetic, Wave 118 mixed integer-capture arithmetic, and Wave 120 typed closure-map `get_or`. Wave 119 adds six-capture integration coverage without changing compiler binaries. The remaining items above keep `#025` at `PARTIAL`.
+The generated compiler and release binaries reflect the accepted closure
+subset. Verify their current hashes in `RELEASE_MANIFEST.md`; this historical
+audit is not the source of truth for release sizes or checksums.

@@ -4,7 +4,7 @@
 
 This is a baseline threat model for FlowCode v1, not a security certification. The active toolchain ships as static W^X Linux `x86_64` ELF64 binaries (`bin/`). Memory safety and static checking in the compiler do not make an executed native FlowCode program resource-limited or OS-sandboxed.
 
-The model covers the CLI commands (`bin/flow`), local module loading, runtime file operations, package archives (`FLPK` v1/v2 with SHA-256 + crypto-agile signature envelope), optional subprocess capability, anti-freeze runtime budgets (Phase 9), anti-clone hardening (`--shield`, Phase 10), opt-in `@const_time` native codegen (Phase 5.7), and audited C FFI crypto/PQC verification (`tools/flpk_crypto/`). Generated native executables run with the invoking user's permissions and are not OS-sandboxed. Networking, actors, JIT, and GPU execution remain out of scope.
+The model covers the CLI commands (`bin/flow`), local module loading, runtime file operations, package archives (`FLPK` v1/v2 with SHA-256 + crypto-agile signature envelope), optional subprocess capability, native Linux poweroff, anti-freeze runtime budgets (Phase 9), anti-clone hardening (`--shield`, Phase 10), opt-in `@const_time` native codegen (Phase 5.7), and audited C FFI crypto/PQC verification (`tools/flpk_crypto/`). Generated native executables run with the invoking user's permissions and are not OS-sandboxed. Networking, actors, JIT, and GPU execution remain out of scope.
 
 ## Assets and security goals
 
@@ -47,6 +47,7 @@ The current security goal is defense-in-depth for trusted local development and 
 | Escaping the project directory through ordinary paths or relative symlink races | Relative paths use `openat2(RESOLVE_BENEATH)` (`syscall 437`) on Linux plus `O_NOFOLLOW` on writes. Absolute-path confinement mode remains optional open work (Step 5.2 residual). |
 | Secret exposure via stack residue or compiler folding | Opt-in `@const_time` disables folding/DCE/randomization and emits `rep stosq; mfence` local zeroization. Cryptographic primitives live in audited `libsodium`/`liboqs` C FFI (`sodium_memcmp`, `sodium_memzero`). |
 | Unintended host command execution | Default-deny capability gating enforces explicit opt-in (`--allow-process`) for subprocess execution. |
+| Unintended host poweroff | Native Linux `sys.poweroff` requests only `LINUX_REBOOT_CMD_POWER_OFF`; the kernel enforces `CAP_SYS_BOOT`. Do not run it from privileged host processes except when host shutdown is intended; test positive shutdown only in a disposable guest. |
 | Secret exposure from environment or accessible files | Not prevented by an OS sandbox. Do not execute untrusted programs in an account/workspace containing secrets. |
 | Native-code execution & memory-safety issues | Use OS-level isolation for untrusted source. `FFI_ABI_V1.md` is a draft declaration, not an implemented embedding API. |
 
@@ -54,6 +55,7 @@ The current security goal is defense-in-depth for trusted local development and 
 
 - Run untrusted programs in a disposable OS account/container with filesystem, process, memory, CPU, and wall-clock limits.
 - Keep process execution off unless the program is trusted and subprocess execution is needed.
+- Treat `sys.poweroff` as a privileged system operation; use disposable guests for positive tests and never run it on a host where shutdown is not intended.
 - Use `FLOW_MAX_STEPS`, `FLOW_DEADLINE_MS`, and `FLOW_MAX_MEM_MB` when running untrusted or background workers.
 - `flow pkg verify <package> --trust <trust.db> --verifier <flowpkg_ed25519>` verifies package signatures against the configured trust database. The desktop app controller requires `FLOWCODE_TRUST_DB` and uses this verification before install; it fails closed for unsigned, untrusted, or revoked packages. Provision publisher keys out of band and protect the trust database and private signing keys. The separate hybrid PQC harness is not the package install policy.
 - Never implement unverified cryptographic or PQC math inside `compiler_fc/`; use the audited `libsodium`/`liboqs` C libraries only through a separately reviewed integration. The documented FlowCode C embedding ABI is not implemented.

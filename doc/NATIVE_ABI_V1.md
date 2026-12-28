@@ -1,13 +1,14 @@
 # FlowCode Native x86-64 ABI v1 (`NATIVE_ABI_V1`)
 
-This document specifies the internal Linux x86-64 ELF64 ABI emitted by FlowCode's self-hosted compiler (`compiler_fc/native_x64.flow` and `compiler_fc/flowc.flow`), without requiring an external linker or libc.
+This document specifies the internal Linux x86-64 ELF64 ABI emitted by FlowCode's self-hosted compiler (`compiler_fc/native_x64.flow` and `compiler_fc/flowc.flow`). Ordinary programs are emitted without an external linker or libc; the explicitly declared, partial reverse-C-FFI subset is the exception.
 
 ## Status
 
-- **Target:** `x86_64-unknown-linux-gnu` (Linux ELF64, `ET_EXEC`, `EM_X86_64`, no dynamic linker).
+- **Target:** `x86_64-unknown-linux-gnu` (Linux ELF64, `ET_EXEC`, `EM_X86_64`). Builds without C imports have no dynamic linker.
 - **W^X segment layout:**
-  - `PT_LOAD #1` (`PF_R | PF_X`, `p_offset = 0`, `p_vaddr = 0x40_0000`, `p_align = 0x1000`): ELF header (64 B) + 2 program headers (112 B) + machine code + read-only string data & descriptors. Never writable.
-  - `PT_LOAD #2` (`PF_R | PF_W`, `p_offset = 0`, `p_vaddr = page_align_up(0x40_0000 + rx_size)`, `p_filesz = 0`, `p_memsz = 32`, `p_align = 0x1000`): zero-initialized `.bss` holding `[cur_ptr: u64, end_ptr: u64, init_argc: u64, init_argv: u64]`. Never executable.
+  - `PT_LOAD #1` (`PF_R | PF_X`, `p_offset = 0`, `p_vaddr = 0x40_0000`, `p_align = 0x1000`): ELF header + program headers + machine code + read-only string data, descriptors, and optional dynamic metadata. Never writable.
+  - `PT_LOAD #2` (`PF_R | PF_W`, `p_offset = 0`, `p_vaddr = page_align_up(0x40_0000 + rx_size)`, `p_filesz = 0`, `p_align = 0x1000`): zero-initialized runtime `.bss`, optionally including C-import GOT slots. Never executable.
+- **Default output:** exactly two `PT_LOAD` headers, static `ET_EXEC`, no `PT_INTERP` or `DT_NEEDED`.
 - **Security boundary:** Native executables run directly with the invoking OS user's permissions. They do **not** run inside the FlowCode VM and do **not** enforce `MAX_EXECUTION_STEPS`, `MAX_CALL_DEPTH`, `MAX_VALUE_MEMORY_BYTES`, or project-root path confinement. `fs.write`/`fs.write_bytes` pass Linux `O_NOFOLLOW` to refuse writing through leaf symlinks. Overflow, division-by-zero, and unwrap-on-`None`/`Err` traps write to `stderr` (`fd = 2`) and exit with status `1`. Do not run native binaries built from untrusted source without OS-level isolation.
 
 ## Calling Convention (Internal)
@@ -16,6 +17,10 @@ This document specifies the internal Linux x86-64 ELF64 ABI emitted by FlowCode'
 - Arguments are evaluated left-to-right and pushed onto the stack (8 bytes each).
 - Callee reads parameter `i` (0-indexed) at `[rbp + 16 + (param_count - 1 - i) * 8]`.
 - Caller removes `param_count * 8` bytes from `rsp` after `call`.
+
+## Partial Reverse C FFI (`#029`)
+
+The initial `#[extern("C")]` native Linux x86-64 slice permits only zero-argument functions returning `int`, resolved from `libc.so.6`. Imported calls use PLT stubs and `R_X86_64_JUMP_SLOT` RELA entries in a dynamic ELF with `/lib64/ld-linux-x86-64.so.2`; the dynamic linker resolves imports eagerly. Programs without imports retain the static layout above. `flow_debug` rejects imported functions, and no VM/WASM/freestanding or non-x86-64 ABI is provided. Typed arguments/returns, other libraries, callbacks, pointer ownership, and capability enforcement remain unsupported; this is not a Slint integration path or a FloworkOS dependency.
 - Return value is placed in `rax` (`unit` returns `0`).
 - Runtime helpers (`_rt_*`) receive arguments in System V integer registers (`rdi`, `rsi`, `rdx`, `rcx`) and return in `rax`. Helpers that call `_rt_alloc` or syscalls spill live values to their stack frame.
 

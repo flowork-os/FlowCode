@@ -78,9 +78,12 @@ FlowCStatus flow_engine_call_fn(
 - [ ] **PI-3.4 — Go (`flowcode-go`):** thin `cgo` wrapper + pure-Go NDJSON sidecar client (no `cgo` required for sidecar mode).
 
 ### Phase `PI-4` — Reverse Direction: FlowCode Calling Foreign Code (`#029`, Batch B8)
-*Prerequisite: native Linux/CI double fixed-point rebuild of `bin/flowc` + `#025` / B6 / B7 dependency order in [ROADMAP.md](./ROADMAP.md).*
-- [ ] **PI-4.1 — Foreign Declaration Syntax & Capability Gate:** define `@extern("C")` / capability-scoped import syntax (strictly outside Safe Core unless explicitly allowed by host manifest).
-- [ ] **PI-4.2 — Verified Native & ABI Boundary Tests:** positive/negative conformance for primitive C types (`#213`), `cstr` (`#211`), `#[repr(C)]` (`#202`), null-pointer guards, and callback error propagation without unwinding across ABI boundaries.
+*Status: the zero-argument `int` import slice is verified on native Linux x86-64 by fixed-point rebuild, full verification, and conformance; typed ABI and capability-scoped imports remain open.*
+
+The initial `#[extern("C")]` slice accepts zero-argument functions returning `int`, resolves them from `libc.so.6`, and explicitly rejects VM execution. It does not provide a general capability boundary and is not sufficient for Slint or FloworkOS.
+
+- [ ] **PI-4.1 — Foreign Declaration Syntax & Capability Gate:** extend the initial syntax to typed parameters/returns and define capability-scoped imports (strictly outside Safe Core unless explicitly allowed by host manifest).
+- [ ] **PI-4.2 — Verified Native & ABI Boundary Tests:** extend positive/negative conformance for primitive C types (`#213`), `cstr` (`#211`), `#[repr(C)]` (`#202`), null-pointer guards, and callback error propagation without unwinding across ABI boundaries.
 
 ---
 

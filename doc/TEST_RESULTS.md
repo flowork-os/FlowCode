@@ -13,6 +13,50 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### FO-3 Native Socket UTF-8 Contract (2026-12-28)
+
+- **Implementation:** the native x86-64 socket runtime validates packed FlowCode string bytes before `net.send`/`net.udp_send` and validates received bytes before `net.recv`/`net.udp_recv` returns `Ok`. Invalid payloads produce structured `Err` values; the existing `os_str.is_utf8` helper was not reused because it consumes `list<int>`, not packed string bytes.
+- **Acceptance:** valid multibyte UTF-8 round-trips over TCP; TCP and UDP sends reject invalid bytes, overlong encodings, UTF-8 surrogate encodings, out-of-range scalars, and truncated sequences; raw TCP and UDP peers send invalid bytes that FlowCode receivers reject with structured errors. Existing embedded-NUL transport, descriptor cleanup, bounded accept timeout, and invalid-port cases continue to pass.
+- **Exact commands:** `python3 scripts/test-fo2-localhost.py`; `env -i PATH=/usr/bin:/bin sh scripts/verify.sh`; `env -i PATH=/usr/bin:/bin python3 scripts/conformance.py`.
+- **Result:** focused test prints `FO2_LOCALHOST_MULTI_CLIENT=PASS clients=2 embedded_nul=roundtrip non_utf8=tcp_udp_send_recv_rejected accept_timeout=bounded invalid_port=denied`. `scripts/verify.sh` passes **12/12** gates, including the byte-identical fixed-point compiler rebuild, checksum and W^X checks (**9/9**), Phase 1 (**11/11**), Phase 2 (**124/124**), and bounded GC (`maxrss_kb=10,048`). Full conformance passes **136/136** examples, **197/197** supported probes, **60** WASM closure negative cases, `FEATURE_MATRIX total=224 supported=197 partial=1 deferred=26`, and `FLOWCODE_CONFORMANCE=PASS` (`maxrss_kb=26,580`).
+- **Artifacts:** `bin/flowc` is **1,554,735 B**, SHA-256 `997a9352506ee01d3d6af23d4fa3abb865028a49018429fd8d6ac94b418311fd`; the nine binaries total **2,264,698 B** and `bin/SHA256SUMS` passes **9/9**.
+- **Scope:** this closes only the text-socket UTF-8 contract choice. It does not add a byte-oriented socket API, bounded framing, arbitrary binary payload lengths, partial-I/O/readiness, Unix-domain sockets, or QEMU FloworkOS-image acceptance.
+
+### FloworkOS FO-2.1 Descriptor Cleanup Regression (2026-12-28)
+
+- **Cases:** `examples/phase2/70-wave35-net-sockets.flow` rejects repeated close, read/write after close, zero receive capacity, and receive capacity above the `65536`-byte bound.
+- **Exact command:** `./bin/flow fmt examples/phase2/70-wave35-net-sockets.flow --check && ./bin/flowc build examples/phase2/70-wave35-net-sockets.flow -o /tmp/flowcode-w35-net-ownership --native && timeout 10s /tmp/flowcode-w35-net-ownership`.
+- **Result:** formatter passes; native ELF64 build succeeds; run exits `0` and prints `WAVE35_NET_OK`. Binary is **9,964 B**, SHA-256 `e280a37eca3d0c99b5bfee9f81b78f043a6ad213e15c992df5a56fbe868e44ae`.
+- **Full conformance:** `python3 scripts/conformance.py` passes with `WAVE35=OK`, **136/136** examples, **197/197** supported probes, **60** WASM closure negative cases, `FEATURE_MATRIX total=224 supported=197 partial=1 deferred=26`, and `FLOWCODE_CONFORMANCE=PASS`. The logged large-GC probe reports `maxrss_kb=26744`.
+- **Scope:** focused native descriptor checks only. This does not claim Unix-domain sockets, nonblocking I/O, readiness polling, or partial-I/O support.
+
+### Native Linux guest poweroff `#224` (2026-12-28)
+
+- **API and safety:** native Linux x86-64 `sys.poweroff -> int` invokes `reboot(2)` with fixed `LINUX_REBOOT_CMD_POWER_OFF` (`0x4321fedc`); Linux enforces `CAP_SYS_BOOT`. The checked-in example is compile-tested only. Conformance rejects wrong arity and confirms an unprivileged process receives `-EPERM`.
+- **FloworkOS integration:** rebuilt the ext4 root image and ran `scripts/test-console.py` in QEMU against the existing Linux 7.4.0 kernel. PID 1 accepts `exit`, successfully syncs the ext4 filesystem, requests poweroff, and the guest emits `reboot: Power down`. `e2fsck -p` then returns clean status `0`. QEMU remains alive with its guest powered off, so the harness terminates the host emulator only after observing the kernel poweroff marker.
+- **Verification:** `scripts/rebuild_flowc.sh` passes byte-identical fixed-point rebuilding (**1,546,463 B**), `scripts/verify.sh` passes **12/12** gates (Phase 1 **11/11**, Phase 2 **124/124**, checksum/W^X **9/9**, bounded GC small-churn `maxrss_kb=9,920`), and conformance passes **136/136** examples, **197/197** supported probes, **60** WASM closure negative cases, and `FEATURE_MATRIX total=224 supported=197 partial=1 deferred=26`. `FLOWCODE_CONFORMANCE=PASS`.
+- **Artifacts:** `bin/flowc` is **1,546,463 B** (SHA-256 `4eafb119e7be48b3bc556c3e07e9263126d3aae8aef32f9347f825dee3d262d3`); all nine binaries total **2,256,426 B** and `sha256sum -c bin/SHA256SUMS` passes **9/9**. This verifies guest shutdown only for the regular FlowCode console; it does not unblock Slint FO-5/FO-6 or close the complete release gate.
+
+### Reverse C FFI `#029` Initial Slice (2026-12-28)
+
+- **Boundary:** native Linux x86-64 accepts `#[extern("C")]` zero-argument functions returning `int`, resolved from `libc.so.6`. Imports produce a dynamically linked W^X ELF with `PT_INTERP`, `DT_RELAENT=24`, a complete SysV hash chain, and one `R_X86_64_JUMP_SLOT` relocation per import; no-import programs remain static.
+- **Focused cases:** `examples/phase2/121-c-ffi-getpid.flow` calls `getpid` twice and `getppid`; conformance verifies two full-width `JUMP_SLOT` relocation names, runtime output, static no-import behavior, invalid declaration rejection, explicit VM and debugger rejection, and load-time failure for an undefined symbol.
+- **Verification:** `scripts/rebuild_flowc.sh` passes byte-identical fixed-point rebuilding (**1,545,837 B**); `scripts/verify.sh` passes **12/12** gates (Phase 1 **11/11**, Phase 2 **124/124**, checksum/W^X **9/9**, bounded GC `maxrss_kb=10120`). Full conformance passes **136/136** examples, **196/196** supported probes, and **60** WASM closure negatives; `FLOWCODE_CONFORMANCE=PASS`.
+- **Artifacts:** `bin/flowc` is **1,545,837 B** (SHA-256 `eed7ac2dc4bac1d630a24ea0d5adbda28d3932491178b869e38b33846a207d1e`); `bin/flow_debug` is **284,068 B** (SHA-256 `5ba44cfb2f826f66b3582761858e8fad1f0caeb63a5d44746063db113bcc8b62`); all nine binaries total **2,255,800 B**. Broader C ABI and capability work remains open; this slice does not unblock Slint/FloworkOS.
+
+### Inherited-stdio `sys.run_inherit_timeout` (2026-12-28)
+
+- **API:** native x86-64 process launch now supports inherited stdin/stdout/stderr, live output, bounded timeout, surfaced exec errors, and reliable timeout kill/reap. `ProcessOutput.stdout` and `.stderr` are empty in inherited mode; existing capture-mode behavior remains unchanged.
+- **Focused cases:** `scripts/conformance.py::run_inherited_process_checks` passes live stdout/stderr before child exit, inherited stdin, status `7`, exec failure, zero-timeout rejection, live output under timeout, and `/proc` child-reap verification.
+- **Verification:** fixed-point `flowc` rebuild is byte-identical (**1,535,086 B**); `scripts/verify.sh` passes **12/12** gates including Phase 2 **123/123**, checksum/W^X **9/9**, and bounded GC (`maxrss_kb=10116`). Full conformance passes **135/135** examples, **196/196** supported probes, and **60** WASM closure negative cases; `FLOWCODE_CONFORMANCE=PASS`.
+- **Artifacts:** `bin/flowc` SHA-256 `652b273ecd243c72da967e9eabc7b008cec7a522eb4cbaf733d375607d7ce473`; all nine binaries total **2,244,740 B**.
+
+### WASM GC Global-Type Rebuild Regression Repair (2026-12-27)
+
+- **Regression:** a fresh `flow_wasm` rebuild emitted invalid modules because GC globals `g6`, `g9`, `g10`, and `g11` were declared with types that disagreed with their generated uses. `compiler_fc/flow_wasm.flow` now declares those globals as `i32`, `i64`, `i32`, and `i64`, respectively.
+- **Verification:** the original first-class closure reproducer passes in Node/WASM with output `11, 14, 12, 18, 11, 13, 3, 9, 11, 4`; GC lifecycle output is `1, 0, 1, 10002`. Conformance passes **134/134** examples, **195/195** supported probes, and **60** WASM closure negatives. Closure lifecycle parity passes; `scripts/verify.sh` passes **12/12** gates (Phase 1 **11/11**, Phase 2 **122/122**); fuzz passes **220/220** with zero crashes; checksum and static W^X checks pass **9/9**.
+- **Artifact:** `bin/flow_wasm` is **141,732 B** (SHA-256 `5b9cdf1a514d66026cf3e9066b73f036400b8ea1d9cb1d7a7690eb2273dc098d`); the nine binaries total **2,236,324 B**.
+
 ### 025.9.E2–E4 — Closure Lifecycle and Cross-Backend Acceptance (2026-12-27)
 
 - **Acceptance:** `scripts/test-closure-lifecycle-parity.py` runs conformance, callback-map removal, and direct/piped callback call-frame GC fixtures.

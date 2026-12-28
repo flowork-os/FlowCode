@@ -1,0 +1,104 @@
+use collections
+use convert
+use debug
+use io
+use net
+use os_str
+use result
+use sys
+
+@main
+    sys.args -> args
+    args -> collections.count -> argc
+    argc != 1
+        yes ->
+            "usage: fo2-localhost-non-utf8-client <port>" -> debug.fail
+
+    args -> collections.at 0 | "" -> port_raw
+    port_raw -> convert.to_int -> port_result
+    port_result -> result.is_ok -> port_ok
+    port_ok == false
+        yes ->
+            "FO2 non-UTF-8 client port must be an integer" -> debug.fail
+    port_result -> result.unwrap -> port
+
+    [255, 254, 65] -> os_str.from_bytes -> payload_result
+    payload_result -> result.is_ok -> payload_ok
+    payload_ok == false
+        yes ->
+            "FO2 non-UTF-8 payload construction failed" -> debug.fail
+    payload_result -> result.unwrap -> payload
+    payload -> os_str.is_utf8 -> payload_is_utf8
+    payload_is_utf8
+        yes ->
+            "FO2 non-UTF-8 payload unexpectedly passed UTF-8 validation" -> debug.fail
+
+    port -> net.tcp_connect -> connection
+    connection -> result.is_ok -> connection_ok
+    connection_ok == false
+        yes ->
+            "FO2 non-UTF-8 client connect failed" -> debug.fail
+    connection -> result.unwrap -> fd
+
+    fd -> net.send payload -> sent
+    sent -> result.is_err -> send_rejected
+    send_rejected == false
+        yes ->
+            "FO2 TCP send accepted invalid UTF-8" -> debug.fail
+
+    fd -> net.close -> closed
+    closed -> result.is_ok -> closed_ok
+    closed_ok == false
+        yes ->
+            "FO2 non-UTF-8 client close failed" -> debug.fail
+
+    0 -> net.udp_bind -> udp_result
+    udp_result -> result.is_ok -> udp_ok
+    udp_ok == false
+        yes ->
+            "FO2 non-UTF-8 UDP bind failed" -> debug.fail
+    udp_result -> result.unwrap -> udp_fd
+    udp_fd -> net.udp_send 1 payload -> udp_sent
+    udp_sent -> result.is_err -> udp_send_rejected
+    udp_send_rejected == false
+        yes ->
+            "FO2 UDP send accepted invalid UTF-8" -> debug.fail
+
+    [192, 175] -> os_str.from_bytes -> overlong_result
+    overlong_result -> result.unwrap -> overlong
+    udp_fd -> net.udp_send 1 overlong -> overlong_sent
+    overlong_sent -> result.is_err -> overlong_rejected
+    overlong_rejected == false
+        yes ->
+            "FO2 UDP send accepted overlong UTF-8" -> debug.fail
+
+    [237, 160, 128] -> os_str.from_bytes -> surrogate_result
+    surrogate_result -> result.unwrap -> surrogate
+    udp_fd -> net.udp_send 1 surrogate -> surrogate_sent
+    surrogate_sent -> result.is_err -> surrogate_rejected
+    surrogate_rejected == false
+        yes ->
+            "FO2 UDP send accepted a UTF-8 surrogate" -> debug.fail
+
+    [244, 144, 128, 128] -> os_str.from_bytes -> out_of_range_result
+    out_of_range_result -> result.unwrap -> out_of_range
+    udp_fd -> net.udp_send 1 out_of_range -> out_of_range_sent
+    out_of_range_sent -> result.is_err -> out_of_range_rejected
+    out_of_range_rejected == false
+        yes ->
+            "FO2 UDP send accepted an out-of-range UTF-8 sequence" -> debug.fail
+
+    [226, 130] -> os_str.from_bytes -> truncated_result
+    truncated_result -> result.unwrap -> truncated
+    udp_fd -> net.udp_send 1 truncated -> truncated_sent
+    truncated_sent -> result.is_err -> truncated_rejected
+    truncated_rejected == false
+        yes ->
+            "FO2 UDP send accepted truncated UTF-8" -> debug.fail
+
+    udp_fd -> net.close -> udp_closed
+    udp_closed -> result.is_ok -> udp_closed_ok
+    udp_closed_ok == false
+        yes ->
+            "FO2 non-UTF-8 UDP close failed" -> debug.fail
+    "FO2_NON_UTF8_SEND_REJECTED_OK" -> io.show

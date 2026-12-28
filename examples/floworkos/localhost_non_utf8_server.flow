@@ -1,0 +1,68 @@
+use debug
+use io
+use net
+use result
+
+@main
+    0 -> net.tcp_listen -> listener_result
+    listener_result -> result.is_ok -> listener_ok
+    listener_ok == false
+        yes ->
+            "FO2 non-UTF-8 server listen failed" -> debug.fail
+    listener_result -> result.unwrap -> listener
+
+    listener -> net.tcp_port -> tcp_port_result
+    tcp_port_result -> result.is_ok -> tcp_port_ok
+    tcp_port_ok == false
+        yes ->
+            "FO2 non-UTF-8 server TCP port lookup failed" -> debug.fail
+    tcp_port_result -> result.unwrap -> tcp_port
+    tcp_port -> io.show
+
+    0 -> net.udp_bind -> udp_result
+    udp_result -> result.is_ok -> udp_ok
+    udp_ok == false
+        yes ->
+            "FO2 non-UTF-8 server UDP bind failed" -> debug.fail
+    udp_result -> result.unwrap -> udp_fd
+    udp_fd -> net.tcp_port -> udp_port_result
+    udp_port_result -> result.is_ok -> udp_port_ok
+    udp_port_ok == false
+        yes ->
+            "FO2 non-UTF-8 server UDP port lookup failed" -> debug.fail
+    udp_port_result -> result.unwrap -> udp_port
+    udp_port -> io.show
+
+    listener -> net.tcp_accept -> accepted_result
+    accepted_result -> result.is_ok -> accepted_ok
+    accepted_ok == false
+        yes ->
+            "FO2 non-UTF-8 server accept failed" -> debug.fail
+    accepted_result -> result.unwrap -> client
+    client -> net.recv 64 -> tcp_received
+    tcp_received -> result.is_err -> tcp_rejected
+    tcp_rejected == false
+        yes ->
+            "FO2 TCP receive accepted invalid UTF-8" -> debug.fail
+    client -> net.close -> client_closed
+    client_closed -> result.is_ok -> client_closed_ok
+    client_closed_ok == false
+        yes ->
+            "FO2 non-UTF-8 server client close failed" -> debug.fail
+
+    udp_fd -> net.udp_recv 64 -> udp_received
+    udp_received -> result.is_err -> udp_rejected
+    udp_rejected == false
+        yes ->
+            "FO2 UDP receive accepted invalid UTF-8" -> debug.fail
+    udp_fd -> net.close -> udp_closed
+    udp_closed -> result.is_ok -> udp_closed_ok
+    udp_closed_ok == false
+        yes ->
+            "FO2 non-UTF-8 server UDP close failed" -> debug.fail
+    listener -> net.close -> listener_closed
+    listener_closed -> result.is_ok -> listener_closed_ok
+    listener_closed_ok == false
+        yes ->
+            "FO2 non-UTF-8 server listener close failed" -> debug.fail
+    "FO2_NON_UTF8_RECEIVE_REJECTED_OK" -> io.show

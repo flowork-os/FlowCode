@@ -64,9 +64,61 @@ use collections
         yes ->
             "tcp client recv mismatch" -> debug.fail
 
+    // Invalid receive bounds must fail without consuming queued data.
+    sfd -> net.send "boundary-low" -> low_send
+    low_send -> result.unwrap -> low_sent
+    low_sent != 12
+        yes ->
+            "expected low-bound probe payload" -> debug.fail
+    cfd -> net.recv 0 -> short_recv
+    short_recv -> result.is_err -> short_recv_err
+    short_recv_err == false
+        yes ->
+            "net.recv must reject zero capacity" -> debug.fail
+    cfd -> net.recv 64 -> low_recv
+    low_recv -> result.unwrap -> low_got
+    low_got != "boundary-low"
+        yes ->
+            "zero-capacity recv must preserve queued data" -> debug.fail
+
+    sfd -> net.send "boundary-high" -> high_send
+    high_send -> result.unwrap -> high_sent
+    high_sent != 13
+        yes ->
+            "expected high-bound probe payload" -> debug.fail
+    cfd -> net.recv 65537 -> large_recv
+    large_recv -> result.is_err -> large_recv_err
+    large_recv_err == false
+        yes ->
+            "net.recv must reject capacity above 65536" -> debug.fail
+    cfd -> net.recv 64 -> high_recv
+    high_recv -> result.unwrap -> high_got
+    high_got != "boundary-high"
+        yes ->
+            "oversized recv must preserve queued data" -> debug.fail
+
     cfd -> net.close -> _c1
     sfd -> net.close -> _c2
     lfd -> net.close -> _c3
+
+    // Closed descriptors stay invalid and must report structured errors.
+    cfd -> net.close -> closed_close
+    closed_close -> result.is_err -> closed_close_err
+    closed_close_err == false
+        yes ->
+            "closing an already closed tcp descriptor must fail" -> debug.fail
+
+    sfd -> net.recv 16 -> closed_recv
+    closed_recv -> result.is_err -> closed_recv_err
+    closed_recv_err == false
+        yes ->
+            "reading an already closed tcp descriptor must fail" -> debug.fail
+
+    sfd -> net.send "closed" -> closed_send
+    closed_send -> result.is_err -> closed_send_err
+    closed_send_err == false
+        yes ->
+            "writing an already closed tcp descriptor must fail" -> debug.fail
 
     // 2) UDP loopback bind -> send -> recv
     0 -> net.udp_bind -> ur1

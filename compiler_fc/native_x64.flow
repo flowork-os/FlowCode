@@ -1,9 +1,10 @@
 // FlowCode Pure-FlowCode Linux x86-64 ELF64 Backend (Fase 7B — Slice 1)
 //
 // Reads a validated `.flowc` v1/v2 artifact (via `fs.read_bytes`) and directly
-// emits a standalone two-segment W^X Linux x86-64 ELF64 executable matching
-// `doc/NATIVE_ABI_V1.md` — with zero dependency on `rustc`, `libc`, `ld`, or
-// the Rust VM.
+// emits a standalone two-PT_LOAD W^X Linux x86-64 ELF64 executable matching
+// `doc/NATIVE_ABI_V1.md`. Output stays static unless source explicitly imports
+// a supported C symbol; that path emits libc dynamic-link metadata. The
+// compiler itself has no dependency on `rustc`, `libc`, `ld`, or the Rust VM.
 //
 // Usage:
 //   flowc_emit_x64 <input.flowc> <output_elf>
@@ -9672,7 +9673,7 @@ use debug
     put_rel32_patch lp j_eintr done_off -> lp
     lp -> back
 
-// ----- Helper: _rt_sys_run(rdi=argv_list_hdr, rsi=timeout_ms) -> Result<#ProcessOutput, #ProcessError> -----
+// ----- Helper: _rt_sys_run(rdi=argv_list_hdr, rsi=timeout_ms, rdx=inherit_stdio) -> Result<#ProcessOutput, #ProcessError> -----
 @emit_rt_sys_run code0:list<int> alloc_off:int mmap_off:int munmap_off:int trim_off:int str_to_cstr_off:int wrap_tag_off:int err_empty_off:int err_exec_off:int err_timeout_off:int mono_off:int
     code0 -> collections.count -> base_off
     alloc_off - base_off -> rel_alloc
@@ -9723,13 +9724,15 @@ use debug
     0 - 248 -> m248
     0 - 256 -> m256
     0 - 264 -> m264
+    0 - 272 -> m272
     0 - 1 -> neg1
     empty_ints -> set c
     empty_ints -> set lp
     emit_prologue c 288 -> c
-    // Save argv list header [rbp-8] = rdi, timeout_ms [rbp-256] = rsi
+    // Save argv list header [rbp-8] = rdi, timeout_ms [rbp-256] = rsi, stdio mode [rbp-272] = rdx
     c -> push_u8 72 -> push_u8 137 -> push_u8 189 -> push_i32 m8 -> c
     c -> push_u8 72 -> push_u8 137 -> push_u8 181 -> push_i32 m256 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 149 -> push_i32 m272 -> c
     // Validate 1 <= timeout_ms <= 600000
     c -> push_u8 72 -> push_u8 133 -> push_u8 246 -> c
     c -> push_u8 15 -> push_u8 142 -> c
@@ -9854,6 +9857,11 @@ use debug
     c -> push_u8 72 -> push_u8 99 -> push_u8 189 -> push_i32 m64 -> c
     emit_mov_rax_imm64 c 3 -> c
     emit_syscall c -> c
+    // In inherited mode keep fd 0/1/2 untouched; otherwise capture stdout/stderr.
+    c -> push_u8 72 -> push_u8 131 -> push_u8 189 -> push_i32 m272 -> push_u8 0 -> c
+    c -> push_u8 15 -> push_u8 133 -> c
+    c -> collections.count -> j_inherit_stdio
+    c -> push_u32 0 -> c
     // dup2(stdout_w, 1); dup2(stderr_w, 2); close(stdout_w); close(stderr_w)
     c -> push_u8 72 -> push_u8 99 -> push_u8 189 -> push_i32 m44 -> c
     emit_mov_rsi_imm64 c 1 -> c
@@ -9869,6 +9877,20 @@ use debug
     c -> push_u8 72 -> push_u8 99 -> push_u8 189 -> push_i32 m52 -> c
     emit_mov_rax_imm64 c 3 -> c
     emit_syscall c -> c
+    c -> push_u8 233 -> c
+    c -> collections.count -> j_child_stdio_done
+    c -> push_u32 0 -> c
+    c -> collections.count -> inherit_stdio_off
+    put_rel32_patch lp j_inherit_stdio inherit_stdio_off -> lp
+    // Close unused stdout/stderr writers without redirecting the inherited descriptors.
+    c -> push_u8 72 -> push_u8 99 -> push_u8 189 -> push_i32 m44 -> c
+    emit_mov_rax_imm64 c 3 -> c
+    emit_syscall c -> c
+    c -> push_u8 72 -> push_u8 99 -> push_u8 189 -> push_i32 m52 -> c
+    emit_mov_rax_imm64 c 3 -> c
+    emit_syscall c -> c
+    c -> collections.count -> child_stdio_done
+    put_rel32_patch lp j_child_stdio_done child_stdio_done -> lp
     // Build minimal envp = ["PATH=/usr/bin:/bin", NULL] at [rbp-240]
     // "PATH=/us" = 0x73752f3d48544150 = 8319607826889851216
     emit_mov_rax_imm64 c 8319607826889851216 -> c
@@ -10059,6 +10081,66 @@ use debug
     c -> collections.count -> pd_off
     put_rel32_patch lp j_pdone pd_off -> lp
     put_rel32_patch lp j_pbrk pd_off -> lp
+    // In inherited mode, wait for the CLOEXEC error pipe without blocking past the deadline.
+    c -> push_u8 72 -> push_u8 131 -> push_u8 189 -> push_i32 m272 -> push_u8 0 -> c
+    c -> push_u8 15 -> push_u8 132 -> c
+    c -> collections.count -> j_normal_exec_read
+    c -> push_u32 0 -> c
+    c -> collections.count -> inh_exec_loop
+    c -> push_u8 232 -> c
+    c -> collections.count -> cp_inh_mono
+    c -> push_u32 0 -> c
+    put_rel32_patch lp cp_inh_mono rel_mono -> lp
+    c -> push_u8 72 -> push_u8 139 -> push_u8 149 -> push_i32 m264 -> c
+    c -> push_u8 72 -> push_u8 41 -> push_u8 194 -> c
+    c -> push_u8 72 -> push_u8 133 -> push_u8 210 -> c
+    c -> push_u8 15 -> push_u8 142 -> c
+    c -> collections.count -> j_inh_exec_timeout
+    c -> push_u32 0 -> c
+    c -> push_u8 139 -> push_u8 133 -> push_i32 m64 -> c
+    c -> push_u8 137 -> push_u8 133 -> push_i32 m144 -> c
+    c -> push_u8 102 -> push_u8 199 -> push_u8 133 -> push_i32 m140 -> push_u8 1 -> push_u8 0 -> c
+    c -> push_u8 102 -> push_u8 199 -> push_u8 133 -> push_i32 m138 -> push_u8 0 -> push_u8 0 -> c
+    c -> push_u8 72 -> push_u8 141 -> push_u8 189 -> push_i32 m144 -> c
+    emit_mov_rsi_imm64 c 1 -> c
+    emit_mov_rax_imm64 c 7 -> c
+    emit_syscall c -> c
+    c -> push_u8 72 -> push_u8 133 -> push_u8 192 -> c
+    c -> push_u8 15 -> push_u8 132 -> c
+    c -> collections.count -> j_inh_exec_timeout2
+    c -> push_u32 0 -> c
+    c -> push_u8 15 -> push_u8 137 -> c
+    c -> collections.count -> j_inh_exec_ready
+    c -> push_u32 0 -> c
+    c -> push_u8 72 -> push_u8 131 -> push_u8 248 -> push_u8 252 -> c
+    c -> push_u8 15 -> push_u8 132 -> c
+    c -> collections.count -> j_inh_exec_retry
+    c -> push_u32 0 -> c
+    // Poll failure: stop and reap the child, then surface a process error.
+    emit_mov_rax_imm64 c 4 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 133 -> push_i32 m168 -> c
+    c -> push_u8 72 -> push_u8 99 -> push_u8 189 -> push_i32 m64 -> c
+    emit_mov_rax_imm64 c 3 -> c
+    emit_syscall c -> c
+    c -> push_u8 72 -> push_u8 139 -> push_u8 189 -> push_i32 m72 -> c
+    emit_mov_rsi_imm64 c 9 -> c
+    emit_mov_rax_imm64 c 62 -> c
+    emit_syscall c -> c
+    c -> push_u8 233 -> c
+    c -> collections.count -> j_inh_exec_wloop
+    c -> push_u32 0 -> c
+    c -> collections.count -> inh_exec_loop_retry
+    put_rel32_patch lp j_inh_exec_retry inh_exec_loop_retry -> lp
+    c -> push_u8 233 -> c
+    c -> collections.count -> j_inh_exec_back
+    c -> push_u32 0 -> c
+    put_rel32_patch lp j_inh_exec_back inh_exec_loop -> lp
+    c -> collections.count -> inh_exec_ready
+    put_rel32_patch lp j_inh_exec_ready inh_exec_ready -> lp
+    put_rel32_patch lp j_inh_exec_timeout tok_off -> lp
+    put_rel32_patch lp j_inh_exec_timeout2 tok_off -> lp
+    c -> collections.count -> normal_exec_read
+    put_rel32_patch lp j_normal_exec_read normal_exec_read -> lp
     // read exec error from err_r
     c -> push_u8 72 -> push_u8 99 -> push_u8 189 -> push_i32 m64 -> c
     c -> push_u8 72 -> push_u8 141 -> push_u8 181 -> push_i32 m160 -> c
@@ -10071,6 +10153,10 @@ use debug
     emit_syscall c -> c
     // wait4(pid, &wstatus, 0, 0) retrying on -EINTR
     c -> collections.count -> w_loop
+    c -> push_u8 72 -> push_u8 131 -> push_u8 189 -> push_i32 m272 -> push_u8 0 -> c
+    c -> push_u8 15 -> push_u8 133 -> c
+    c -> collections.count -> j_inh_wait_start
+    c -> push_u32 0 -> c
     c -> push_u8 72 -> push_u8 139 -> push_u8 189 -> push_i32 m72 -> c
     c -> push_u8 72 -> push_u8 141 -> push_u8 181 -> push_i32 m152 -> c
     c -> push_u8 72 -> push_u8 49 -> push_u8 210 -> c
@@ -10082,6 +10168,95 @@ use debug
     c -> collections.count -> j_wretry
     c -> push_u32 0 -> c
     put_rel32_patch lp j_wretry w_loop -> lp
+    c -> push_u8 233 -> c
+    c -> collections.count -> j_w_normal_done
+    c -> push_u32 0 -> c
+    c -> collections.count -> w_inh_loop
+    put_rel32_patch lp j_inh_wait_start w_inh_loop -> lp
+    put_rel32_patch lp j_inh_exec_wloop w_inh_loop -> lp
+    // wait4 with WNOHANG so timeout remains enforceable after exec.
+    c -> push_u8 72 -> push_u8 139 -> push_u8 189 -> push_i32 m72 -> c
+    c -> push_u8 72 -> push_u8 141 -> push_u8 181 -> push_i32 m152 -> c
+    emit_mov_rdx_imm64 c 1 -> c
+    c -> push_u8 77 -> push_u8 49 -> push_u8 210 -> c
+    emit_mov_rax_imm64 c 61 -> c
+    emit_syscall c -> c
+    c -> push_u8 72 -> push_u8 133 -> push_u8 192 -> c
+    c -> push_u8 15 -> push_u8 143 -> c
+    c -> collections.count -> j_inh_wait_done
+    c -> push_u32 0 -> c
+    c -> push_u8 15 -> push_u8 132 -> c
+    c -> collections.count -> j_inh_wait_alive
+    c -> push_u32 0 -> c
+    c -> push_u8 72 -> push_u8 131 -> push_u8 248 -> push_u8 252 -> c
+    c -> push_u8 15 -> push_u8 132 -> c
+    c -> collections.count -> j_inh_wait_retry
+    c -> push_u32 0 -> c
+    c -> push_u8 233 -> c
+    c -> collections.count -> j_inh_wait_fail
+    c -> push_u32 0 -> c
+    put_rel32_patch lp j_inh_wait_retry w_inh_loop -> lp
+    c -> collections.count -> inh_wait_alive
+    c -> push_u8 232 -> c
+    c -> collections.count -> cp_inh_wait_mono
+    c -> push_u32 0 -> c
+    put_rel32_patch lp cp_inh_wait_mono rel_mono -> lp
+    c -> push_u8 72 -> push_u8 139 -> push_u8 149 -> push_i32 m264 -> c
+    c -> push_u8 72 -> push_u8 41 -> push_u8 194 -> c
+    c -> push_u8 72 -> push_u8 133 -> push_u8 210 -> c
+    c -> push_u8 15 -> push_u8 142 -> c
+    c -> collections.count -> j_inh_wait_timeout
+    c -> push_u32 0 -> c
+    c -> push_u8 72 -> push_u8 131 -> push_u8 250 -> push_u8 10 -> c
+    c -> push_u8 15 -> push_u8 142 -> c
+    c -> collections.count -> j_inh_poll_sleep
+    c -> push_u32 0 -> c
+    c -> push_u8 186 -> push_u32 10 -> c
+    c -> collections.count -> inh_poll_sleep
+    put_rel32_patch lp j_inh_poll_sleep inh_poll_sleep -> lp
+    emit_mov_rdi_imm64 c 0 -> c
+    emit_mov_rsi_imm64 c 0 -> c
+    emit_mov_rax_imm64 c 7 -> c
+    emit_syscall c -> c
+    c -> push_u8 72 -> push_u8 133 -> push_u8 192 -> c
+    c -> push_u8 15 -> push_u8 137 -> c
+    c -> collections.count -> j_inh_wait_loop
+    c -> push_u32 0 -> c
+    c -> push_u8 72 -> push_u8 131 -> push_u8 248 -> push_u8 252 -> c
+    c -> push_u8 15 -> push_u8 132 -> c
+    c -> collections.count -> j_inh_wait_loop2
+    c -> push_u32 0 -> c
+    c -> push_u8 233 -> c
+    c -> collections.count -> j_inh_wait_fail2
+    c -> push_u32 0 -> c
+    put_rel32_patch lp j_inh_wait_loop w_inh_loop -> lp
+    put_rel32_patch lp j_inh_wait_loop2 w_inh_loop -> lp
+    put_rel32_patch lp j_inh_wait_alive inh_wait_alive -> lp
+    c -> collections.count -> inh_wait_fail
+    put_rel32_patch lp j_inh_wait_fail2 inh_wait_fail -> lp
+    emit_mov_rax_imm64 c 4 -> c
+    c -> push_u8 72 -> push_u8 137 -> push_u8 133 -> push_i32 m168 -> c
+    c -> push_u8 72 -> push_u8 139 -> push_u8 189 -> push_i32 m72 -> c
+    emit_mov_rsi_imm64 c 9 -> c
+    emit_mov_rax_imm64 c 62 -> c
+    emit_syscall c -> c
+    c -> collections.count -> inh_wait_reap
+    c -> push_u8 72 -> push_u8 139 -> push_u8 189 -> push_i32 m72 -> c
+    c -> push_u8 72 -> push_u8 141 -> push_u8 181 -> push_i32 m152 -> c
+    c -> push_u8 72 -> push_u8 49 -> push_u8 210 -> c
+    c -> push_u8 77 -> push_u8 49 -> push_u8 210 -> c
+    emit_mov_rax_imm64 c 61 -> c
+    emit_syscall c -> c
+    c -> push_u8 72 -> push_u8 131 -> push_u8 248 -> push_u8 252 -> c
+    c -> push_u8 15 -> push_u8 132 -> c
+    c -> collections.count -> j_inh_reap_retry
+    c -> push_u32 0 -> c
+    put_rel32_patch lp j_inh_reap_retry inh_wait_reap -> lp
+    c -> collections.count -> w_status
+    put_rel32_patch lp j_inh_wait_done w_status -> lp
+    put_rel32_patch lp j_w_normal_done w_status -> lp
+    put_rel32_patch lp j_inh_wait_timeout tok_off -> lp
+    put_rel32_patch lp j_inh_wait_fail inh_wait_fail -> lp
     // If n_err > 0 -> return err_exec
     c -> push_u8 72 -> push_u8 139 -> push_u8 133 -> push_i32 m168 -> c
     c -> push_u8 72 -> push_u8 133 -> push_u8 192 -> c
@@ -12257,6 +12432,9 @@ use debug
     empty_ints -> set fn_is_turbo
     empty_ints -> set fn_is_shield
     empty_ints -> set fn_is_ct
+    empty_ints -> set ffi_import_ids
+    empty_ints -> set ffi_import_name_starts
+    empty_ints -> set ffi_import_name_lens
 
     empty_ints -> set op_k
     empty_ints -> set op_a
@@ -12273,6 +12451,7 @@ use debug
     loop fn_cnt
         read_u32 data off -> nlen
         off + 4 -> off
+        off -> fn_name_start
         fn_name_starts -> collections.add off -> fn_name_starts
         fn_name_lens -> collections.add nlen -> fn_name_lens
         off + nlen -> off
@@ -12360,6 +12539,51 @@ use debug
         fn_is_ct -> collections.add f_ct -> fn_is_ct
         read_u32 data off -> inst_cnt
         off + 4 -> off
+        inst_cnt == 0
+            yes ->
+                nlen <= 0
+                    yes ->
+                        "invalid empty C ABI import symbol" -> debug.fail
+                read_u8 data fn_name_start -> ffi_first_char
+                0 -> set ffi_first_valid
+                ffi_first_char == 95
+                    yes ->
+                        1 -> ffi_first_valid
+                ffi_first_char >= 65 and ffi_first_char <= 90
+                    yes ->
+                        1 -> ffi_first_valid
+                ffi_first_char >= 97 and ffi_first_char <= 122
+                    yes ->
+                        1 -> ffi_first_valid
+                ffi_first_valid == 0
+                    yes ->
+                        "invalid C ABI import symbol" -> debug.fail
+                1 -> set ffi_name_char_i
+                nlen - 1 -> ffi_name_check_count
+                loop ffi_name_check_count
+                    fn_name_start + ffi_name_char_i -> ffi_name_char_off
+                    read_u8 data ffi_name_char_off -> ffi_name_char
+                    0 -> set ffi_char_valid
+                    ffi_name_char == 95
+                        yes ->
+                            1 -> ffi_char_valid
+                    ffi_name_char >= 48 and ffi_name_char <= 57
+                        yes ->
+                            1 -> ffi_char_valid
+                    ffi_name_char >= 65 and ffi_name_char <= 90
+                        yes ->
+                            1 -> ffi_char_valid
+                    ffi_name_char >= 97 and ffi_name_char <= 122
+                        yes ->
+                            1 -> ffi_char_valid
+                    ffi_char_valid == 0
+                        yes ->
+                            "invalid C ABI import symbol" -> debug.fail
+                    ffi_name_char_i + 1 -> ffi_name_char_i
+                fn_op_counts -> collections.count -> ffi_import_id
+                ffi_import_ids -> collections.add ffi_import_id -> ffi_import_ids
+                ffi_import_name_starts -> collections.add fn_name_start -> ffi_import_name_starts
+                ffi_import_name_lens -> collections.add nlen -> ffi_import_name_lens
         op_k -> collections.count -> f_op_start
         fn_pcounts -> collections.add pc -> fn_pcounts
         fn_lcounts -> collections.add lc -> fn_lcounts
@@ -12595,6 +12819,10 @@ use debug
     // ----- Emit x86-64 code section -----
     4194304 -> base_vaddr
     176 -> hdr_size
+    ffi_import_ids -> collections.count -> ffi_import_count
+    ffi_import_count > 0
+        yes ->
+            320 -> hdr_size
     empty_ints -> set code
     empty_ints -> set patches
     empty_ints -> set ro_bytes
@@ -13184,6 +13412,7 @@ use debug
                                 bytes_eq_str data pmst pmln "sys" -> pis_sys
                                 bytes_eq_str data pms2 pml2 "run" -> pis_run
                                 bytes_eq_str data pms2 pml2 "run_timeout" -> pis_run_to
+                                bytes_eq_str data pms2 pml2 "run_inherit_timeout" -> pis_run_inh
                                 bytes_eq_str data pms2 pml2 "fmt_int_spec" -> pis_fint
                                 bytes_eq_str data pms2 pml2 "fmt_str_pad" -> pis_fpad
                                 bytes_eq_str data pms2 pml2 "cwd" -> pis_cwd
@@ -13532,7 +13761,8 @@ use debug
                                 pis_fs and pis_rdir
                                     yes ->
                                         837 -> pr_t
-                                pis_run or pis_run_to -> pis_run_any
+                                pis_run or pis_run_to -> pis_run_any1
+                                pis_run_any1 or pis_run_inh -> pis_run_any
                                 pis_sys and pis_run_any
                                     yes ->
                                         617 -> pr_t
@@ -14498,6 +14728,10 @@ use debug
         fn_is_turbo -> collections.at fi | 0 -> cur_fn_turbo
         fn_is_shield -> collections.at fi | 0 -> cur_fn_shield
         fn_is_ct -> collections.at fi | 0 -> cur_fn_ct
+        f_cnt == 0
+            yes ->
+                fi + 1 -> fi
+                next
 
         // Phase 10 Step 10.5: selective pure-compute @shield micro-VM compilation (excluded for @const_time)
         0 -> set vm_ok
@@ -17420,9 +17654,12 @@ use debug
                                             fn_pcounts -> collections.at ob | 0 -> ic_pc
                                             ic_ok == 1
                                                 yes ->
-                                                    od == ic_pc
+                                                    fn_op_counts -> collections.at ob | 0 -> ic_body_count
+                                                    ic_body_count > 0
                                                         yes ->
-                                                            1 -> do_inline
+                                                            od == ic_pc
+                                                                yes ->
+                                                                    1 -> do_inline
                             do_inline == 1
                                 yes ->
                                     // Pop arguments into scratch slots in_base_slot + (od-1..0)
@@ -17719,11 +17956,21 @@ use debug
                                     fn_inl_ret_ty -> collections.at ob | 1 -> ic_ret_ty
                                     ty_stack -> collections.add ic_ret_ty -> ty_stack
                                 no ->
+                                    fn_op_counts -> collections.at ob | 0 -> call_target_ops
+                                    call_target_ops == 0
+                                        yes ->
+                                            code -> push_u8 65 -> push_u8 84 -> code
+                                            code -> push_u8 73 -> push_u8 137 -> push_u8 228 -> code
+                                            code -> push_u8 72 -> push_u8 131 -> push_u8 228 -> push_u8 240 -> code
                                     code -> push_u8 232 -> code
                                     code -> collections.count -> ucp
                                     user_call_pos -> collections.add ucp -> user_call_pos
                                     user_call_tgt -> collections.add ob -> user_call_tgt
                                     code -> push_u32 0 -> code
+                                    call_target_ops == 0
+                                        yes ->
+                                            code -> push_u8 76 -> push_u8 137 -> push_u8 228 -> code
+                                            code -> push_u8 65 -> push_u8 92 -> code
                                     od > 0
                                         yes ->
                                             od * 8 -> pop_bytes
@@ -17983,11 +18230,13 @@ use debug
                             bytes_eq_str data mem_st mem_ln "target_os" -> is_target_os
                             bytes_eq_str data mem_st mem_ln "run" -> is_run
                             bytes_eq_str data mem_st mem_ln "run_timeout" -> is_run_to
+                            bytes_eq_str data mem_st mem_ln "run_inherit_timeout" -> is_run_inh
                             bytes_eq_str data mem_st mem_ln "fmt_int_spec" -> is_fint
                             bytes_eq_str data mem_st mem_ln "fmt_str_pad" -> is_fpad
                             bytes_eq_str data mem_st mem_ln "now" -> is_now
                             bytes_eq_str data mem_st mem_ln "monotonic_ms" -> is_mono_ms
                             bytes_eq_str data mem_st mem_ln "exit" -> is_sys_exit
+                            bytes_eq_str data mem_st mem_ln "poweroff" -> is_sys_poweroff
                             bytes_eq_str data mem_st mem_ln "cwd" -> is_sys_cwd
                             bytes_eq_str data mem_st mem_ln "env" -> is_sys_env
                             bytes_eq_str data mem_st mem_ln "set_env" -> is_sys_set_env
@@ -19604,6 +19853,7 @@ use debug
                                 yes ->
                                     ty_stack -> collections.remove_last -> ty_stack
                                     code -> push_u8 95 -> code
+                                    code -> push_u8 49 -> push_u8 210 -> code
                                     emit_mov_rsi_imm64 code 10000 -> code
                                     code -> push_u8 232 -> code
                                     code -> collections.count -> cp
@@ -19620,6 +19870,23 @@ use debug
                                     ty_stack -> collections.remove_last -> ty_stack
                                     // pop rsi (timeout_ms); pop rdi (argv_list_hdr)
                                     code -> push_u8 94 -> push_u8 95 -> code
+                                    code -> push_u8 49 -> push_u8 210 -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 121 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    ty_stack -> collections.add 617 -> ty_stack
+                                    true -> handled
+
+                            is_sys and is_run_inh
+                                yes ->
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    // pop rsi (timeout_ms); pop rdi (argv_list_hdr); inherit stdio
+                                    code -> push_u8 94 -> push_u8 95 -> code
+                                    code -> push_u8 186 -> push_u32 1 -> code
                                     code -> push_u8 232 -> code
                                     code -> collections.count -> cp
                                     code -> push_u32 0 -> code
@@ -19778,6 +20045,26 @@ use debug
                                     code -> push_u8 106 -> code
                                     code -> push_u8 0 -> code
                                     ty_stack -> collections.add 0 -> ty_stack
+                                    true -> handled
+
+                            is_sys and is_sys_poweroff
+                                yes ->
+                                    od != 0
+                                        yes ->
+                                            "sys.poweroff takes no arguments" -> debug.fail
+                                    // Linux reboot(2): fixed POWER_OFF command; CAP_SYS_BOOT remains kernel-enforced.
+                                    code -> push_u8 191 -> code
+                                    code -> push_u32 4276215469 -> code
+                                    code -> push_u8 190 -> code
+                                    code -> push_u32 672274793 -> code
+                                    code -> push_u8 186 -> code
+                                    code -> push_u32 1126301404 -> code
+                                    code -> push_u8 69 -> push_u8 49 -> push_u8 210 -> code
+                                    code -> push_u8 184 -> code
+                                    code -> push_u32 169 -> code
+                                    code -> push_u8 15 -> push_u8 5 -> code
+                                    code -> push_u8 80 -> code
+                                    ty_stack -> collections.add 1 -> ty_stack
                                     true -> handled
 
                             is_sys and is_sys_cwd
@@ -23767,6 +24054,26 @@ use debug
                 yes ->
                     "failed to write symbol map: " -> text.append symmap_path -> debug.fail
 
+    empty_int_map -> set ffi_plt_offsets
+    empty_ints -> set ffi_plt_disp_pos
+    empty_ints -> set ffi_plt_slot_indices
+    0 -> set ffi_pi
+    loop ffi_import_count
+        ffi_import_ids -> collections.at ffi_pi | 0 -> ffi_fid
+        ffi_fid -> convert.to_str -> ffi_fid_key
+        code -> collections.count -> ffi_plt_off
+        ffi_plt_offsets -> collections.put ffi_fid_key ffi_plt_off -> ffi_plt_offsets
+        code -> push_u8 255 -> push_u8 37 -> code
+        code -> collections.count -> ffi_plt_disp
+        code -> push_u32 0 -> code
+        0 -> set ffi_pad_i
+        loop 10
+            code -> push_u8 144 -> code
+            ffi_pad_i + 1 -> ffi_pad_i
+        ffi_plt_disp_pos -> collections.add ffi_plt_disp -> ffi_plt_disp_pos
+        ffi_plt_slot_indices -> collections.add ffi_pi -> ffi_plt_slot_indices
+        ffi_pi + 1 -> ffi_pi
+
     // Patch _start call to entry_fn
     fn_offsets -> collections.at entry_fn | 0 -> entry_off
     put_rel32_patch patches entry_call_pos entry_off -> patches
@@ -23777,7 +24084,13 @@ use debug
     loop ucnt
         user_call_pos -> collections.at ui | 0 -> upos
         user_call_tgt -> collections.at ui | 0 -> utgt
-        fn_offsets -> collections.at utgt | 0 -> utgt_off
+        utgt -> convert.to_str -> utgt_key
+        ffi_plt_offsets -> collections.contains_key utgt_key -> utgt_is_ffi
+        utgt_is_ffi
+            yes ->
+                ffi_plt_offsets -> collections.get_or utgt_key 0 -> utgt_off
+            no ->
+                fn_offsets -> collections.at utgt | 0 -> utgt_off
         put_rel32_patch patches upos utgt_off -> patches
         ui + 1 -> ui
 
@@ -25296,9 +25609,12 @@ use debug
     0 -> set rt_nt_ta
     0 -> set rt_nt_tc
     0 -> set rt_nt_sn
+    0 -> set rt_nt_sn_raw
     0 -> set rt_nt_rv
+    0 -> set rt_nt_rv_raw
     0 -> set rt_nt_ub
     0 -> set rt_nt_us
+    0 -> set rt_nt_us_raw
     0 -> set rt_nt_cl
     list_has_int rt_live 174 -> e_174
     e_174
@@ -25308,10 +25624,10 @@ use debug
             rt_nt_base + 484 -> rt_nt_tp
             rt_nt_base + 565 -> rt_nt_ta
             rt_nt_base + 648 -> rt_nt_tc
-            rt_nt_base + 813 -> rt_nt_sn
-            rt_nt_base + 879 -> rt_nt_rv
+            rt_nt_base + 813 -> rt_nt_sn_raw
+            rt_nt_base + 879 -> rt_nt_rv_raw
             rt_nt_base + 1017 -> rt_nt_ub
-            rt_nt_base + 1185 -> rt_nt_us
+            rt_nt_base + 1185 -> rt_nt_us_raw
             rt_nt_base + 1321 -> rt_nt_cl
             [85, 72, 137, 229, 83, 72, 131, 236, 24, 72, 137, 251, 133, 246, 116, 39, 199, 68, 36, 16, 1, 0, 0, 0, 72, 137, 223, 190, 1, 0, 0, 0, 186, 2, 0, 0, 0, 76, 141, 84, 36, 16, 65, 184, 4, 0, 0, 0, 184, 54, 0, 0, 0, 15, 5, 72, 199, 4, 36, 2, 0, 0, 0, 72, 199, 68, 36, 8, 0, 0, 0, 0, 72, 137, 223, 190, 1, 0, 0, 0, 186, 20, 0, 0, 0, 73, 137, 226, 65, 184, 16, 0, 0, 0, 184, 54, 0, 0, 0, 15, 5, 72, 137, 223, 190, 1, 0, 0, 0, 186, 21, 0, 0, 0, 73, 137, 226, 65, 184, 16, 0, 0, 0, 184, 54, 0, 0, 0, 15, 5, 72, 131, 196, 24, 91, 93, 195, 85, 72, 137, 229, 83, 72, 131, 236, 8, 72, 137, 251, 191, 16, 0, 0, 0, 232, 216, 4, 0, 0, 72, 199, 0, 1, 0, 0, 0, 72, 137, 88, 8, 72, 131, 196, 8, 91, 93, 195, 85, 72, 137, 229, 83, 65, 84, 65, 85, 72, 131, 236, 8, 73, 137, 252, 73, 137, 245, 191, 16, 0, 0, 0, 232, 169, 4, 0, 0, 72, 137, 195, 191, 16, 0, 0, 0, 232, 156, 4, 0, 0, 76, 137, 32, 76, 137, 104, 8, 72, 199, 3, 0, 0, 0, 0, 72, 137, 67, 8, 72, 137, 216, 72, 131, 196, 8, 65, 93, 65, 92, 91, 93, 195, 72, 199, 7, 0, 0, 0, 0, 72, 199, 71, 8, 0, 0, 0, 0, 102, 199, 7, 2, 0, 102, 137, 240, 134, 196, 102, 137, 71, 2, 199, 71, 4, 127, 0, 0, 1, 195, 85, 72, 137, 229, 83, 65, 84, 72, 131, 236, 16, 72, 131, 255, 0, 15, 140, 149, 0, 0, 0, 72, 129, 255, 255, 255, 0, 0, 15, 143, 136, 0, 0, 0, 73, 137, 252, 191, 2, 0, 0, 0, 190, 1, 0, 8, 0, 49, 210, 184, 41, 0, 0, 0, 15, 5, 72, 133, 192, 120, 90, 72, 137, 195, 72, 137, 223, 190, 1, 0, 0, 0, 232, 147, 254, 255, 255, 72, 137, 231, 76, 137, 230, 232, 131, 255, 255, 255, 72, 137, 223, 72, 137, 230, 186, 16, 0, 0, 0, 184, 49, 0, 0, 0, 15, 5, 72, 133, 192, 120, 30, 72, 137, 223, 190, 16, 0, 0, 0, 184, 50, 0, 0, 0, 15, 5, 72, 133, 192, 120, 10, 72, 137, 223, 232, 222, 254, 255, 255, 235, 46, 72, 137, 223, 184, 3, 0, 0, 0, 15, 5, 72, 141, 61, 156, 3, 0, 0, 190, 17, 0, 0, 0, 232, 233, 254, 255, 255, 235, 17, 72, 141, 61, 154, 3, 0, 0, 190, 12, 0, 0, 0, 232, 214, 254, 255, 255, 72, 131, 196, 16, 65, 92, 91, 93, 195, 85, 72, 137, 229, 72, 131, 236, 32, 72, 133, 255, 120, 45, 199, 68, 36, 16, 16, 0, 0, 0, 72, 137, 230, 72, 141, 84, 36, 16, 184, 51, 0, 0, 0, 15, 5, 72, 133, 192, 120, 17, 15, 183, 68, 36, 2, 134, 196, 72, 137, 199, 232, 109, 254, 255, 255, 235, 17, 72, 141, 61, 53, 3, 0, 0, 190, 17, 0, 0, 0, 232, 130, 254, 255, 255, 72, 131, 196, 32, 93, 195, 85, 72, 137, 229, 83, 72, 131, 236, 8, 72, 133, 255, 120, 45, 49, 246, 49, 210, 65, 186, 0, 0, 8, 0, 184, 32, 1, 0, 0, 15, 5, 72, 133, 192, 120, 23, 72, 137, 195, 72, 137, 223, 49, 246, 232, 154, 253, 255, 255, 72, 137, 223, 232, 27, 254, 255, 255, 235, 17, 72, 141, 61, 227, 2, 0, 0, 190, 17, 0, 0, 0, 232, 48, 254, 255, 255, 72, 131, 196, 8, 91, 93, 195, 85, 72, 137, 229, 83, 65, 84, 72, 131, 236, 16, 72, 131, 255, 1, 124, 122, 72, 129, 255, 255, 255, 0, 0, 127, 113, 73, 137, 252, 191, 2, 0, 0, 0, 190, 1, 0, 8, 0, 49, 210, 184, 41, 0, 0, 0, 15, 5, 72, 133, 192, 120, 67, 72, 137, 195, 72, 137, 223, 49, 246, 232, 54, 253, 255, 255, 72, 137, 231, 76, 137, 230, 232, 38, 254, 255, 255, 72, 137, 223, 72, 137, 230, 186, 16, 0, 0, 0, 184, 42, 0, 0, 0, 15, 5, 72, 133, 192, 120, 10, 72, 137, 223, 232, 149, 253, 255, 255, 235, 46, 72, 137, 223, 184, 3, 0, 0, 0, 15, 5, 72, 141, 61, 83, 2, 0, 0, 190, 17, 0, 0, 0, 232, 160, 253, 255, 255, 235, 17, 72, 141, 61, 81, 2, 0, 0, 190, 12, 0, 0, 0, 232, 141, 253, 255, 255, 72, 131, 196, 16, 65, 92, 91, 93, 195, 85, 72, 137, 229, 72, 133, 255, 120, 38, 72, 139, 86, 8, 72, 139, 54, 69, 49, 210, 69, 49, 192, 69, 49, 201, 184, 44, 0, 0, 0, 15, 5, 72, 133, 192, 120, 10, 72, 137, 199, 232, 47, 253, 255, 255, 235, 17, 72, 141, 61, 247, 1, 0, 0, 190, 17, 0, 0, 0, 232, 68, 253, 255, 255, 93, 195, 85, 72, 137, 229, 83, 65, 84, 65, 85, 72, 131, 236, 8, 72, 133, 255, 120, 92, 72, 131, 254, 1, 124, 86, 72, 129, 254, 0, 0, 1, 0, 127, 77, 73, 137, 252, 73, 137, 245, 72, 137, 247, 232, 217, 1, 0, 0, 72, 137, 195, 76, 137, 231, 72, 137, 222, 76, 137, 234, 69, 49, 210, 69, 49, 192, 69, 49, 201, 184, 45, 0, 0, 0, 15, 5, 72, 133, 192, 120, 30, 73, 137, 197, 191, 16, 0, 0, 0, 232, 171, 1, 0, 0, 72, 137, 24, 76, 137, 104, 8, 72, 137, 199, 232, 174, 252, 255, 255, 235, 17, 72, 141, 61, 118, 1, 0, 0, 190, 17, 0, 0, 0, 232, 195, 252, 255, 255, 72, 131, 196, 8, 65, 93, 65, 92, 91, 93, 195, 85, 72, 137, 229, 83, 65, 84, 72, 131, 236, 16, 72, 131, 255, 0, 124, 125, 72, 129, 255, 255, 255, 0, 0, 127, 116, 73, 137, 252, 191, 2, 0, 0, 0, 190, 2, 0, 8, 0, 49, 210, 184, 41, 0, 0, 0, 15, 5, 72, 133, 192, 120, 70, 72, 137, 195, 72, 137, 223, 190, 1, 0, 0, 0, 232, 194, 251, 255, 255, 72, 137, 231, 76, 137, 230, 232, 178, 252, 255, 255, 72, 137, 223, 72, 137, 230, 186, 16, 0, 0, 0, 184, 49, 0, 0, 0, 15, 5, 72, 133, 192, 120, 10, 72, 137, 223, 232, 33, 252, 255, 255, 235, 46, 72, 137, 223, 184, 3, 0, 0, 0, 15, 5, 72, 141, 61, 223, 0, 0, 0, 190, 17, 0, 0, 0, 232, 44, 252, 255, 255, 235, 17, 72, 141, 61, 221, 0, 0, 0, 190, 12, 0, 0, 0, 232, 25, 252, 255, 255, 72, 131, 196, 16, 65, 92, 91, 93, 195, 85, 72, 137, 229, 83, 65, 84, 72, 131, 236, 16, 72, 133, 255, 120, 75, 72, 131, 254, 1, 124, 88, 72, 129, 254, 255, 255, 0, 0, 127, 79, 72, 137, 251, 73, 137, 212, 72, 137, 231, 232, 45, 252, 255, 255, 72, 137, 223, 73, 139, 52, 36, 73, 139, 84, 36, 8, 69, 49, 210, 73, 137, 224, 65, 185, 16, 0, 0, 0, 184, 44, 0, 0, 0, 15, 5, 72, 133, 192, 120, 10, 72, 137, 199, 232, 143, 251, 255, 255, 235, 36, 72, 141, 61, 87, 0, 0, 0, 190, 17, 0, 0, 0, 232, 164, 251, 255, 255, 235, 17, 72, 141, 61, 85, 0, 0, 0, 190, 12, 0, 0, 0, 232, 145, 251, 255, 255, 72, 131, 196, 16, 65, 92, 91, 93, 195, 85, 72, 137, 229, 72, 133, 255, 120, 21, 184, 3, 0, 0, 0, 15, 5, 72, 133, 192, 120, 9, 49, 255, 232, 68, 251, 255, 255, 235, 17, 72, 141, 61, 12, 0, 0, 0, 190, 17, 0, 0, 0, 232, 89, 251, 255, 255, 93, 195, 110, 101, 116, 32, 115, 121, 115, 99, 97, 108, 108, 32, 101, 114, 114, 111, 114, 105, 110, 118, 97, 108, 105, 100, 32, 112, 111, 114, 116] -> nt_b
             push_bytes code nt_b -> code
@@ -25322,6 +25638,32 @@ use debug
                 rt_nt_base + nt_po -> nt_pa
                 put_rel32_patch patches nt_pa rt_alloc -> patches
                 nt_pi + 1 -> nt_pi
+            code -> collections.count -> rt_nt_guard_base
+            [85, 72, 137, 229, 83, 65, 84, 72, 137, 251, 73, 137, 244, 76, 137, 231, 232, 0, 0, 0, 0, 72, 133, 192, 116, 13, 72, 137, 223, 76, 137, 230, 232, 0, 0, 0, 0, 235, 5, 232, 128, 0, 0, 0, 65, 92, 91, 93, 195, 85, 72, 137, 229, 83, 65, 84, 65, 85, 72, 131, 236, 8, 72, 137, 251, 73, 137, 244, 73, 137, 213, 76, 137, 239, 232, 0, 0, 0, 0, 72, 133, 192, 116, 16, 72, 137, 223, 76, 137, 230, 76, 137, 234, 232, 0, 0, 0, 0, 235, 5, 232, 67, 0, 0, 0, 72, 131, 196, 8, 65, 93, 65, 92, 91, 93, 195, 85, 72, 137, 229, 83, 65, 84, 72, 137, 251, 73, 137, 244, 232, 0, 0, 0, 0, 72, 137, 195, 72, 131, 59, 1, 117, 24, 72, 139, 123, 8, 232, 0, 0, 0, 0, 72, 133, 192, 116, 5, 72, 137, 216, 235, 5, 232, 5, 0, 0, 0, 65, 92, 91, 93, 195, 85, 72, 137, 229, 83, 65, 84, 191, 16, 0, 0, 0, 232, 0, 0, 0, 0, 72, 137, 195, 191, 16, 0, 0, 0, 232, 0, 0, 0, 0, 73, 137, 196, 72, 141, 21, 32, 0, 0, 0, 73, 137, 20, 36, 73, 199, 68, 36, 8, 34, 0, 0, 0, 72, 199, 3, 0, 0, 0, 0, 76, 137, 99, 8, 72, 137, 216, 65, 92, 91, 93, 195, 110, 101, 116, 119, 111, 114, 107, 32, 112, 97, 121, 108, 111, 97, 100, 32, 105, 115, 32, 110, 111, 116, 32, 118, 97, 108, 105, 100, 32, 85, 84, 70, 45, 56] -> nt_guard
+            push_bytes code nt_guard -> code
+            // Validate packed string bytes directly; os_str.is_utf8 consumes list<int>.
+            code -> collections.count -> rt_nt_guard_utf8
+            [85, 72, 137, 229, 83, 65, 84, 65, 85, 65, 86, 72, 139, 31, 76, 139, 103, 8, 69, 49, 237, 77, 57, 229, 15, 131, 90, 1, 0, 0, 66, 15, 182, 4, 43, 61, 128, 0, 0, 0, 114, 41, 61, 194, 0, 0, 0, 15, 130, 74, 1, 0, 0, 61, 223, 0, 0, 0, 118, 28, 61, 239, 0, 0, 0, 118, 63, 61, 244, 0, 0, 0, 15, 134, 173, 0, 0, 0, 233, 44, 1, 0, 0, 73, 255, 197, 235, 189, 77, 141, 117, 1, 77, 57, 230, 15, 131, 26, 1, 0, 0, 66, 15, 182, 20, 51, 129, 226, 192, 0, 0, 0, 129, 250, 128, 0, 0, 0, 15, 133, 3, 1, 0, 0, 73, 131, 197, 2, 235, 147, 77, 141, 117, 1, 77, 57, 230, 15, 131, 240, 0, 0, 0, 66, 15, 182, 20, 51, 137, 209, 129, 225, 192, 0, 0, 0, 129, 249, 128, 0, 0, 0, 15, 133, 215, 0, 0, 0, 61, 224, 0, 0, 0, 117, 12, 129, 250, 160, 0, 0, 0, 15, 130, 196, 0, 0, 0, 61, 237, 0, 0, 0, 117, 12, 129, 250, 159, 0, 0, 0, 15, 135, 177, 0, 0, 0, 77, 141, 117, 2, 77, 57, 230, 15, 131, 164, 0, 0, 0, 66, 15, 182, 20, 51, 129, 226, 192, 0, 0, 0, 129, 250, 128, 0, 0, 0, 15, 133, 141, 0, 0, 0, 73, 131, 197, 3, 233, 26, 255, 255, 255, 77, 141, 117, 1, 77, 57, 230, 115, 123, 66, 15, 182, 20, 51, 137, 209, 129, 225, 192, 0, 0, 0, 129, 249, 128, 0, 0, 0, 117, 102, 61, 240, 0, 0, 0, 117, 8, 129, 250, 144, 0, 0, 0, 114, 87, 61, 244, 0, 0, 0, 117, 8, 129, 250, 143, 0, 0, 0, 119, 72, 77, 141, 117, 2, 77, 57, 230, 115, 63, 66, 15, 182, 20, 51, 129, 226, 192, 0, 0, 0, 129, 250, 128, 0, 0, 0, 117, 44, 77, 141, 117, 3, 77, 57, 230, 115, 35, 66, 15, 182, 20, 51, 129, 226, 192, 0, 0, 0, 129, 250, 128, 0, 0, 0, 117, 16, 73, 131, 197, 4, 233, 157, 254, 255, 255, 184, 1, 0, 0, 0, 235, 2, 49, 192, 65, 94, 65, 93, 65, 92, 91, 93, 195] -> nt_guard_utf8
+            push_bytes code nt_guard_utf8 -> code
+            rt_nt_guard_base -> rt_nt_sn
+            rt_nt_guard_base + 49 -> rt_nt_us
+            rt_nt_guard_base + 116 -> rt_nt_rv
+            rt_nt_guard_base + 185 -> nt_guard_patch
+            put_rel32_patch patches nt_guard_patch rt_alloc -> patches
+            rt_nt_guard_base + 198 -> nt_guard_patch
+            put_rel32_patch patches nt_guard_patch rt_alloc -> patches
+            rt_nt_guard_base + 17 -> nt_guard_patch
+            put_rel32_patch patches nt_guard_patch rt_nt_guard_utf8 -> patches
+            rt_nt_guard_base + 33 -> nt_guard_patch
+            put_rel32_patch patches nt_guard_patch rt_nt_sn_raw -> patches
+            rt_nt_guard_base + 75 -> nt_guard_patch
+            put_rel32_patch patches nt_guard_patch rt_nt_guard_utf8 -> patches
+            rt_nt_guard_base + 94 -> nt_guard_patch
+            put_rel32_patch patches nt_guard_patch rt_nt_us_raw -> patches
+            rt_nt_guard_base + 130 -> nt_guard_patch
+            put_rel32_patch patches nt_guard_patch rt_nt_rv_raw -> patches
+            rt_nt_guard_base + 148 -> nt_guard_patch
+            put_rel32_patch patches nt_guard_patch rt_nt_guard_utf8 -> patches
     rt_offs -> collections.add rt_nt_tl -> rt_offs
     rt_offs -> collections.add rt_nt_tp -> rt_offs
     rt_offs -> collections.add rt_nt_ta -> rt_offs
@@ -25730,6 +26072,10 @@ use debug
         st_f_dvs -> collections.add sf_dv -> st_f_dvs
         sfi2 + 1 -> sfi2
 
+    bss_memsz -> set ffi_got_base_off
+    ffi_import_count > 0
+        yes ->
+            bss_memsz + 24 + ffi_import_count * 8 -> bss_memsz
     empty_ints -> set st_desc_vaddrs
     0 -> set sdi
     loop st_cnt
@@ -25846,6 +26192,145 @@ use debug
         put_u64_patch patches epos empty_desc_vaddr -> patches
         efi + 1 -> efi
 
+    0 -> set ffi_dynamic_off
+    0 -> set ffi_dynamic_size
+    0 -> set ffi_dynstr_off
+    0 -> set ffi_dynstr_size
+    0 -> set ffi_dynsym_off
+    0 -> set ffi_hash_off
+    0 -> set ffi_rela_off
+    0 -> set ffi_needed_off
+    ffi_import_count > 0
+        yes ->
+            ro_bytes -> collections.count -> ffi_dynstr_off
+            ro_bytes -> push_u8 0 -> ro_bytes
+            1 -> ffi_needed_off
+            "libc.so.6" -> text.bytes -> ffi_libc_bytes
+            ffi_libc_bytes -> collections.count -> ffi_libc_len
+            0 -> set ffi_bi
+            loop ffi_libc_len
+                ffi_libc_bytes -> collections.at ffi_bi | 0 -> ffi_byte
+                ro_bytes -> push_u8 ffi_byte -> ro_bytes
+                ffi_bi + 1 -> ffi_bi
+            ro_bytes -> push_u8 0 -> ro_bytes
+            empty_ints -> set ffi_sym_name_offs
+            0 -> set ffi_i
+            loop ffi_import_count
+                ffi_import_name_starts -> collections.at ffi_i | 0 -> ffi_name_start
+                ffi_import_name_lens -> collections.at ffi_i | 0 -> ffi_name_len
+                ro_bytes -> collections.count -> ffi_name_off
+                ffi_name_off - ffi_dynstr_off -> ffi_name_off
+                ffi_sym_name_offs -> collections.add ffi_name_off -> ffi_sym_name_offs
+                push_slice ro_bytes data ffi_name_start ffi_name_len -> ro_bytes
+                ro_bytes -> push_u8 0 -> ro_bytes
+                ffi_i + 1 -> ffi_i
+            ro_bytes -> collections.count -> ffi_dynstr_end
+            ffi_dynstr_end - ffi_dynstr_off -> ffi_dynstr_size
+            ro_bytes -> collections.count -> ffi_align_pos
+            ffi_align_pos % 8 -> ffi_align_rem
+            ffi_align_rem != 0
+                yes ->
+                    8 - ffi_align_rem -> ffi_align_pad
+                    push_zeros ro_bytes ffi_align_pad -> ro_bytes
+            ro_bytes -> collections.count -> ffi_dynsym_off
+            push_zeros ro_bytes 24 -> ro_bytes
+            0 -> set ffi_i
+            loop ffi_import_count
+                ffi_sym_name_offs -> collections.at ffi_i | 0 -> ffi_name_off
+                ro_bytes -> push_u32 ffi_name_off -> ro_bytes
+                ro_bytes -> push_u8 18 -> ro_bytes
+                ro_bytes -> push_u8 0 -> ro_bytes
+                ro_bytes -> push_u16 0 -> ro_bytes
+                ro_bytes -> push_u64 0 -> ro_bytes
+                ro_bytes -> push_u64 0 -> ro_bytes
+                ffi_i + 1 -> ffi_i
+            ro_bytes -> collections.count -> ffi_align_pos
+            ffi_align_pos % 8 -> ffi_align_rem
+            ffi_align_rem != 0
+                yes ->
+                    8 - ffi_align_rem -> ffi_align_pad
+                    push_zeros ro_bytes ffi_align_pad -> ro_bytes
+            ro_bytes -> collections.count -> ffi_hash_off
+            ro_bytes -> push_u32 1 -> ro_bytes
+            ffi_import_count + 1 -> ffi_sym_count
+            ro_bytes -> push_u32 ffi_sym_count -> ro_bytes
+            ro_bytes -> push_u32 1 -> ro_bytes
+            ro_bytes -> push_u32 0 -> ro_bytes
+            0 -> set ffi_i
+            loop ffi_import_count
+                ffi_i + 1 -> ffi_sym_idx
+                ffi_sym_idx + 1 < ffi_sym_count
+                    yes ->
+                        ffi_sym_idx + 1 -> ffi_chain
+                    no ->
+                        0 -> ffi_chain
+                ro_bytes -> push_u32 ffi_chain -> ro_bytes
+                ffi_i + 1 -> ffi_i
+            ro_bytes -> collections.count -> ffi_align_pos
+            ffi_align_pos % 8 -> ffi_align_rem
+            ffi_align_rem != 0
+                yes ->
+                    8 - ffi_align_rem -> ffi_align_pad
+                    push_zeros ro_bytes ffi_align_pad -> ro_bytes
+            ro_bytes -> collections.count -> ffi_rela_off
+            ffi_rela_off + ffi_import_count * 24 -> ffi_rela_end
+            ffi_rela_end % 8 -> ffi_align_rem
+            ffi_align_rem != 0
+                yes ->
+                    8 - ffi_align_rem -> ffi_align_pad
+                    ffi_rela_end + ffi_align_pad -> ffi_dynamic_off
+                no ->
+                    ffi_rela_end -> ffi_dynamic_off
+            208 -> ffi_dynamic_size
+            ffi_dynamic_off + ffi_dynamic_size -> ffi_ro_final_len
+            hdr_size + code_len + ffi_ro_final_len -> ffi_est_rx_size
+            ffi_est_rx_size + 4095 -> ffi_est_bss_tmp
+            ffi_est_bss_tmp / 4096 -> ffi_est_bss_pages
+            ffi_est_bss_pages * 4096 -> ffi_est_bss_off
+            base_vaddr + ffi_est_bss_off -> ffi_est_bss_vaddr
+            0 -> set ffi_i
+            loop ffi_import_count
+                ffi_est_bss_vaddr + ffi_got_base_off + 24 + ffi_i * 8 -> ffi_got_vaddr
+                ro_bytes -> push_u64 ffi_got_vaddr -> ro_bytes
+                ffi_i + 1 -> ffi_sym_idx
+                ffi_sym_idx * 4294967296 + 7 -> ffi_rela_info
+                ro_bytes -> push_u64 ffi_rela_info -> ro_bytes
+                ro_bytes -> push_u64 0 -> ro_bytes
+                ffi_i + 1 -> ffi_i
+            ffi_dynstr_off + hdr_size + code_len + base_vaddr -> ffi_dynstr_vaddr
+            ffi_dynsym_off + hdr_size + code_len + base_vaddr -> ffi_dynsym_vaddr
+            ffi_hash_off + hdr_size + code_len + base_vaddr -> ffi_hash_vaddr
+            ffi_rela_off + hdr_size + code_len + base_vaddr -> ffi_rela_vaddr
+            ffi_est_bss_vaddr + ffi_got_base_off -> ffi_got_base_vaddr
+            ro_bytes -> collections.count -> ffi_align_pos
+            ffi_align_pos % 8 -> ffi_align_rem
+            ffi_align_rem != 0
+                yes ->
+                    8 - ffi_align_rem -> ffi_align_pad
+                    push_zeros ro_bytes ffi_align_pad -> ro_bytes
+            ro_bytes -> collections.count -> ffi_actual_dynamic_off
+            ffi_actual_dynamic_off != ffi_dynamic_off
+                yes ->
+                    "internal error: FFI dynamic table offset mismatch" -> debug.fail
+            ffi_import_count * 24 -> ffi_plt_rela_size
+            ro_bytes -> push_u64 1 -> push_u64 ffi_needed_off -> ro_bytes
+            ro_bytes -> push_u64 2 -> push_u64 ffi_plt_rela_size -> ro_bytes
+            ro_bytes -> push_u64 3 -> push_u64 ffi_got_base_vaddr -> ro_bytes
+            ro_bytes -> push_u64 4 -> push_u64 ffi_hash_vaddr -> ro_bytes
+            ro_bytes -> push_u64 5 -> push_u64 ffi_dynstr_vaddr -> ro_bytes
+            ro_bytes -> push_u64 6 -> push_u64 ffi_dynsym_vaddr -> ro_bytes
+            ro_bytes -> push_u64 9 -> push_u64 24 -> ro_bytes
+            ro_bytes -> push_u64 10 -> push_u64 ffi_dynstr_size -> ro_bytes
+            ro_bytes -> push_u64 11 -> push_u64 24 -> ro_bytes
+            ro_bytes -> push_u64 20 -> push_u64 7 -> ro_bytes
+            ro_bytes -> push_u64 23 -> push_u64 ffi_rela_vaddr -> ro_bytes
+            ro_bytes -> push_u64 24 -> push_u64 0 -> ro_bytes
+            ro_bytes -> push_u64 0 -> push_u64 0 -> ro_bytes
+            ro_bytes -> collections.count -> ffi_actual_ro_len
+            ffi_actual_ro_len != ffi_ro_final_len
+                yes ->
+                    "internal error: FFI dynamic table size mismatch" -> debug.fail
+
     // Compute final W^X segment layout & patch .bss heap-arena pointers BEFORE apply_patches
     ro_bytes -> collections.count -> ro_total_len
     hdr_size + code_len + ro_total_len -> rx_size
@@ -25854,6 +26339,18 @@ use debug
     bss_pages * 4096 -> bss_off
     base_vaddr + bss_off -> bss_vaddr
     base_vaddr + hdr_size -> entry_vaddr
+    ffi_import_count > 0
+        yes ->
+            bss_vaddr != ffi_est_bss_vaddr
+                yes ->
+                    "internal error: FFI writable segment address mismatch" -> debug.fail
+            0 -> set ffi_i
+            loop ffi_import_count
+                ffi_plt_disp_pos -> collections.at ffi_i | 0 -> ffi_disp_pos
+                bss_vaddr + ffi_got_base_off + 24 + ffi_i * 8 -> ffi_got_vaddr
+                ffi_got_vaddr - base_vaddr - hdr_size -> ffi_got_code_off
+                put_rel32_patch patches ffi_disp_pos ffi_got_code_off -> patches
+                ffi_i + 1 -> ffi_i
 
     bss_vaddr + 8 -> bss_end_vaddr
     bss_vaddr + 16 -> bss_argc_vaddr
@@ -25974,7 +26471,12 @@ use debug
     elf -> push_u64 64 -> elf
     elf -> push_u64 0 -> elf
     elf -> push_u32 0 -> elf
-    elf -> push_u16 64 -> push_u16 56 -> push_u16 2 -> elf
+    elf -> push_u16 64 -> push_u16 56 -> elf
+    ffi_import_count > 0
+        yes ->
+            elf -> push_u16 4 -> elf
+        no ->
+            elf -> push_u16 2 -> elf
     elf -> push_u16 0 -> push_u16 0 -> push_u16 0 -> elf
 
     // PT_LOAD #1: PF_R | PF_X = 5 (code + rodata)
@@ -25986,6 +26488,26 @@ use debug
     elf -> push_u32 1 -> push_u32 6 -> elf
     elf -> push_u64 0 -> push_u64 bss_vaddr -> push_u64 bss_vaddr -> elf
     elf -> push_u64 0 -> push_u64 bss_memsz -> push_u64 4096 -> elf
+
+    ffi_import_count > 0
+        yes ->
+            // PT_INTERP points to the system ELF loader stored immediately after the headers.
+            elf -> push_u32 3 -> push_u32 4 -> elf
+            elf -> push_u64 288 -> elf
+            base_vaddr + 288 -> ffi_interp_vaddr
+            elf -> push_u64 ffi_interp_vaddr -> push_u64 ffi_interp_vaddr -> elf
+            elf -> push_u64 28 -> push_u64 28 -> push_u64 1 -> elf
+            // PT_DYNAMIC is read-only and resides in the first PT_LOAD segment.
+            elf -> push_u32 2 -> push_u32 4 -> elf
+            hdr_size + code_len + ffi_dynamic_off -> ffi_dynamic_file_off
+            base_vaddr + ffi_dynamic_file_off -> ffi_dynamic_vaddr
+            elf -> push_u64 ffi_dynamic_file_off -> elf
+            elf -> push_u64 ffi_dynamic_vaddr -> push_u64 ffi_dynamic_vaddr -> elf
+            elf -> push_u64 ffi_dynamic_size -> push_u64 ffi_dynamic_size -> push_u64 8 -> elf
+            "/lib64/ld-linux-x86-64.so.2" -> text.bytes -> ffi_interp_bytes
+            push_bytes elf ffi_interp_bytes -> elf
+            elf -> push_u8 0 -> elf
+            push_zeros elf 4 -> elf
 
     push_bytes elf final_code -> elf
     push_bytes elf ro_bytes -> elf

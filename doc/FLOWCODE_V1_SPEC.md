@@ -106,7 +106,7 @@ User structs receive the built-in structural equality behavior by default. `io.s
 | Network sockets | Not exposed; TCP/UDP require explicit capability, resource, timeout, and socket-lifecycle contracts. |
 | Threads and synchronization (join/results, yield, park/unpark, CPU count, locks, channels, atomics, once/lazy globals, barriers) | Deferred until cross-thread ownership/type-safety, scheduling, result/error delivery, cancellation, backpressure, deadlock/re-entrancy, and shutdown semantics are specified and tested. |
 | Raw pointers, arbitrary memory access, `memcpy`/`memmove`, pinning | Excluded from safe v1. No source-level escape hatch is accepted. |
-| FFI and C layout/symbol guarantees | Deferred. The standalone C ABI experiment is not a FlowCode FFI contract. |
+| FFI and C layout/symbol guarantees | Outside v1. Entry `#029` has a partial native Linux x86-64 prototype for zero-argument C functions returning `int`; broader ABI and capability guarantees remain deferred. The standalone C embedding ABI is separate. |
 | Compile-time filesystem/environment access | Not supported; build inputs must remain reproducible and explicit. |
 | GPU/distributed execution and obfuscation | Not a v1 requirement. |
 
@@ -126,6 +126,15 @@ Opening with `O_DIRECTORY` rejects FIFO and device paths before the
 filesystem-sync operation. Path handling follows the native filesystem policy,
 including opt-in absolute-path confinement. VM, WASM, and freestanding targets
 do not support this syscall-backed API.
+
+### Native Linux system poweroff (inventory 224)
+
+`sys.poweroff -> int` is available only in native Linux x86-64 binaries. It
+invokes `reboot(2)` with the fixed `POWER_OFF` command; callers cannot select
+another reboot operation. If the syscall is denied, the raw negative errno is
+returned. The Linux kernel enforces `CAP_SYS_BOOT`; only invoke it from an
+authorized system or disposable guest, since a privileged host process can
+power off its host. VM, WASM, and freestanding targets do not support this API.
 
 ## Numeric standard-library API (Phase 2 batch)
 
@@ -261,7 +270,7 @@ Current MVP evidence is deliberately narrower than the inventory:
 | Option/Result, fallback and error handlers | `src/checker.rs`, `src/runtime.rs` | `tests/checker.rs`, `tests/runtime.rs` |
 | Explicit I/O, file-root confinement, opt-in process | `src/runtime.rs` | `tests/runtime.rs` |
 
-The audited language/type entries 001–030 are resolved in `FEATURE_MATRIX.md`: declarations, locals, branches, loops, return, structs, imports, and visibility have MVP evidence; `stop` does not return a value; primitive conversion is supported (`convert.to_int`/`to_float`/`to_str`/`int_to_float`/`float_to_int`); compile-time constants, hosted globals, module declarations, aliases, user generics/traits, async, FFI, and dynamic dispatch have no accepted v1 spelling and remain deferred. Closures have a callback-only partial implementation tracked as `#025`; they are not v1 syntax. Fixed-address globals are supported only in the separate freestanding kernel DSL (`#005`), outside the v1 hosted language contract. Minimal `#Enum` + exhaustive `match` (`#015`, `#007`) exist solely as a Phase 3F bootstrap extension outside the v1 contract.
+The audited language/type entries 001–030 are resolved in `FEATURE_MATRIX.md`: declarations, locals, branches, loops, return, structs, imports, and visibility have MVP evidence; `stop` does not return a value; primitive conversion is supported (`convert.to_int`/`to_float`/`to_str`/`int_to_float`/`float_to_int`); compile-time constants, hosted globals, module declarations, aliases, user generics/traits, async, and dynamic dispatch have no accepted v1 spelling and remain deferred. FFI remains outside the v1 contract; `#029` has only the partial native C-import slice documented in `FFI_ABI_V1.md`. Closures have a callback-only partial implementation tracked as `#025`; they are not v1 syntax. Fixed-address globals are supported only in the separate freestanding kernel DSL (`#005`), outside the v1 hosted language contract. Minimal `#Enum` + exhaustive `match` (`#015`, `#007`) exist solely as a Phase 3F bootstrap extension outside the v1 contract.
 
 Inventory checkboxes track verified individual features, not Phase 2 completion as a whole. Matrix status is not a completion claim: `Partial MVP` means only the named subset is present, and `Deferred / not in MVP` means there is no accepted v1 API for that entry. A complete Phase 2 audit remains a separate exit criterion.
 

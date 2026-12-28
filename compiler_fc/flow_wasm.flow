@@ -3191,7 +3191,7 @@ use debug
     empty_bytes -> mem_pay
     mem_pay -> push_uleb 1 -> push_u8 0 -> push_uleb 1 -> mem_pay
 
-    // Global section (Section 6): heap_ptr (g0), scratch (g1..g2:i32, g3..g5:i64), GC state, and closure generation counter (g12:i64)
+    // Global section (Section 6): heap_ptr (g0), scratch (g1..g2:i32, g3..g5:i64), GC pointer/state (g6..g8:i32, g9:i64, g10:i32), and scratch/counter (g11..g12:i64)
     empty_bytes -> glob_pay
     glob_pay -> push_uleb 13 -> glob_pay
     glob_pay -> push_u8 127 -> push_u8 1 -> push_u8 65 -> push_sleb 32768 -> push_u8 11 -> glob_pay
@@ -3200,12 +3200,12 @@ use debug
     glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
-    glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 127 -> push_u8 1 -> push_u8 65 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 127 -> push_u8 1 -> push_u8 65 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 127 -> push_u8 1 -> push_u8 65 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 127 -> push_u8 1 -> push_u8 65 -> push_sleb 0 -> push_u8 11 -> glob_pay
+    glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
     glob_pay -> push_u8 126 -> push_u8 1 -> push_u8 66 -> push_sleb 0 -> push_u8 11 -> glob_pay
 
     // Export section (Section 7): "memory" + "main"

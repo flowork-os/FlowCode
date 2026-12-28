@@ -85,6 +85,9 @@ use result
             mem_name == "run_timeout"
                 yes ->
                     2 -> back
+            mem_name == "run_inherit_timeout"
+                yes ->
+                    2 -> back
             mem_name == "now"
                 yes ->
                     32 -> back
@@ -6977,6 +6980,7 @@ use result
     empty_ints -> set fn_pcounts
     empty_int_map -> set fn_ids
     empty_int_map -> set fn_pcount_map
+    empty_int_map -> set fn_extern_map
     empty_strs -> set struct_names
     empty_int_map -> set struct_ids
     empty_ints -> set struct_f_start
@@ -7040,6 +7044,8 @@ use result
     false -> set cur_pk_on
     0 -> set cur_pk_off
     false -> set p1_repr_c
+    false -> set p1_extern_c
+    false -> set p1_current_extern
     false -> set cur_rc_on
     0 -> set cur_rc_off
     1 -> set cur_rc_max_align
@@ -7095,6 +7101,14 @@ use result
             yes ->
                 "__NO_MANGLE__" -> p1_export_name
                 next
+        line == "#[extern(\"C\")]"
+            yes ->
+                p1_extern_c
+                    yes ->
+                        p1_line -> line_err "duplicate #[extern(\"C\")] attribute"
+                true -> p1_extern_c
+                p1_line -> set p1_extern_line
+                next
         line -> text.starts_with "#[export_name" -> p1_is_exp
         p1_is_exp
             yes ->
@@ -7103,6 +7117,9 @@ use result
         line -> text.starts_with "#" -> is_st_decl
         is_st_decl
             yes ->
+                p1_extern_c
+                    yes ->
+                        p1_line -> line_err "#[extern(\"C\")] may only precede a @fn declaration"
                 cur_decl_kind == 1
                     yes ->
                         struct_f_count -> collections.add cur_sf_cnt -> struct_f_count
@@ -7141,6 +7158,40 @@ use result
         line -> text.starts_with "@" -> is_fn
         is_fn
             yes ->
+                p1_extern_c -> p1_current_extern
+                p1_extern_c
+                    yes ->
+                        line -> text.remove 0 | "" -> extern_decl
+                        extern_decl -> split_args -> extern_dparts
+                        extern_dparts -> collections.at 0 | "" -> extern_fname
+                        extern_dparts -> collections.count -> extern_dcnt
+                        extern_fname -> valid_c_ident -> extern_name_valid
+                        extern_name_valid == false
+                            yes ->
+                                p1_line -> line_err2 "invalid C symbol name: " extern_fname
+                        p1_export_name -> text.is_empty -> extern_export_empty
+                        extern_export_empty == false
+                            yes ->
+                                p1_line -> line_err "C ABI imports cannot use export-name attributes"
+                        p1_turbo or p1_shield or p1_ct
+                            yes ->
+                                p1_line -> line_err "C ABI imports cannot use @turbo, @shield, or @const_time"
+                        extern_dcnt - 1 != 0
+                            yes ->
+                                p1_line -> line_err "initial C ABI imports currently require zero arguments"
+                        extern_fname == "main"
+                            yes ->
+                                p1_line -> line_err "C ABI import cannot be the @main entry point"
+                        fn_extern_map -> collections.contains_key extern_fname -> extern_dup
+                        extern_dup
+                            yes ->
+                                p1_line -> line_err2 "duplicate C ABI import: " extern_fname
+                        fn_ids -> collections.contains_key extern_fname -> extern_name_conflict
+                        extern_name_conflict
+                            yes ->
+                                p1_line -> line_err2 "C ABI import conflicts with function: " extern_fname
+                        fn_extern_map -> collections.put extern_fname 1 -> fn_extern_map
+                        false -> p1_extern_c
                 cur_decl_kind == 1
                     yes ->
                         struct_f_count -> collections.add cur_sf_cnt -> struct_f_count
@@ -7180,6 +7231,12 @@ use result
                 decl -> split_args -> dparts
                 dparts -> collections.at 0 | "" -> fname
                 dparts -> collections.count -> dcnt
+                p1_current_extern == false
+                    yes ->
+                        fn_extern_map -> collections.contains_key fname -> fn_import_conflict
+                        fn_import_conflict
+                            yes ->
+                                p1_line -> line_err2 "function conflicts with C ABI import: " fname
                 dcnt - 1 -> pc
                 fn_names -> collections.count -> fid
                 fn_names -> collections.add fname -> fn_names
@@ -7416,6 +7473,9 @@ use result
     p1_packed
         yes ->
             p1_line -> line_err "@packed missing target #Struct declaration"
+    p1_extern_c
+        yes ->
+            p1_extern_line -> line_err "#[extern(\"C\")] missing target @fn declaration"
 
     entry_id < 0
         yes ->
@@ -7459,6 +7519,7 @@ use result
 
     // Active function state
     false -> set in_fn
+    false -> set cur_fn_extern
     false -> set in_struct
     0 -> set cur_fn_op_start
     0 -> set cur_fn_ln_start
@@ -7544,6 +7605,9 @@ use result
             yes ->
                 next
         line == "#[no_mangle]"
+            yes ->
+                next
+        line == "#[extern(\"C\")]"
             yes ->
                 next
         line -> text.starts_with "#[export_name" -> p2_is_exp
@@ -7803,6 +7867,8 @@ use result
                 line -> text.remove 0 | "" -> decl
                 decl -> split_args -> dparts
                 dparts -> collections.count -> dcnt
+                dparts -> collections.at 0 | "" -> cur_fn_name
+                fn_extern_map -> collections.get_or cur_fn_name 0 -> cur_fn_extern
                 1 -> set pi
                 dcnt - 1 -> p_cnt
                 loop p_cnt
@@ -7864,6 +7930,9 @@ use result
         in_fn == false
             yes ->
                 line_no -> line_err "statement outside function"
+        cur_fn_extern == 1
+            yes ->
+                line_no -> line_err "extern C declaration must not have a body"
 
         // Handle branch continuation `no ->`
         false -> set handled_no
@@ -13136,7 +13205,9 @@ use result
                                     mod_n == "sys" -> lm_sy
                                     mem_n == "run" -> lm_rn1
                                     mem_n == "run_timeout" -> lm_rn2
-                                    lm_rn1 or lm_rn2 -> lm_rn
+                                    mem_n == "run_inherit_timeout" -> lm_rn3
+                                    lm_rn1 or lm_rn2 -> lm_rn12
+                                    lm_rn12 or lm_rn3 -> lm_rn
                                     lm_sy and lm_rn
                                         yes ->
                                             true -> last_is_proc
@@ -13145,8 +13216,17 @@ use result
                                             mod_n == "result" -> lm_rs
                                             mem_n == "unwrap" -> lm_uw
                                             lm_rs and lm_uw -> lm_keep
-                                            lm_keep == false
+                                            lm_keep
                                                 yes ->
+                                                    s0_struct_id == 1 -> lm_unwrap_meta
+                                                    lm_unwrap_meta
+                                                        yes ->
+                                                            true -> last_is_meta
+                                                    s0_struct_id == 2 -> lm_unwrap_proc
+                                                    lm_unwrap_proc
+                                                        yes ->
+                                                            true -> last_is_proc
+                                                no ->
                                                     false -> last_is_meta
                                                     false -> last_is_proc
                         no ->
@@ -14034,6 +14114,7 @@ use result
         fn_turbo_map -> collections.get_or fname 0 -> is_tb
         fn_shield_map -> collections.get_or fname 0 -> is_sh
         fn_ct_map -> collections.get_or fname 0 -> is_ct
+        fn_extern_map -> collections.get_or fname 0 -> is_extern
         lc -> set ln_out_cnt
         is_tb == 1
             yes ->
@@ -14060,6 +14141,9 @@ use result
         is_ct == 1
             yes ->
                 buf -> push_str "__flow_const_time__" -> buf
+        is_extern == 1
+            yes ->
+                0 -> op_cnt
         buf -> push_u32 op_cnt -> buf
         0 -> set oi_off
         loop op_cnt

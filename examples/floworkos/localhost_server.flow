@@ -1,0 +1,95 @@
+use collections
+use convert
+use debug
+use io
+use net
+use result
+use sys
+
+@serve_one listener:int
+    listener -> net.tcp_accept -> accepted
+    accepted -> result.is_ok -> accepted_ok
+    accepted_ok == false
+        yes ->
+            "FO2 server accept failed" -> debug.fail
+    accepted -> result.unwrap -> client
+
+    client -> net.recv 64 -> received
+    received -> result.is_ok -> received_ok
+    received_ok == false
+        yes ->
+            "FO2 server receive failed" -> debug.fail
+    received -> result.unwrap -> message
+
+    client -> net.send message -> sent
+    sent -> result.is_ok -> sent_ok
+    sent_ok == false
+        yes ->
+            "FO2 server echo failed" -> debug.fail
+    sent -> result.unwrap -> sent_bytes
+    message -> text.byte_length -> message_bytes
+    sent_bytes != message_bytes
+        yes ->
+            "FO2 server partial echo" -> debug.fail
+
+    client -> net.close -> closed
+    closed -> result.is_ok -> closed_ok
+    closed_ok == false
+        yes ->
+            "FO2 server client close failed" -> debug.fail
+
+@main
+    sys.args -> args
+    args -> collections.count -> argc
+    argc != 1
+        yes ->
+            "usage: fo2-localhost-server <client-count:0|2>" -> debug.fail
+
+    args -> collections.at 0 | "" -> count_raw
+    count_raw -> convert.to_int -> count_result
+    count_result -> result.is_ok -> count_ok
+    count_ok == false
+        yes ->
+            "FO2 server client-count must be an integer" -> debug.fail
+    count_result -> result.unwrap -> client_count
+    client_count < 0 or client_count > 2
+        yes ->
+            "FO2 server client-count must be in 0..2" -> debug.fail
+
+    0 -> net.tcp_listen -> listener_result
+    listener_result -> result.is_ok -> listener_ok
+    listener_ok == false
+        yes ->
+            "FO2 server listen failed" -> debug.fail
+    listener_result -> result.unwrap -> listener
+
+    listener -> net.tcp_port -> port_result
+    port_result -> result.is_ok -> port_ok
+    port_ok == false
+        yes ->
+            "FO2 server port lookup failed" -> debug.fail
+    port_result -> result.unwrap -> port
+    port -> io.show
+
+    client_count == 0
+        yes ->
+            listener -> net.tcp_accept -> timeout_result
+            timeout_result -> result.is_err -> timed_out
+            timed_out == false
+                yes ->
+                    timeout_result -> result.unwrap -> unexpected_client
+                    unexpected_client -> net.close -> _unexpected_close
+                    "FO2 server accepted without a client" -> debug.fail
+            "FO2_ACCEPT_TIMEOUT_OK" -> io.show
+        no ->
+            listener -> serve_one
+            client_count == 2
+                yes ->
+                    listener -> serve_one
+            "FO2_SERVER_CLIENTS_OK" -> io.show
+
+    listener -> net.close -> listener_closed
+    listener_closed -> result.is_ok -> listener_closed_ok
+    listener_closed_ok == false
+        yes ->
+            "FO2 server listener close failed" -> debug.fail

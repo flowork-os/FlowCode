@@ -9,7 +9,7 @@ Static W^X ELF64 binaries · Conservative Mark-Sweep GC · Deterministic `.flowc
 [![Platform](https://img.shields.io/badge/platform-Linux%20x86--64-0f172a?style=flat-square)](#quick-start)
 [![Toolchain](https://img.shields.io/badge/toolchain-self--hosted%20native-2563eb?style=flat-square)](#toolchain-overview)
 [![Binaries](https://img.shields.io/badge/ELF64-static%20W%5EX%20%C2%B7%200%20deps-059669?style=flat-square)](#why-flowcode)
-[![Conformance](https://img.shields.io/badge/features-195%2F223%20supported-7c3aed?style=flat-square)](#verification--conformance)
+[![Conformance](https://img.shields.io/badge/features-197%2F224%20supported-7c3aed?style=flat-square)](#verification--conformance)
 [![Packaging](https://img.shields.io/badge/package-FLPK%20v2-ea580c?style=flat-square)](#deterministic-packaging)
 [![Kernel Mode](https://img.shields.io/badge/bare--metal-Multiboot2%20%2F%20--flat-dc2626?style=flat-square)](#freestanding-bare-metal-mode)
 
@@ -44,8 +44,9 @@ Static W^X ELF64 binaries · Conservative Mark-Sweep GC · Deterministic `.flowc
 
 | Capability | What FlowCode Delivers |
 |---|---|
-| **Self-hosted native compiler** | `bin/flowc` compiles itself (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,526,670` B). |
-| **Static W^X ELF64 output** | Two-segment `PF_R\|PF_X` + `PF_R\|PF_W` binaries with direct Linux syscalls — zero dynamic linker, zero external libc. |
+| **Self-hosted native compiler** | `bin/flowc` compiles itself (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,554,735` B). |
+| **W^X ELF64 output** | Default output is a two-segment static `PF_R\|PF_X` + `PF_R\|PF_W` binary with direct Linux syscalls. A partial `#029` native x86-64 C-import subset is explicitly dynamically linked to `libc.so.6`. |
+| **Linux system poweroff** | Native Linux x86-64 `sys.poweroff` requests the fixed `POWER_OFF` operation; the kernel enforces `CAP_SYS_BOOT`. Use only in an authorized system or disposable guest, as a privileged host process can power off its host. |
 | **Conservative Mark-Sweep GC** | 12 segregated free lists + immediate `munmap` reclamation for large allocations (`> 4096` B) keep RSS flat under heavy churn. |
 | **Readable, explicit syntax** | Significant 4-space indentation, left-to-right data pipelines (`->`), explicit `Option`/`Result` handling, no hidden ambient exceptions. |
 | **Complete daily toolchain** | Unified CLI (`flow`) bundling compiler, formatter, test runner, VM/debugger, JSON-RPC 2.0 LSP server, `FLPK` packager, and kernel compiler. |
@@ -109,19 +110,25 @@ filesystem containing a directory. It returns `Result<unit, IoError>`, blocks
 until the kernel operation completes, and does not imply that every mounted
 filesystem was flushed. See the [verified filesystem-sync example](./examples/phase2/fs-sync-filesystem.flow).
 
+Native Linux x86-64 programs can use `sys.run_inherit_timeout(argv, timeout_ms)`
+to launch a process without a shell while inheriting stdin, stdout, and stderr
+for live I/O. It enforces the bounded process timeout and reaps the child;
+`ProcessOutput.stdout` and `.stderr` are empty because those streams were
+inherited. See the [inherited-stdio example](./examples/phase2/120-sys-inherited-stdio.flow).
+
 ---
 
 ## Toolchain Overview
 
-All **9 static W^X ELF64 binaries** ship prebuilt in `bin/` (total **`2,236,324` bytes**, verified by `bin/SHA256SUMS`):
+All **9 static W^X ELF64 tool binaries** ship prebuilt in `bin/` (total **`2,264,698` bytes**, verified by `bin/SHA256SUMS`):
 
 | Binary | Size | Responsibility |
 |---|---:|---|
 | `bin/flow` | 17,819 B | Unified CLI driver (`build`, `run`, `check`, `emit`, `fmt`, `test`, `debug`, `pkg`, `lsp`, `freestanding`, `version`) |
-| `bin/flowc` | 1,526,670 B | Self-hosted compiler, `.flowc` v1/v2 emitter, native x86-64 ELF64 codegen, conservative mark-sweep GC, Linux `fs.sync_filesystem(path)` and `fs.mount(...)` runtimes, structural closure checks including primitive lists through depth four, scalar `Option<float>` and selected `Result<float,#RangeError>`, nested `Option<list<T>>` returns through depth four, and selected `Result<list<T>,#BoundsError>` returns through list depth four for primitive payloads, homogeneous closure-list growth and list/map retrieval with structural callback type propagation through local aliases, homogeneous map/list closure storage and alias tracking, generation-checked revocable file handles, and WASM typed callback passing after aliased list/map storage |
+| `bin/flowc` | 1,554,735 B | Self-hosted compiler, `.flowc` v1/v2 emitter, native x86-64 ELF64 codegen with partial Linux `#[extern("C")]` zero-argument `int` imports from `libc.so.6` (`#029`), fixed-command Linux `sys.poweroff` (`CAP_SYS_BOOT`), conservative mark-sweep GC, Linux `fs.sync_filesystem(path)` and `fs.mount(...)` runtimes, bounded `sys.run_inherit_timeout(argv, timeout_ms)` with inherited live stdio and child reaping, strict UTF-8 validation on native TCP/UDP send and receive, structural closure checks including primitive lists through depth four, scalar `Option<float>` and selected `Result<float,#RangeError>`, nested `Option<list<T>>` returns through depth four, and selected `Result<list<T>,#BoundsError>` returns through list depth four for primitive payloads, homogeneous closure-list growth and list/map retrieval with structural callback type propagation through local aliases, homogeneous map/list closure storage and alias tracking, generation-checked revocable file handles, and WASM typed callback passing after aliased list/map storage |
 | `bin/flow_fmt` | 17,227 B | Deterministic 4-space source formatter (`--check`, `--write`, `--stdout`) |
 | `bin/flow_test` | 25,147 B | Native test runner with `#[test]` / `@test_*` discovery, `--flowc`, and `--json` output |
-| `bin/flow_debug` | 283,759 B | Bytecode inspector, disassembler, `FLWC` v1/v2 VM runner (41/41 opcodes; callback ops, `Option<struct>`, `Option<list<T>>`, float Option/Result unwrap and expect, float `math.clamp`, map initialization, and float closure-value transport), and interactive debugger (`bt`, `locals`, breakpoints); bytecode float arithmetic/comparison remain explicitly unsupported |
+| `bin/flow_debug` | 284,068 B | Bytecode inspector, disassembler, `FLWC` v1/v2 VM runner (41/41 opcodes; callback ops, `Option<struct>`, `Option<list<T>>`, float Option/Result unwrap and expect, float `math.clamp`, map initialization, and float closure-value transport), and interactive debugger (`bt`, `locals`, breakpoints); explicitly rejects native-only C imports |
 | `bin/flow_lsp` | 60,837 B | Zero-dependency JSON-RPC 2.0 Language Server over stdio (diagnostics, symbols, hover, definition, completion, formatting) |
 | `bin/flow_pkg` | 56,753 B | Deterministic `FLPK` v2 package tool with SHA-256, audited Ed25519 signature verification (`--pubkey`/`--trust`/`--verifier`), legacy v1 compatibility, and tamper rejection |
 | `bin/flow_freestanding` | 106,380 B | Bare-metal `@no_std` / `@kernel` compiler emitting Multiboot2 ELF64, UEFI PE32+, raw `--flat` binaries, fixed-address globals, raw-memory primitives, and full Step 7D.2 selftests (`idt`/`pmm`/`paging`/`sched`/`kcap`/`pic`/`pit`/`pci`/`ring3`/`preempt`/`ps2`/`rtc`/`ata`) |
@@ -229,7 +236,7 @@ python3 scripts/conformance.py
 Current verified status:
 
 - **`scripts/verify.sh`:** `SHA256SUMS` (`9/9 OK`), W^X static ELF64 headers (`9/9 OK`), fixed-point `flowc` rebuild, CLI, Phase 1/2/3, GC, formatter/test runner, debugger/LSP, freestanding compiler, and `FLPK` package checks. See [doc/TEST_RESULTS.md](./doc/TEST_RESULTS.md) for the dated suite details.
-- **`scripts/conformance.py`:** **`SUPPORTED_195_CONFORMANCE=OK`** (`195/195` covered, `total=223 supported=195 partial=1 deferred=27`), including native filesystem sync/mount positive and negative probes, `WASM_SELFHOSTED=OK`, GC, VM parity, and freestanding checks. See [doc/TEST_RESULTS.md](./doc/TEST_RESULTS.md).
+- **`scripts/conformance.py`:** **`SUPPORTED_197_CONFORMANCE=OK`** (`197/197` covered; feature matrix `total=224 supported=197 partial=1 deferred=26`), including positive/negative/integration cases for partial native reverse C FFI `#029`, filesystem sync/mount, capability-gated system poweroff, `WASM_SELFHOSTED=OK`, GC, VM parity, and freestanding checks. See [doc/TEST_RESULTS.md](./doc/TEST_RESULTS.md).
 
 Full release checksums and logs live in [doc/RELEASE_MANIFEST.md](./doc/RELEASE_MANIFEST.md) and [doc/TEST_RESULTS.md](./doc/TEST_RESULTS.md).
 
@@ -265,16 +272,16 @@ FLOW-CODE/
 | [doc/FLOWCODE_V1_SPEC.md](./doc/FLOWCODE_V1_SPEC.md) | FlowCode v1 language and standard-library contract |
 | [doc/RUNTIME_ABI_V1.md](./doc/RUNTIME_ABI_V1.md) | `.flowc` (`FLWC` v1/v2) artifact wire format and VM runtime ABI |
 | [doc/NATIVE_ABI_V1.md](./doc/NATIVE_ABI_V1.md) | Linux x86-64 ELF64 W^X ABI, calling convention, and GC internals |
-| [doc/FFI_ABI_V1.md](./doc/FFI_ABI_V1.md) | Implemented opaque C11 embedding ABI v1/v2 (`libflowcode_ffi.so.1.1.0`, soname `.so.1`) |
+| [doc/FFI_ABI_V1.md](./doc/FFI_ABI_V1.md) | C11 embedding ABI v1/v2 and partial native Linux x86-64 reverse C FFI (`#029`) |
 | [doc/POLYGLOT_INTEROP_ROADMAP.md](./doc/POLYGLOT_INTEROP_ROADMAP.md) | Zero-Dep Core, Polyglot Boundary roadmap (C/C++, Rust, Python, Go, Dart/Flutter, JS/TS/Tauri) |
 | [doc/FLUTTER_TAURI_ROADMAP.md](./doc/FLUTTER_TAURI_ROADMAP.md) | Opt-in external Flutter & Tauri GUI host roadmap |
 | [doc/DESKTOP_BRIDGE_V1.md](./doc/DESKTOP_BRIDGE_V1.md) | Host-agnostic NDJSON Desktop Bridge v1 contract |
 | [doc/FREESTANDING_SPEC.md](./doc/FREESTANDING_SPEC.md) | Bare-metal `@no_std` / `@kernel` specification |
 | [doc/THREAT_MODEL_V1.md](./doc/THREAT_MODEL_V1.md) | Security scope, boundaries, and operational guidance |
-| [doc/FEATURE_MATRIX.md](./doc/FEATURE_MATRIX.md) | Canonical 223-entry feature audit (`195` Supported · `1` Partial · `27` Deferred) |
-| [doc/RELEASE_MANIFEST.md](./doc/RELEASE_MANIFEST.md) | Active 9-binary release manifest (`2,236,324` B) and SHA-256 checksums |
-| [doc/DONE.md](./doc/DONE.md) | Summary of completed milestones and `195` supported features |
-| [doc/ROADMAP.md](./doc/ROADMAP.md) | Open work only (`28` remaining inventory items and open Phase 5, 8 & 11 work) |
+| [doc/FEATURE_MATRIX.md](./doc/FEATURE_MATRIX.md) | Canonical 224-entry feature audit (`197` Supported · `1` Partial · `26` Deferred) |
+| [doc/RELEASE_MANIFEST.md](./doc/RELEASE_MANIFEST.md) | Active 9-binary release manifest (`2,264,698` B) and SHA-256 checksums |
+| [doc/DONE.md](./doc/DONE.md) | Summary of completed milestones and `197` supported features |
+| [doc/ROADMAP.md](./doc/ROADMAP.md) | Open work only (`27` deferred inventory entries and open Phase 5, 8 & 11 work) |
 
 ---
 
@@ -294,7 +301,7 @@ FlowCode v1 is **not an OS sandbox for untrusted code**. Native executables enfo
 
 Active development tracks four priorities in [doc/ROADMAP.md](./doc/ROADMAP.md):
 
-1. **28 remaining inventory entries (`1 PARTIAL` · `27 DEFERRED`):** finish `#025` first, then Batches B6–B8 in dependency order. Its verified native/VM subset includes returned closures, matching struct-field and homogeneous list/map storage, structural `fn(Args...) -> Return` callbacks, primitive-list returns through depth four, Option-list and selected Result-list returns through depth four, selected scalar Result and struct returns, float-returning closure map/list storage parity (including list aliases), and capture retention after churn. Native file-handle captures use copyable generation-checked tokens that become invalid after close or slot reuse; unique-owner/drop typing is not provided. WASM supports multiple integer captures, direct float captures, typed integer- and float-returning callbacks and collection parameters, and integer/float-returning closure storage through local map/list aliases. Broader capture/return coverage, parity for every supported form, and full lifecycle error-path coverage remain open. Other container extraction forms are explicitly outside the verified subset.
+1. **27 deferred inventory entries:** `#025` closure lifecycle support is verified across its accepted native/VM/WASM subset; broader closure signatures and ownership models are separate future work, not an open prerequisite. The remaining language inventory is tracked in Batches B6–B8 in [doc/ROADMAP.md](./doc/ROADMAP.md).
 2. **Phase 5:** publish and confirm hosted AFL++ fuzz CI and complete aggregate multi-task memory limits.
 3. **Phase 8:** finish general SSA/LICM, linear-scan register allocation, SoA layouts, and loop auto-vectorization.
 4. **Phase 11 (Polyglot Interop & External Hosts):** keep `compiler_fc/` and `bin/` zero-dependency while expanding C/C++, Rust, Python, Go, Dart/Flutter, and JS/TS/Tauri support via `libflowcode_ffi.so`, Desktop Bridge v1, and `bin/flow_wasm` ([doc/POLYGLOT_INTEROP_ROADMAP.md](./doc/POLYGLOT_INTEROP_ROADMAP.md)).

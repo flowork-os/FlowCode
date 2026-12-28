@@ -2,26 +2,45 @@
 
 Archive of verified milestones and completed features separated from [ROADMAP.md](./ROADMAP.md) so the roadmap tracks open work exclusively.
 
-> Canonical 223-entry matrix: [FEATURE_MATRIX.md](./FEATURE_MATRIX.md) · Verification log: [TEST_RESULTS.md](./TEST_RESULTS.md) · Release hashes: [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md).
+> Canonical 224-entry matrix: [FEATURE_MATRIX.md](./FEATURE_MATRIX.md) · Verification log: [TEST_RESULTS.md](./TEST_RESULTS.md) · Release hashes: [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md).
 
 ## Inventory Summary (Synced 1:1 with `FEATURE_MATRIX.md`)
 
 | Status | Count | Tracked In |
 |---|---:|---|
-| `SUPPORTED` (`[x]`) | **196** | This document (`195` Supported features + `1` runtime implementation detail `#161`) |
-| `PARTIAL` (`[ ]`) | **0** | None |
-| `DEFERRED` (`[ ]`) | **27** | [ROADMAP.md](./ROADMAP.md) |
-| **Total** | **223** | **196 completed · 27 remaining** |
+| `SUPPORTED` (`[x]`) | **197** | This document (`196` Supported features + `1` runtime implementation detail `#161`) |
+| `PARTIAL` (`[ ]`) | **1** | [ROADMAP.md](./ROADMAP.md) |
+| `DEFERRED` (`[ ]`) | **26** | [ROADMAP.md](./ROADMAP.md) |
+| **Total** | **224** | **197 completed · 27 remaining** |
 
 ## Resolved Planning Items
 
 - **Phase 6 Step 6.5 — Conditional GPU/distributed evaluation:** reviewed the current roadmap and examples; no concrete device target or measurable benchmark fixture is committed. GPU/distributed implementation remains explicitly out of scope until both prerequisites exist. This closes the evaluation decision, not a backend feature.
 
-## Verified Partial Milestones
+## Verified Milestones
+
+- [x] **FO-2 localhost multi-client prototype (2026-12-28):** added FlowCode TCP loopback server and clients plus `scripts/test-fo2-localhost.py`. The harness starts two independent FlowCode clients on an ephemeral `127.0.0.1` port, echoes each payload, checks explicit descriptor close and the bounded accept timeout, and rejects port `0`. It also round-trips `left\\0right` from a binary file through FlowCode `fs.read`, TCP send/recv, and echo comparison, proving embedded NUL is length-preserved across these APIs. The harness is part of `scripts/conformance.py`; focused test and full conformance pass. This closes only the localhost demo item and embedded-NUL evidence; Unix-domain sockets, readiness/nonblocking APIs, partial-I/O, and bounded frame handling remain open. No QEMU/FloworkOS-image acceptance is claimed.
+
+- [x] **FO-3 embedded-NUL transport evidence (2026-12-28):** `examples/floworkos/localhost_binary_client.flow` reads the `left\\0right` binary fixture using `fs.read`, sends the length-delimited FlowCode string through loopback TCP, and verifies the exact echo. `scripts/test-fo2-localhost.py` confirms the payload remains intact; full conformance passes. This proves only embedded-NUL preservation on this path. Safe non-UTF-8 network handling, partial frames, arbitrary payload lengths, and structured bounded framing remain open.
+
+- [x] **FO-3 — Strict UTF-8 socket text contract (2026-12-28):** native `net.send`, `net.udp_send`, `net.recv`, and `net.udp_recv` now reject invalid UTF-8 with structured `Err` values instead of exposing arbitrary bytes as `string`. The native runtime validates packed string bytes directly (the existing `os_str.is_utf8` helper consumes `list<int>`). Integration coverage includes valid multibyte UTF-8 round-trips, invalid sends, raw TCP/UDP peers sending invalid bytes, overlong sequences, surrogates, out-of-range scalars, and truncation. Focused localhost and complete verification/conformance results are recorded in [TEST_RESULTS.md](./TEST_RESULTS.md). This closes the UTF-8 contract choice only; bounded framing, arbitrary binary payloads, and partial-I/O remain open.
+
+- [x] **FloworkOS FO-2.1 — Explicit descriptor cleanup acceptance (2026-12-28):** expanded `examples/phase2/70-wave35-net-sockets.flow` to reject a second close and reads/writes through closed TCP descriptors, and to reject `net.recv` capacities `0` and `65537` while confirming queued data remains available. The focused native Linux x86-64 build/run and full `scripts/conformance.py` both pass; conformance reports **136/136** examples, **197/197** supported probes, and `WAVE35=OK`. The focused executable is **9,964 B** with SHA-256 `e280a37eca3d0c99b5bfee9f81b78f043a6ad213e15c992df5a56fbe868e44ae`. This verifies explicit close/error handling for existing TCP/UDP descriptors only; Unix-domain sockets, nonblocking I/O, readiness APIs, and partial-I/O handling remain open.
+
+- [x] **#224 — Native Linux poweroff request (2026-12-28):** added `sys.poweroff -> int` for native Linux x86-64, emitting Linux `reboot(2)` with fixed `LINUX_REBOOT_CMD_POWER_OFF` (`0x4321fedc`); the kernel enforces `CAP_SYS_BOOT` and denied calls return the raw negative errno. The documented example is compile-tested only to avoid powering off the host. Conformance verifies wrong-arity rejection and unprivileged `-EPERM`; FloworkOS QEMU integration verifies PID 1 syncs ext4, reaches the kernel `Power down` path, and leaves a clean filesystem for `e2fsck`. Fixed-point rebuild, `verify.sh` (**12/12**), conformance (**136/136** examples, **197/197** supported probes), and checksum/W^X (**9/9**) pass. This closes guest shutdown for the regular FlowCode console path only; the Slint/display and full release gates remain open.
+
+- [x] **#029 — Initial reverse C FFI slice (partial, 2026-12-28):** `#[extern("C")]` imports support zero-argument functions returning `int` from `libc.so.6` on native Linux x86-64. The ELF emitter writes dynamic symbol/hash tables, PLT/GOT and RELA `JUMP_SLOT` entries with the required null hash-chain entry and `DT_RELAENT`; imports resolve at load time, while programs without imports remain static. Positive coverage calls `getpid` twice and `getppid`; negative/integration coverage rejects invalid declarations, missing symbols with a loader diagnostic, and VM/debugger execution. Fixed-point rebuild, `scripts/verify.sh` (**12/12**, Phase 1 **11/11**, Phase 2 **124/124**, checksum/W^X **9/9**) and conformance (**136/136** examples, **196/196** supported probes, **60** WASM closure negatives) pass. General ABI types, capability gating, other libraries, callbacks and backend parity remain open under `#029`; this is not a Slint or FloworkOS integration path.
+
+The dated wave entries below preserve their status at the time of each
+checkpoint. Statements that `#025` was partial or had pending lifecycle gates
+are historical and are superseded by the `025.10.A7–A8` acceptance record
+above, the current `FEATURE_MATRIX.md` row, and the latest verification log.
 
 - [x] **025.10.A7–A8 — Closure End-to-End Acceptance and Fixed Point:** mismatch, missing, removed, stale-generation, overflow, underflow, unsupported callback, collection, and contract negative cases pass through conformance and focused WASM lifecycle runners. Generated `compiler_fc/flowc.flow`, double fixed-point rebuild, `scripts/verify.sh` 12/12, conformance 134/134, fuzz 220/220, tracing contract, lifecycle parity, formatting/test runner, and checksum/W^X gates pass. Parent entry `#025` is now `SUPPORTED`; remaining future language expansion is outside the closed closure gate.
 
-- [x] **025.9.E2–E4 — Closure Lifecycle and Cross-Backend Acceptance:** `scripts/test-closure-lifecycle-parity.py` runs conformance, FloworkOS callback-map removal, and direct/piped callback call-frame GC fixtures. It requires native/VM debugger parity, `WASM_CLOSURES=OK`, removal lifecycle `PASS`, exact `["12","12"]` call-frame output, and final `FLOWCODE_CONFORMANCE=PASS`. This closes the existing supported native/VM/WASM lifecycle subset and retains FLWC v1/v2 compatibility; unsupported forms and broader ownership/error-path gates remain open under `025.10.A7`.
+- [x] **`#177` — Inherited-stdio process launch:** added native x86-64 `sys.run_inherit_timeout(argv, timeout_ms)` alongside capture-mode `sys.run`/`sys.run_timeout`. Child stdin/stdout/stderr inherit the caller's descriptors for live I/O; timeout and exec failures return errors, timed-out children are killed and reaped, and `ProcessOutput` capture fields remain empty. `examples/phase2/120-sys-inherited-stdio.flow` and `scripts/conformance.py::run_inherited_process_checks` verify streaming before child exit, inherited stdin, nonzero exit status, exec failure, zero-timeout rejection, timeout enforcement, and child reaping. Fixed-point, `verify.sh` 12/12, full conformance, checksum, and W^X gates pass.
+
+- [x] **025.9.E2–E4 — Closure Lifecycle and Cross-Backend Acceptance:** `scripts/test-closure-lifecycle-parity.py` runs conformance, FloworkOS callback-map removal, and direct/piped callback call-frame GC fixtures. It requires native/VM debugger parity, `WASM_CLOSURES=OK`, removal lifecycle `PASS`, exact `["12","12"]` call-frame output, and final `FLOWCODE_CONFORMANCE=PASS`. This closes the accepted native/VM/WASM lifecycle subset and retains FLWC v1/v2 compatibility; further signatures and ownership models are future work outside `#025`'s supported boundary.
 
 - [x] **025.9.E1 — WASM Closure Ownership Contract:** `doc/WASM_CLOSURE_TRACING_V1.md` now defines environment allocation, explicit/implicit/collection owner kinds, root release, callback removal/replacement, stale-handle generation checks, frame-return ownership, and deterministic negative outcomes. `scripts/test-wasm-closure-tracing-contract.py` verifies the contract phrases and roadmap synchronization. Native/VM lifecycle parity and the remaining cross-backend gates stay open under E2–E4.
 

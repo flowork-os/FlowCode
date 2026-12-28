@@ -36,9 +36,11 @@ if ! LC_ALL=C readelf -dW "$WORK_DIR/flowc_s2" 2>&1 | grep -q 'There is no dynam
     exit 1
 fi
 
-echo "[5/6] Installing bin/flowc, rebuilding bin/flow_wasm, and updating bin/SHA256SUMS..."
+echo "[5/6] Installing bin/flowc, rebuilding bin/flow_debug and bin/flow_wasm, and updating bin/SHA256SUMS..."
 cp "$WORK_DIR/flowc_s2" bin/flowc
 chmod +x bin/flowc
+bin/flowc build compiler_fc/flow_debug.flow -o bin/flow_debug --native
+chmod +x bin/flow_debug
 bin/flowc build compiler_fc/flow_wasm.flow -o bin/flow_wasm --native
 chmod +x bin/flow_wasm
 sha256sum \

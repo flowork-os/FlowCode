@@ -1,0 +1,67 @@
+use collections
+use convert
+use debug
+use fs
+use io
+use net
+use result
+use sys
+use text
+
+@main
+    sys.args -> args
+    args -> collections.count -> argc
+    argc != 2
+        yes ->
+            "usage: fo2-localhost-binary-client <port> <relative-file>" -> debug.fail
+
+    args -> collections.at 0 | "" -> port_raw
+    port_raw -> convert.to_int -> port_result
+    port_result -> result.is_ok -> port_ok
+    port_ok == false
+        yes ->
+            "FO2 binary client port must be an integer" -> debug.fail
+    port_result -> result.unwrap -> port
+
+    args -> collections.at 1 | "" -> path
+    path -> fs.read -> payload_result
+    payload_result -> result.is_ok -> payload_ok
+    payload_ok == false
+        yes ->
+            "FO2 binary client file read failed" -> debug.fail
+    payload_result -> result.unwrap -> payload
+
+    port -> net.tcp_connect -> connection
+    connection -> result.is_ok -> connection_ok
+    connection_ok == false
+        yes ->
+            "FO2 binary client connect failed" -> debug.fail
+    connection -> result.unwrap -> fd
+
+    fd -> net.send payload -> sent
+    sent -> result.is_ok -> sent_ok
+    sent_ok == false
+        yes ->
+            "FO2 binary client send failed" -> debug.fail
+    sent -> result.unwrap -> sent_bytes
+    payload -> text.byte_length -> payload_bytes
+    sent_bytes != payload_bytes
+        yes ->
+            "FO2 binary client partial send" -> debug.fail
+
+    fd -> net.recv 64 -> received
+    received -> result.is_ok -> received_ok
+    received_ok == false
+        yes ->
+            "FO2 binary client receive failed" -> debug.fail
+    received -> result.unwrap -> echoed
+    echoed != payload
+        yes ->
+            "FO2 binary client embedded-NUL echo mismatch" -> debug.fail
+
+    fd -> net.close -> closed
+    closed -> result.is_ok -> closed_ok
+    closed_ok == false
+        yes ->
+            "FO2 binary client close failed" -> debug.fail
+    "FO2_BINARY_CLIENT_NUL_OK" -> io.show

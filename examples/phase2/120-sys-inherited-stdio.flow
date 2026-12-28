@@ -1,0 +1,19 @@
+use io
+use result
+use sys
+use text
+use convert
+
+@main
+    "inherited:before" -> io.show
+    ["/bin/echo", "inherited:child"] -> sys.run_inherit_timeout 2000 -> launch
+    launch -> result.is_err -> launch_failed
+    launch_failed
+        yes ->
+            "inherited:launch-error" -> io.show_error
+            1 -> sys.exit
+    launch -> result.unwrap -> process
+    process.status -> convert.to_str -> status
+    process.stdout -> text.is_empty -> stdout_empty
+    process.stderr -> text.is_empty -> stderr_empty
+    "inherited:after status=$status stdout_empty=$stdout_empty stderr_empty=$stderr_empty" -> io.show

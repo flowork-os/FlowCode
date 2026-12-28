@@ -770,6 +770,17 @@ use char
             off + llen -> off
         read_u32 data off -> icnt
         off + 4 -> off
+        icnt == 0
+            yes ->
+                "C ABI import " -> text.append fname -> ffi_error_prefix
+                ffi_error_prefix -> text.append " cannot execute in the flow_debug VM" -> ffi_error
+                mode == "run"
+                    yes ->
+                        ffi_error -> debug.fail
+                    no ->
+                        mode == "debug"
+                            yes ->
+                                ffi_error -> debug.fail
         op_k -> collections.count -> op_start
         fn_pcounts -> collections.add pc -> fn_pcounts
         fn_lcounts -> collections.add lc -> fn_lcounts
