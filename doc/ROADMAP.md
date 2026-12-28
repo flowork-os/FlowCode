@@ -19,7 +19,7 @@ This document tracks open roadmap work only. Completed milestones and their acce
 ### FloworkOS Execution Order
 
 1. Do not expand closures or other language inventory work as a prerequisite without a concrete OS gap.
-2. The Slint feasibility assessment is complete and NO-GO for the installed SDK: the public C++ wrappers call internal `cbindgen_private` functions, and FlowCode has no supported callable Slint interface. Do not repeat the spike or use a private ABI/foreign-language adapter; continue independent FlowCode work while the UI-dependent gate remains blocked.
+2. The installed Slint SDK feasibility assessment is complete and NO-GO: its public C++ wrappers call internal `cbindgen_private` functions. Do not repeat the spike or call private symbols. The selected FO-5 path is a pinned, project-maintained Slint fork with a generic C ABI implemented inside Slint, called through a narrowly scoped typed FlowCode `#029`; this is still blocked until implemented and tested.
 3. Use the FO-0 contract documented in the architecture record and build one runnable prototype at a time. Add FlowCode APIs only for demonstrated gaps, each with positive, negative, and integration tests.
 4. Prove a single client/window and its device/input lifecycle before multi-client behavior. Establish isolation before running untrusted or mutually isolated clients; do not defer that security gate until after multi-client support.
 5. Close FO-8 only after real guest input, display updates/resizing, failure paths, and shutdown from the compliant final UI/release path are verified in reproducible QEMU runs.
@@ -77,12 +77,14 @@ callbacks without stale invocation or unbounded retention.
 
 ### FO-5 — Establish the FlowCode-controlled Slint boundary
 
-- [ ] Establish a supported callable Slint interface that FlowCode can control without a project-authored non-FlowCode host/adapter. The installed SDK feasibility spike is complete and NO-GO; do not call `cbindgen_private` or repeat the same inspection without new API evidence.
-- [ ] Define and test UI creation, surface attachment, property updates, event dispatch, callback removal, worker lifecycle, and clean shutdown.
+- [ ] Pin a project-maintained Slint source fork and review its license/distribution terms. Implement the callable C ABI inside Slint itself; do not add a separate FloworkOS C/C++/Rust host or adapter.
+- [ ] Define the minimum Slint-owned C ABI for component lifecycle, surface attachment, typed property access, input/event polling, and shutdown. Keep OS policy and UI state in FlowCode; do not expose private Slint symbols or unrestricted pointers.
+- [ ] Extend FlowCode `#029` with only the typed C calls required by that ABI, including bounded opaque handles, explicit errors, and ownership/lifecycle checks.
+- [ ] Add positive, negative, and integration tests for ABI lifecycle, invalid handles/arguments, event and property flow, and clean shutdown. Run the FlowCode-controlled path in QEMU.
 - [ ] Keep UI state and operating-system behavior in FlowCode; Slint provides rendering/widgets only.
 - [ ] Remove the project-authored C++ host from the final FloworkOS path after an end-to-end FlowCode alternative passes.
 
-**Lulus jika:** a Slint UI can start, receive real input, update state, and shut down without project-authored C++/Rust/other-language OS logic.
+**Lulus jika:** the pinned Slint library provides the ABI as part of the toolkit, and FlowCode alone controls a UI that starts, receives real input, updates state, and shuts down in QEMU. The ABI implementation itself is not a FloworkOS host/adapter.
 
 ### FO-6 — Implement the FloworkOS-native display/window system
 
@@ -164,7 +166,7 @@ The open QEMU acceptance work is input-driven state redraw, runtime resizing/dis
   - [ ] **5.14.B — Reproducible release attestation:** pin tools, kernel/config, binaries, SBOM, checksum, signature, and build log.
   - [ ] **5.14.C — Compatibility policy:** define `.flowc` v1/v2 and FLPK v2 downgrade/upgrade compatibility and target release criteria.
 
-- [ ] **Step 5.15 — FO-5 external dependency:** resume only if Slint publishes a supported public ABI that FlowCode can call or the project owner explicitly revises the locked architecture. Private ABI use, project-authored shims, and replacement GUI toolkits are out of scope under the current contract.
+- [ ] **Step 5.15 — FO-5 Slint ABI path:** maintain a pinned Slint fork and add the minimum public C ABI inside the Slint toolkit, subject to license review. Implement its typed FlowCode `#029` caller and QEMU acceptance path. Do not call `cbindgen_private`, add a separate project-authored host/adapter, or replace Slint. Keep FO-5 open until the ABI, FlowCode caller, negative tests, and QEMU lifecycle pass.
 
 ## Phase 8 — Native Backend Optimization & Performance Parity (Execution Blueprint)
 
@@ -177,12 +179,12 @@ Goal: preserve FlowCode's **tiny static binaries**, **fast cold startup**, and *
 - [ ] **Step 8.6 — Automatic SoA layouts & compiler-managed flat collections (`main.flow` / `native_x64.flow`):** implement automatic SoA layouts for hot struct batches and select unboxed contiguous storage when element types and escape behavior permit it.
 - [ ] **Step 8.8 — General loop auto-vectorization & AVX2 evaluation (`native_x64.flow`):** implement SIMD for arbitrary contiguous numeric loops and evaluate AVX2/runtime dispatch.
 
-## Phase 11 — Polyglot Interop & External Hosts (FlowCode Ecosystem; Not FloworkOS)
+## Phase 11 — Polyglot Interop & External Hosts
 
-Core `compiler_fc/` and `bin/` remain zero-dependency. These external-language integrations are for the general FlowCode ecosystem only; they are **not permitted as FloworkOS components or logic**. External projects may connect via **C ABI (`libflowcode_ffi.so`)**, **NDJSON Bridge v1**, or **`bin/flow_wasm`**. Full technical plans live in **[POLYGLOT_INTEROP_ROADMAP.md](./POLYGLOT_INTEROP_ROADMAP.md)** and **[FLUTTER_TAURI_ROADMAP.md](./FLUTTER_TAURI_ROADMAP.md)**. *(Completed: `PI-0`/`FT-0`, `PI-1`, `PI-2`, and `FT-T3.1` archived in [DONE.md](./DONE.md).)*
+Core `compiler_fc/` and `bin/` remain zero-dependency. External-language packages and hosts in this phase are for the general FlowCode ecosystem only; they are **not permitted as FloworkOS components or logic**. The core FlowCode `#029` language capability tracked by PI-4 may be used for FO-5 solely to call the Slint-owned ABI; FloworkOS integration and OS logic remain in FlowCode. External projects may connect via **C ABI (`libflowcode_ffi.so`)**, **NDJSON Bridge v1**, or **`bin/flow_wasm`**. Full technical plans live in **[POLYGLOT_INTEROP_ROADMAP.md](./POLYGLOT_INTEROP_ROADMAP.md)** and **[FLUTTER_TAURI_ROADMAP.md](./FLUTTER_TAURI_ROADMAP.md)**. *(Completed: `PI-0`/`FT-0`, `PI-1`, `PI-2`, and `FT-T3.1` archived in [DONE.md](./DONE.md).)*
 
 - [ ] **PI-3 — Thin external language packages:** `flowcode-rs` (Rust/Tauri), `flowcode-py` (Python), `flowcode_dart` (Flutter), and `flowcode-go` (Go) strictly outside core `bin/`.
-- [ ] **PI-4 — Extend reverse FFI (`#029`):** implement only the remaining needs proven by a concrete consumer: typed parameters/returns, capability-scoped library imports, pointer/ownership and callback rules, structured loader errors, and backend parity. The verified initial zero-argument `int` import slice is archived in [DONE.md](./DONE.md); it does not unblock Slint or FloworkOS.
+- [ ] **PI-4 — Extend reverse FFI (`#029`) for FO-5:** implement only the pinned Slint ABI needs: typed scalar and length-bounded UTF-8 arguments/results, Slint-owned opaque handles, capability-scoped library/symbol selection, explicit ownership/lifecycle rules, and structured loader errors. Prefer event polling over callbacks across the ABI. Add compiler/runtime positive and negative tests plus a Slint integration test. Defer arbitrary pointers, generic callback bridges, and backend parity until a separate concrete consumer requires them. The verified zero-argument and one-`int`-argument imports are archived in [DONE.md](./DONE.md); they do not unblock Slint or FloworkOS.
 - [ ] **FT-F1 — Flutter Linux sidecar bridge (fastest path):** Dart `flowcode_bridge` package spawning a native FlowCode worker over `stdin`/`stdout` NDJSON plus `examples/apps/flutter-task-counter/` with timeout/crash/shutdown tests.
 - [ ] **FT-F2 — Flutter in-process `dart:ffi` bindings:** bind `libflowcode_ffi.so` with `Isolate`-per-handle safety and benchmark latency/RSS vs. FT-F1.
 - [ ] **FT-F3 & FT-F4 — Flutter multi-OS & Web:** Flutter Web via existing `bin/flow_wasm` (`dart:js_interop`, `ERR_UNSUPPORTED_CAP = -101`); Windows/macOS/Android/iOS native builds after Phase 6 portability ports.
@@ -236,7 +238,7 @@ Do **not** implement entries out of dependency order. Always follow these 3 rema
 - [ ] `DEFERRED` 026 — Take references inside pattern matching (deferred: pattern ref-binding contract unavailable)
 - [ ] `DEFERRED` 027 — Permit unchecked low-level memory operations (deferred: raw memory is excluded from safe core)
 - [ ] `DEFERRED` 028 — Define and await asynchronous functions (deferred: scheduler/future/cancellation semantics absent)
-- [ ] `PARTIAL` 029 — Extend reverse C FFI beyond the verified Linux x86-64 zero-argument `int`/`libc.so.6` slice: typed ABI, capability-scoped library selection, pointer/ownership and callback contracts, structured loader errors, and backend parity. Keep open until a concrete consumer and its positive, negative, and integration tests verify the next slice.
+- [ ] `PARTIAL` 029 — Extend reverse C FFI beyond verified Linux x86-64 zero-argument or one-`int`-argument imports from `libc.so.6` for the pinned Slint ABI: typed scalar and length-bounded UTF-8 values, Slint-owned opaque handles, capability-scoped library/symbol selection, explicit ownership/lifecycle rules, and structured loader errors. Use event polling rather than callbacks. Keep arbitrary pointers, generic callback bridges, and backend parity deferred until justified by another concrete consumer; keep this item open until positive, negative, and Slint integration tests pass.
 - [ ] `DEFERRED` 030 — Mark behavior objects for dynamic dispatch (deferred: trait-object/dynamic dispatch model absent)
 - [ ] `DEFERRED` 091 — Take immutable or mutable references to values (deferred: runtime lacks reference types and lifetime tracking)
 - [ ] `DEFERRED` 101 — Borrow, mutably borrow, or move collection elements (deferred: borrow checker, move rules, and borrow lifetimes unspecified)

@@ -1,0 +1,9 @@
+use io
+
+#[extern("C")]
+@labs value:int
+
+@main
+    -42 -> negative
+    labs negative -> absolute
+    absolute -> io.show

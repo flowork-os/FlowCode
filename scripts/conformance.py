@@ -1300,6 +1300,43 @@ def run_ffi_frontend_checks(td: str):
         f"dynamic getpid import failed: rc={ran.returncode} "
         f"out={ran.stdout!r} err={ran.stderr!r}"
     )
+    integer_source = os.path.join(
+        FLOW_DIR, "examples/phase2/122-c-ffi-integer-arguments.flow"
+    )
+    integer_executable = os.path.join(td, "ffi_integer_arguments")
+    integer_build = subprocess.run(
+        [
+            FLOWC,
+            "build",
+            integer_source,
+            "-o",
+            integer_executable,
+            "--native",
+        ],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert integer_build.returncode == 0, (
+        f"typed scalar C imports should build natively: "
+        f"rc={integer_build.returncode} out={integer_build.stdout!r} "
+        f"err={integer_build.stderr!r}"
+    )
+    integer_run = subprocess.run(
+        [integer_executable],
+        env=ZR_ENV,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    assert (
+        integer_run.returncode == 0
+        and integer_run.stdout == "42\n"
+    ), (
+        f"typed scalar C imports produced unexpected output: "
+        f"rc={integer_run.returncode} out={integer_run.stdout!r} "
+        f"err={integer_run.stderr!r}"
+    )
     vm_artifact = os.path.join(td, "ffi_vm.flowc")
     vm_build = subprocess.run(
         [FLOW, "build", source, "-o", vm_artifact],
@@ -1429,9 +1466,38 @@ def run_ffi_frontend_checks(td: str):
 
     negative_cases = [
         (
-            "arguments",
-            '#[extern("C")]\n@getpid arg:int\n@main\n    1 -> io.show\n',
-            "currently require zero arguments",
+            "unsupported_parameter_type",
+            '#[extern("C")]\n@labs value:string\n@main\n    1 -> io.show\n',
+            "only int parameters",
+        ),
+        (
+            "too_many_parameters",
+            '#[extern("C")]\n@labs a:int b:int\n@main\n    1 -> io.show\n',
+            "at most one argument",
+        ),
+        (
+            "missing_call_argument",
+            '#[extern("C")]\n@labs value:int\n@main\n    labs -> result\n'
+            "    result -> io.show\n",
+            "c abi import argument count mismatch",
+        ),
+        (
+            "extra_call_argument",
+            '#[extern("C")]\n@labs value:int\n@main\n'
+            "    labs 42 1 -> result\n    result -> io.show\n",
+            "c abi import argument count mismatch",
+        ),
+        (
+            "string_call_argument",
+            '#[extern("C")]\n@labs value:int\n@main\n'
+            '    labs "42" -> result\n    result -> io.show\n',
+            "c abi import argument must have flowcode int type",
+        ),
+        (
+            "bool_local_call_argument",
+            '#[extern("C")]\n@labs value:int\n@main\n'
+            "    true -> flag\n    labs flag -> result\n    result -> io.show\n",
+            "c abi import argument must have flowcode int type",
         ),
         (
             "body",

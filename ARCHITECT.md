@@ -147,7 +147,7 @@ Detailed contract: [doc/NATIVE_ABI_V1.md](./doc/NATIVE_ABI_V1.md).
 | `PT_LOAD #1` | `PF_R \| PF_X` | `0x40_0000` | ELF64 header + 2 default PHDRs (4 with C imports) + machine code + immutable rodata/string/dynamic data. Never writable. |
 | `PT_LOAD #2` | `PF_R \| PF_W` | `page_align_up(0x40_0000 + rx_size)` | Zero-initialized runtime `.bss` state (`p_filesz=0`), plus optional GOT slots for C imports. Never executable. |
 
-With no C imports, the ELF has only the two `PT_LOAD` headers and no dynamic linker. The partial `#029` native x86-64 path adds `PT_INTERP` and read-only `PT_DYNAMIC` headers, a dependency on `libc.so.6`, and eagerly resolved `R_X86_64_JUMP_SLOT` relocations; imported declarations are limited to zero-argument `int` functions. This path is not a general ABI/sandbox and is not used by FloworkOS.
+With no C imports, the ELF has only the two `PT_LOAD` headers and no dynamic linker. The partial `#029` native x86-64 path adds `PT_INTERP` and read-only `PT_DYNAMIC` headers, a dependency on `libc.so.6`, and eagerly resolved `R_X86_64_JUMP_SLOT` relocations; imported declarations accept zero arguments or one `int` argument, with argument-type and exact call-arity checks. The one argument is passed in `rdi`; the return word in `rax` is treated as FlowCode `int` without a declared C return type. This path is not a general ABI/sandbox and is not used by FloworkOS.
 
 ### 5.2 Calling Convention & Uniform 64-bit Value Word
 

@@ -1,13 +1,13 @@
 # FlowCode Self-Hosting & Fixed-Point Verification Guide
 
-> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `2,264,698` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,554,735` B, SHA-256 `997a9352506ee01d3d6af23d4fa3abb865028a49018429fd8d6ac94b418311fd`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
+> **Status:** FlowCode is **self-hosted native x86-64** with 9 static W^X ELF64 binaries persisted in `bin/` (total `2,267,036` B). `bin/flowc` compiles its own source (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,557,073` B, SHA-256 `cbc7c831cd291f1144fd6ed9245b2858acd6d8d798dd49b6b4f34da7296769b6`). See [RELEASE_MANIFEST.md](./RELEASE_MANIFEST.md) for the authoritative complete binary inventory.
 
 ## 1. Self-Hosted Toolchain (`bin/`)
 
 | Binary | Size (bytes) | SHA-256 | Role |
 |---|---:|---|---|
 | `flow` | `17,819` | `2f85256b37878a56ba9115fb6cec2878a0cf25b1e7d91d09d06f1333f4733fc3` | Unified CLI driver |
-| `flowc` | `1,554,735` | `997a9352506ee01d3d6af23d4fa3abb865028a49018429fd8d6ac94b418311fd` | Self-hosted compiler + ELF64 emitter + mark-sweep GC; strict UTF-8 validation for native TCP/UDP text sockets; partial Linux x86-64 zero-argument C imports from `libc.so.6`; Linux `fs.sync_filesystem` and `fs.mount`; structural returns through depth-four primitive lists, bounded Option/Result aggregates, scalar `Option<float>`, and selected `Result<float,#RangeError>` callback returns; structural closure typing through local `set` list aliases |
+| `flowc` | `1,557,073` | `cbc7c831cd291f1144fd6ed9245b2858acd6d8d798dd49b6b4f34da7296769b6` | Self-hosted compiler + ELF64 emitter + mark-sweep GC; strict UTF-8 validation for native TCP/UDP text sockets; partial Linux x86-64 zero-argument/one-`int`-argument C imports from `libc.so.6` with argument-type and call-arity checks; Linux `fs.sync_filesystem` and `fs.mount`; structural returns through depth-four primitive lists, bounded Option/Result aggregates, scalar `Option<float>`, and selected `Result<float,#RangeError>` callback returns; structural closure typing through local `set` list aliases |
 | `flow_fmt` | `17,227` | `9c1a91ff8c708f0356b98e3d61413076552335c79a328933744d8eaae268c405` | Deterministic formatter |
 | `flow_test` | `25,147` | `e6e3926febaacf114d0e71bb4faf0d83918cf5e8ad0e9fe7054acec016568a9e` | Native test runner (`#[test]` + `--json`) |
 | `flow_debug` | `284,068` | `5ba44cfb2f826f66b3582761858e8fad1f0caeb63a5d44746063db113bcc8b62` | Bytecode inspector, disassembler, VM with callback operations, float-bit-preserving values, float `math.clamp`, and float Option/selected Result unwrap/expect; rejects native-only C imports in run/debug modes |

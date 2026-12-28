@@ -106,7 +106,7 @@ User structs receive the built-in structural equality behavior by default. `io.s
 | Network sockets | Not exposed; TCP/UDP require explicit capability, resource, timeout, and socket-lifecycle contracts. |
 | Threads and synchronization (join/results, yield, park/unpark, CPU count, locks, channels, atomics, once/lazy globals, barriers) | Deferred until cross-thread ownership/type-safety, scheduling, result/error delivery, cancellation, backpressure, deadlock/re-entrancy, and shutdown semantics are specified and tested. |
 | Raw pointers, arbitrary memory access, `memcpy`/`memmove`, pinning | Excluded from safe v1. No source-level escape hatch is accepted. |
-| FFI and C layout/symbol guarantees | Outside v1. Entry `#029` has a partial native Linux x86-64 prototype for zero-argument C functions returning `int`; broader ABI and capability guarantees remain deferred. The standalone C embedding ABI is separate. |
+| FFI and C layout/symbol guarantees | Outside v1. Entry `#029` has a partial native Linux x86-64 import subset from `libc.so.6`: zero args or one FlowCode `int` arg, with exact call-arity checks and an undeclared raw integer return word. Other ABI types and capability guarantees remain deferred. The standalone C embedding ABI is separate. |
 | Compile-time filesystem/environment access | Not supported; build inputs must remain reproducible and explicit. |
 | GPU/distributed execution and obfuscation | Not a v1 requirement. |
 

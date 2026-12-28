@@ -12435,7 +12435,6 @@ use debug
     empty_ints -> set ffi_import_ids
     empty_ints -> set ffi_import_name_starts
     empty_ints -> set ffi_import_name_lens
-
     empty_ints -> set op_k
     empty_ints -> set op_a
     empty_ints -> set op_b
@@ -12544,6 +12543,9 @@ use debug
                 nlen <= 0
                     yes ->
                         "invalid empty C ABI import symbol" -> debug.fail
+                pc > 1
+                    yes ->
+                        "C ABI imports support at most one argument" -> debug.fail
                 read_u8 data fn_name_start -> ffi_first_char
                 0 -> set ffi_first_valid
                 ffi_first_char == 95
@@ -24063,6 +24065,7 @@ use debug
         ffi_fid -> convert.to_str -> ffi_fid_key
         code -> collections.count -> ffi_plt_off
         ffi_plt_offsets -> collections.put ffi_fid_key ffi_plt_off -> ffi_plt_offsets
+        code -> push_u8 73 -> push_u8 139 -> push_u8 124 -> push_u8 36 -> push_u8 8 -> code
         code -> push_u8 255 -> push_u8 37 -> code
         code -> collections.count -> ffi_plt_disp
         code -> push_u32 0 -> code

@@ -7276,9 +7276,23 @@ use result
                         p1_turbo or p1_shield or p1_ct
                             yes ->
                                 p1_line -> line_err "C ABI imports cannot use @turbo, @shield, or @const_time"
-                        extern_dcnt - 1 != 0
+                        extern_dcnt - 1 > 1
                             yes ->
-                                p1_line -> line_err "initial C ABI imports currently require zero arguments"
+                                p1_line -> line_err "C ABI imports support at most one argument"
+                        1 -> set extern_arg_i
+                        extern_dcnt - 1 -> set extern_arg_count
+                        loop extern_arg_count
+                            extern_dparts -> collections.at extern_arg_i | "" -> extern_arg_decl
+                            extern_arg_decl -> text.split ":" -> extern_arg_parts
+                            extern_arg_parts -> collections.count -> extern_arg_part_count
+                            extern_arg_part_count != 2
+                                yes ->
+                                    p1_line -> line_err "C ABI parameters must use name:int"
+                            extern_arg_parts -> collections.at 1 | "" -> extern_arg_type
+                            extern_arg_type != "int"
+                                yes ->
+                                    p1_line -> line_err "C ABI imports currently support only int parameters"
+                            extern_arg_i + 1 -> extern_arg_i
                         extern_fname == "main"
                             yes ->
                                 p1_line -> line_err "C ABI import cannot be the @main entry point"
@@ -10903,6 +10917,29 @@ use result
                                                                                 true -> s0_is_call
                                                                         s0_is_uf
                                                                             yes ->
+                                                                                fn_extern_map -> collections.get_or s0_head 0 -> s0_extern_call
+                                                                                s0_extern_call == 1
+                                                                                    yes ->
+                                                                                        fn_pcount_map -> collections.get_or s0_head 0 -> s0_extern_expected_args
+                                                                                        s0_cnt - 1 -> s0_extern_actual_args
+                                                                                        s0_extern_expected_args != s0_extern_actual_args
+                                                                                            yes ->
+                                                                                                line_no -> line_err2 "C ABI import argument count mismatch for " s0_head
+                                                                                        s0_extern_expected_args == 1
+                                                                                            yes ->
+                                                                                                s0_toks -> collections.at 1 | "" -> s0_extern_arg
+                                                                                                s0_extern_arg -> is_int -> s0_extern_arg_is_int
+                                                                                                s0_extern_arg_is_int == false
+                                                                                                    yes ->
+                                                                                                        local_slots -> collections.contains_key s0_extern_arg -> s0_extern_arg_is_local
+                                                                                                        s0_extern_arg_is_local == false
+                                                                                                            yes ->
+                                                                                                                line_no -> line_err "C ABI import argument must have FlowCode int type"
+                                                                                                        local_base_ty -> collections.get_or s0_extern_arg 0 -> s0_extern_arg_type
+                                                                                                        s0_extern_arg_type != 1
+                                                                                                            yes ->
+                                                                                                                line_no -> line_err "C ABI import argument must have FlowCode int type"
+                                                                                        1 -> s0_base_ty
                                                                                 fn_ids -> collections.get_or s0_head 0 -> ufid0
                                                                                 1 -> set s0_ai
                                                                                 s0_cnt - 1 -> s0_argc
@@ -12223,6 +12260,15 @@ use result
                                                                                 s0_fn == false
                                                                                     yes ->
                                                                                         line_no -> line_err2 "undefined symbol " s0
+                                                                                fn_extern_map -> collections.get_or s0 0 -> s0_extern_call
+                                                                                s0_extern_call == 1
+                                                                                    yes ->
+                                                                                        fn_pcount_map -> collections.get_or s0 0 -> s0_extern_expected_args
+                                                                                        0 -> set s0_extern_actual_args
+                                                                                        s0_extern_expected_args != s0_extern_actual_args
+                                                                                            yes ->
+                                                                                                line_no -> line_err2 "C ABI import argument count mismatch for " s0
+                                                                                        1 -> s0_base_ty
                                                                                 fn_ids -> collections.get_or s0 0 -> ufid
                                                                                 all_op_k -> collections.add 10 -> all_op_k
                                                                                 all_op_a -> collections.add 0 -> all_op_a
@@ -13018,11 +13064,15 @@ use result
             st_toks -> collections.at 0 | "" -> head
             head -> text.contains "." -> head_dot
             fn_ids -> collections.contains_key head -> head_user
+            fn_extern_map -> collections.contains_key head -> head_extern
             false -> set do_call
             st_cnt > 1
                 yes ->
                     true -> do_call
             head_dot
+                yes ->
+                    true -> do_call
+            head_extern
                 yes ->
                     true -> do_call
             head_user
@@ -13038,6 +13088,29 @@ use result
 
             do_call
                 yes ->
+                    fn_extern_map -> collections.get_or head 0 -> is_extern_call
+                    is_extern_call == 1
+                        yes ->
+                            fn_pcount_map -> collections.get_or head 0 -> extern_expected_args
+                            st_cnt - 1 -> extern_actual_args
+                            extern_expected_args != extern_actual_args
+                                yes ->
+                                    line_no -> line_err2 "C ABI import argument count mismatch for " head
+                            extern_expected_args == 1
+                                yes ->
+                                    st_toks -> collections.at 1 | "" -> extern_arg
+                                    extern_arg -> is_int -> extern_arg_is_int
+                                    extern_arg_is_int == false
+                                        yes ->
+                                            local_slots -> collections.contains_key extern_arg -> extern_arg_is_local
+                                            extern_arg_is_local == false
+                                                yes ->
+                                                    line_no -> line_err "C ABI import argument must have FlowCode int type"
+                                            local_base_ty -> collections.get_or extern_arg 0 -> extern_arg_type
+                                            extern_arg_type != 1
+                                                yes ->
+                                                    line_no -> line_err "C ABI import argument must have FlowCode int type"
+                            1 -> s0_base_ty
                     // Push extra args (tokens 1..st_cnt)
                     1 -> set ai
                     st_cnt - 1 -> a_rem
@@ -27062,7 +27135,6 @@ use result
     empty_ints -> set ffi_import_ids
     empty_ints -> set ffi_import_name_starts
     empty_ints -> set ffi_import_name_lens
-
     empty_ints -> set op_k
     empty_ints -> set op_a
     empty_ints -> set op_b
@@ -27171,6 +27243,9 @@ use result
                 nlen <= 0
                     yes ->
                         "invalid empty C ABI import symbol" -> debug.fail
+                pc > 1
+                    yes ->
+                        "C ABI imports support at most one argument" -> debug.fail
                 read_u8 data fn_name_start -> ffi_first_char
                 0 -> set ffi_first_valid
                 ffi_first_char == 95
@@ -38690,6 +38765,7 @@ use result
         ffi_fid -> convert.to_str -> ffi_fid_key
         code -> collections.count -> ffi_plt_off
         ffi_plt_offsets -> collections.put ffi_fid_key ffi_plt_off -> ffi_plt_offsets
+        code -> push_u8 73 -> push_u8 139 -> push_u8 124 -> push_u8 36 -> push_u8 8 -> code
         code -> push_u8 255 -> push_u8 37 -> code
         code -> collections.count -> ffi_plt_disp
         code -> push_u32 0 -> code
