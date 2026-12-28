@@ -3059,6 +3059,13 @@ def run_wasm_selfhosted_check(td: str):
         assert subprocess.run([fw, nd_in, nd_out], env=ZR_ENV, capture_output=True).returncode == 0
         rnd = subprocess.run([node_bin, runner, nd_out], capture_output=True, text=True, timeout=5)
         assert rnd.returncode == 0 and '"rc":-101' in rnd.stdout and '"capDenied":"net.tcp_listen"' in rnd.stdout, rnd.stdout + rnd.stderr
+        nd_poll_in = os.path.join(td, "w35_net_poll_deny.flow")
+        with open(nd_poll_in, "w", encoding="utf-8") as fh:
+            fh.write("@main\n    3 -> net.poll_readable 25 -> _\n    0 -> back\n")
+        nd_poll_out = os.path.join(td, "w35_net_poll_deny.wasm")
+        assert subprocess.run([fw, nd_poll_in, nd_poll_out], env=ZR_ENV, capture_output=True).returncode == 0
+        rnd_poll = subprocess.run([node_bin, runner, nd_poll_out], capture_output=True, text=True, timeout=5)
+        assert rnd_poll.returncode == 0 and '"rc":-101' in rnd_poll.stdout and '"capDenied":"net.poll_readable"' in rnd_poll.stdout, rnd_poll.stdout + rnd_poll.stderr
         # Wave 36: linear-memory objects, dynamic maps, mark-sweep GC + free-list reuse, and traps
         for wname, wexp in [
             ("obj_ops", '"out":["7","10","30","1","0","WASM_W36_OBJ_OK"]'),
@@ -3170,6 +3177,28 @@ def run_w35_checks(td: str):
     assert (hdr[2] & 256) == 256, f"expected net cap bit 256, got {hdr[2]}"
     r70 = subprocess.run([bin70], env=ZR_ENV, capture_output=True, text=True, timeout=10)
     assert r70.returncode == 0 and r70.stdout == "WAVE35_NET_OK\n", f"ex70 failed: rc={r70.returncode} out={r70.stdout!r} err={r70.stderr!r}"
+
+    poll_negative_cases = (
+        ("missing_timeout", "3 -> net.poll_readable -> _", "expects exactly two arguments"),
+        ("extra_argument", "3 -> net.poll_readable 25 1 -> _", "expects exactly two arguments"),
+        ("string_fd", '"3" -> net.poll_readable 25 -> _', "fd must be an int"),
+        ("string_timeout", '3 -> net.poll_readable "25" -> _', "timeout_ms must be an int"),
+    )
+    for name, statement, diagnostic in poll_negative_cases:
+        src = os.path.join(td, f"w35_poll_{name}.flow")
+        out = os.path.join(td, f"w35_poll_{name}")
+        with open(src, "w", encoding="utf-8") as fh:
+            fh.write(f"@main\n    {statement}\n")
+        rejected = subprocess.run(
+            [FLOWC, "build", src, "-o", out, "--native"],
+            env=ZR_ENV,
+            capture_output=True,
+            text=True,
+        )
+        assert rejected.returncode != 0 and diagnostic in rejected.stderr + rejected.stdout, (
+            f"net.poll_readable accepted invalid {name}: "
+            f"rc={rejected.returncode} err={rejected.stderr!r}"
+        )
 
 
 def run_w36_flpk_sig_check(td: str):

@@ -1,0 +1,90 @@
+use debug
+use io
+use net
+use result
+
+@main
+    0 -> net.tcp_listen -> listener_result
+    listener_result -> result.unwrap -> listener
+
+    listener -> net.tcp_port -> port_result
+    port_result -> result.unwrap -> port
+    port -> net.tcp_connect -> client_result
+    client_result -> result.unwrap -> client
+    listener -> net.tcp_accept -> server_result
+    server_result -> result.unwrap -> server
+
+    -1 -> net.poll_readable 25 -> invalid_fd_result
+    invalid_fd_result -> result.is_err -> invalid_fd_rejected
+    invalid_fd_rejected == false
+        yes ->
+            "poll_readable accepted a negative descriptor" -> debug.fail
+
+    2147483647 -> net.poll_readable 25 -> bad_fd_result
+    bad_fd_result -> result.is_err -> bad_fd_rejected
+    bad_fd_rejected == false
+        yes ->
+            "poll_readable accepted an invalid descriptor" -> debug.fail
+
+    server -> net.poll_readable 0 -> zero_timeout_result
+    zero_timeout_result -> result.is_err -> zero_timeout_rejected
+    zero_timeout_rejected == false
+        yes ->
+            "poll_readable accepted a zero timeout" -> debug.fail
+
+    server -> net.poll_readable 60001 -> long_timeout_result
+    long_timeout_result -> result.is_err -> long_timeout_rejected
+    long_timeout_rejected == false
+        yes ->
+            "poll_readable accepted an oversized timeout" -> debug.fail
+
+    server -> net.poll_readable 25 -> idle_result
+    idle_result -> result.unwrap -> idle_ready
+    idle_ready != 0
+        yes ->
+            "poll_readable reported data on an idle socket" -> debug.fail
+
+    client -> net.send "ready" -> sent_result
+    sent_result -> result.unwrap -> sent
+    sent != 5
+        yes ->
+            "socket readiness probe sent a partial payload" -> debug.fail
+
+    server -> net.poll_readable 1000 -> readable_result
+    readable_result -> result.unwrap -> readable
+    readable != 1
+        yes ->
+            "poll_readable did not report queued data" -> debug.fail
+
+    server -> net.recv 16 -> received_result
+    received_result -> result.unwrap -> received
+    received != "ready"
+        yes ->
+            "socket readiness probe received a different payload" -> debug.fail
+
+    server -> net.poll_readable 25 -> drained_result
+    drained_result -> result.unwrap -> drained_ready
+    drained_ready != 0
+        yes ->
+            "poll_readable remained ready after draining data" -> debug.fail
+
+    client -> net.close -> client_closed
+    client_closed -> result.unwrap -> _client_close
+    server -> net.poll_readable 1000 -> hangup_result
+    hangup_result -> result.unwrap -> hangup_ready
+    hangup_ready != 1
+        yes ->
+            "poll_readable did not report peer hangup" -> debug.fail
+
+    server -> net.close -> server_closed
+    server_closed -> result.unwrap -> _server_close
+    listener -> net.close -> listener_closed
+    listener_closed -> result.unwrap -> _listener_close
+
+    server -> net.poll_readable 25 -> closed_result
+    closed_result -> result.is_err -> closed_rejected
+    closed_rejected == false
+        yes ->
+            "poll_readable accepted a closed descriptor" -> debug.fail
+
+    "NET_POLL_READABLE_OK" -> io.show

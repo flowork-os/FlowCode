@@ -44,7 +44,7 @@ Static W^X ELF64 binaries · Conservative Mark-Sweep GC · Deterministic `.flowc
 
 | Capability | What FlowCode Delivers |
 |---|---|
-| **Self-hosted native compiler** | `bin/flowc` compiles itself (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,557,073` B). |
+| **Self-hosted native compiler** | `bin/flowc` compiles itself (`compiler_fc/flowc.flow`) to a byte-identical fixed point (`1,560,773` B). |
 | **W^X ELF64 output** | Default output is a two-segment static `PF_R\|PF_X` + `PF_R\|PF_W` binary with direct Linux syscalls. The partial `#029` native x86-64 C-import subset links to `libc.so.6`, accepts zero args or one `int` arg, and checks argument type and call arity. |
 | **Linux system poweroff** | Native Linux x86-64 `sys.poweroff` requests the fixed `POWER_OFF` operation; the kernel enforces `CAP_SYS_BOOT`. Use only in an authorized system or disposable guest, as a privileged host process can power off its host. |
 | **Conservative Mark-Sweep GC** | 12 segregated free lists + immediate `munmap` reclamation for large allocations (`> 4096` B) keep RSS flat under heavy churn. |
@@ -120,12 +120,12 @@ inherited. See the [inherited-stdio example](./examples/phase2/120-sys-inherited
 
 ## Toolchain Overview
 
-All **9 static W^X ELF64 tool binaries** ship prebuilt in `bin/` (total **`2,267,036` bytes**, verified by `bin/SHA256SUMS`):
+All **9 static W^X ELF64 tool binaries** ship prebuilt in `bin/` (total **`2,270,736` bytes**, verified by `bin/SHA256SUMS`):
 
 | Binary | Size | Responsibility |
 |---|---:|---|
 | `bin/flow` | 17,819 B | Unified CLI driver (`build`, `run`, `check`, `emit`, `fmt`, `test`, `debug`, `pkg`, `lsp`, `freestanding`, `version`) |
-| `bin/flowc` | 1,557,073 B | Self-hosted compiler, `.flowc` v1/v2 emitter, native x86-64 ELF64 codegen with partial Linux `#[extern("C")]` zero-arg/one-`int`-arg imports from `libc.so.6` and argument-type/call-arity checks (`#029`), fixed-command Linux `sys.poweroff` (`CAP_SYS_BOOT`), conservative mark-sweep GC, Linux `fs.sync_filesystem(path)` and `fs.mount(...)` runtimes, bounded `sys.run_inherit_timeout(argv, timeout_ms)` with inherited live stdio and child reaping, strict UTF-8 validation on native TCP/UDP send and receive, structural closure checks including primitive lists through depth four, scalar `Option<float>` and selected `Result<float,#RangeError>`, nested `Option<list<T>>` returns through depth four, and selected `Result<list<T>,#BoundsError>` returns through list depth four for primitive payloads, homogeneous closure-list growth and list/map retrieval with structural callback type propagation through local aliases, homogeneous map/list closure storage and alias tracking, generation-checked revocable file handles, and WASM typed callback passing after aliased list/map storage |
+| `bin/flowc` | 1,560,773 B | Self-hosted compiler, `.flowc` v1/v2 emitter, native x86-64 ELF64 codegen with partial Linux `#[extern("C")]` zero-arg/one-`int`-arg imports from `libc.so.6` and argument-type/call-arity checks (`#029`), fixed-command Linux `sys.poweroff` (`CAP_SYS_BOOT`), conservative mark-sweep GC, Linux `fs.sync_filesystem(path)` and `fs.mount(...)` runtimes, bounded `sys.run_inherit_timeout(argv, timeout_ms)` with inherited live stdio and child reaping, strict UTF-8 validation on native TCP/UDP send and receive, bounded native `net.poll_readable(fd, timeout_ms)` readiness polling with native-build argument checks, structural closure checks including primitive lists through depth four, scalar `Option<float>` and selected `Result<float,#RangeError>`, nested `Option<list<T>>` returns through depth four, and selected `Result<list<T>,#BoundsError>` returns through list depth four for primitive payloads, homogeneous closure-list growth and list/map retrieval with structural callback type propagation through local aliases, homogeneous map/list closure storage and alias tracking, generation-checked revocable file handles, and WASM typed callback passing after aliased list/map storage |
 | `bin/flow_fmt` | 17,227 B | Deterministic 4-space source formatter (`--check`, `--write`, `--stdout`) |
 | `bin/flow_test` | 25,147 B | Native test runner with `#[test]` / `@test_*` discovery, `--flowc`, and `--json` output |
 | `bin/flow_debug` | 284,068 B | Bytecode inspector, disassembler, `FLWC` v1/v2 VM runner (41/41 opcodes; callback ops, `Option<struct>`, `Option<list<T>>`, float Option/Result unwrap and expect, float `math.clamp`, map initialization, and float closure-value transport), and interactive debugger (`bt`, `locals`, breakpoints); explicitly rejects native-only C imports |
@@ -279,7 +279,7 @@ FLOW-CODE/
 | [doc/FREESTANDING_SPEC.md](./doc/FREESTANDING_SPEC.md) | Bare-metal `@no_std` / `@kernel` specification |
 | [doc/THREAT_MODEL_V1.md](./doc/THREAT_MODEL_V1.md) | Security scope, boundaries, and operational guidance |
 | [doc/FEATURE_MATRIX.md](./doc/FEATURE_MATRIX.md) | Canonical 224-entry feature audit (`197` Supported · `1` Partial · `26` Deferred) |
-| [doc/RELEASE_MANIFEST.md](./doc/RELEASE_MANIFEST.md) | Active 9-binary release manifest (`2,267,036` B) and SHA-256 checksums |
+| [doc/RELEASE_MANIFEST.md](./doc/RELEASE_MANIFEST.md) | Active 9-binary release manifest (`2,270,736` B) and SHA-256 checksums |
 | [doc/DONE.md](./doc/DONE.md) | Summary of completed milestones and `197` supported features |
 | [doc/ROADMAP.md](./doc/ROADMAP.md) | Open work only (`27` deferred inventory entries and open Phase 5, 8 & 11 work) |
 

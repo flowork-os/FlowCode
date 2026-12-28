@@ -54,7 +54,7 @@ callbacks without stale invocation or unbounded retention.
 ### FO-2 — Add owned descriptors and local IPC
 
 - [ ] Add Unix-domain stream and datagram sockets plus nonblocking accept/read/write and partial-I/O handling.
-- [ ] Add `poll` or `epoll` wrappers with edge/error cases, `EINTR`, readiness snapshots, and mandatory timeout behavior.
+- [ ] Extend the single-descriptor `net.poll_readable` primitive with multi-descriptor `poll`/`epoll` readiness snapshots and explicit interruption/edge-case behavior.
 
 **Lulus jika:** one process can accept, exchange bounded framed messages with, and cleanly disconnect multiple FlowCode clients under negative and timeout tests.
 

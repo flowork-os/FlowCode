@@ -13,6 +13,15 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### FO-2 Native Single-Descriptor Socket Readiness (2026-12-28)
+
+- **API:** native Linux x86-64 `net.poll_readable(fd, timeout_ms) -> Result<int,#IoError>` uses `poll(2)` and accepts only `1..=60000` ms. It returns `Ok(0)` for timeout, `Ok(1)` for `POLLIN`/`POLLHUP`/`POLLERR`, and `Err` for invalid descriptors or syscall errors; it does not retry `EINTR`.
+- **Acceptance:** `examples/phase2/123-net-poll-readable.flow` verifies idle timeout, queued input, readiness clearing after receive, peer hangup, negative/invalid/closed descriptors, and invalid timeout bounds. `run_w35_checks` rejects missing/extra arguments and non-int fd/timeout values in native builds; `scripts/conformance.py` verifies WASM denies `net.poll_readable` with `ERR_UNSUPPORTED_CAP` (`-101`).
+- **Exact commands:** `sh scripts/rebuild_flowc.sh`; `./bin/flow fmt examples/phase2/123-net-poll-readable.flow --check`; `./bin/flowc build examples/phase2/123-net-poll-readable.flow -o /tmp/flowcode-net-poll-readable --native && timeout 15s /tmp/flowcode-net-poll-readable`; `python3 scripts/fuzz_smoke.py`.
+- **Result:** fixed-point rebuild is byte-identical at **1,560,773 B**. `verify.sh` passes **12/12** gates (Phase 1 **11/11**, Phase 2 **126/126**, checksum/W^X **9/9**); full conformance passes **138/138** examples, **197/197** supported probes, four native signature negatives, and the focused WASM denial; fuzz smoke passes **220/220** with **0** crashes. The fixture prints `NET_POLL_READABLE_OK`.
+- **Artifact:** `bin/flowc` is **1,560,773 B**, SHA-256 `97ecc4e46eb3fb7b2a5efdb11891d2dbd6f5d5a07834fae176ef3fd5d53f6e3e`; nine tool binaries total **2,270,736 B** and `bin/SHA256SUMS` passes **9/9**.
+- **Scope:** this closes only single-descriptor readiness polling. It does not provide multi-descriptor readiness snapshots, Unix-domain sockets, nonblocking accept/read/write, partial-I/O handling, or QEMU FloworkOS-image acceptance.
+
 ### FO-3 Native Socket UTF-8 Contract (2026-12-28)
 
 - **Implementation:** the native x86-64 socket runtime validates packed FlowCode string bytes before `net.send`/`net.udp_send` and validates received bytes before `net.recv`/`net.udp_recv` returns `Ok`. Invalid payloads produce structured `Err` values; the existing `os_str.is_utf8` helper was not reused because it consumes `list<int>`, not packed string bytes.

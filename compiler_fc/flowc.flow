@@ -14729,6 +14729,32 @@ use result
     patches -> back
 
 
+@put_rel32_patch_from_offsets patches0:list<int> base:int pos_delta:int target_base:int target_delta:int
+    base + pos_delta -> pos
+    target_base + target_delta -> target
+    put_rel32_patch patches0 pos target -> back
+
+
+@validate_net_poll_call arg_types:list<int> argc:int
+    argc != 2
+        yes ->
+            "net.poll_readable expects exactly two arguments" -> debug.fail
+    arg_types -> collections.count -> type_count
+    type_count < 2
+        yes ->
+            "net.poll_readable requires an int fd and int timeout_ms" -> debug.fail
+    type_count - 2 -> fd_idx
+    arg_types -> collections.at fd_idx | 0 -> fd_type
+    fd_type != 1
+        yes ->
+            "net.poll_readable fd must be an int" -> debug.fail
+    type_count - 1 -> timeout_idx
+    arg_types -> collections.at timeout_idx | 0 -> timeout_type
+    timeout_type != 1
+        yes ->
+            "net.poll_readable timeout_ms must be an int" -> debug.fail
+
+
 @put_u64_patch patches0:list<int> pos:int val:int
     patches0 -> set patches
     0 -> set i
@@ -25743,6 +25769,7 @@ use result
     list_has_int live 180 -> h_nt180
     list_has_int live 181 -> h_nt181
     list_has_int live 182 -> h_nt182
+    list_has_int live 212 -> h_nt212
     h_nt174 or h_nt175 -> h_nt_a
     h_nt176 or h_nt177 -> h_nt_b
     h_nt178 or h_nt179 -> h_nt_c
@@ -25750,7 +25777,8 @@ use result
     h_nt_a or h_nt_b -> h_nt_ab
     h_nt_c or h_nt_d -> h_nt_cd
     h_nt_ab or h_nt_cd -> h_nt_abcd
-    h_nt_abcd or h_nt182 -> h_nt_any
+    h_nt_abcd or h_nt182 -> h_nt_abcd_182
+    h_nt_abcd_182 or h_nt212 -> h_nt_any
     h_nt_any
         yes ->
             add_int_unique live 174 -> live
@@ -25762,6 +25790,7 @@ use result
             add_int_unique live 180 -> live
             add_int_unique live 181 -> live
             add_int_unique live 182 -> live
+            add_int_unique live 212 -> live
             add_int_unique live 9 -> live
     // Wave 37: rc (#158) and refcell (#160) blob (183..196)
     list_has_int live 183 -> h_rc183
@@ -27989,6 +28018,7 @@ use result
                                 bytes_eq_str data pms2 pml2 "udp_send" -> pis_nt_us
                                 bytes_eq_str data pms2 pml2 "udp_recv" -> pis_nt_ur
                                 bytes_eq_str data pms2 pml2 "close" -> pis_nt_cl
+                                bytes_eq_str data pms2 pml2 "poll_readable" -> pis_nt_pr
                                 bytes_eq_str data pms2 pml2 "validate" -> pis_cstr_val
                                 bytes_eq_str data pms2 pml2 "len" -> pis_cstr_len
                                 bytes_eq_str data pms2 pml2 "from_string" -> pis_cstr_from
@@ -28614,6 +28644,9 @@ use result
                                 pis_net and pis_nt_rall
                                     yes ->
                                         53 -> pr_t
+                                pis_net and pis_nt_pr
+                                    yes ->
+                                        21 -> pr_t
                                 pis_rc and pis_at_new
                                     yes ->
                                         1 -> pr_t
@@ -32830,6 +32863,7 @@ use result
                             bytes_eq_str data mem_st mem_ln "udp_send" -> is_nt_us
                             bytes_eq_str data mem_st mem_ln "udp_recv" -> is_nt_ur
                             bytes_eq_str data mem_st mem_ln "close" -> is_nt_cl
+                            bytes_eq_str data mem_st mem_ln "poll_readable" -> is_nt_pr
                             bytes_eq_str data mem_st mem_ln "validate" -> is_cstr_val
                             bytes_eq_str data mem_st mem_ln "len" -> is_cstr_len
                             bytes_eq_str data mem_st mem_ln "from_string" -> is_cstr_from
@@ -35857,6 +35891,20 @@ use result
                                     code -> push_u32 0 -> code
                                     rt_call_pos -> collections.add cp -> rt_call_pos
                                     rt_call_id -> collections.add 182 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    ty_stack -> collections.add 21 -> ty_stack
+                                    true -> handled
+
+                            is_net and is_nt_pr
+                                yes ->
+                                    validate_net_poll_call ty_stack od
+                                    ty_stack -> collections.remove_last -> collections.remove_last -> ty_stack
+                                    code -> push_u8 94 -> push_u8 95 -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 212 -> rt_call_id
                                     code -> push_u8 80 -> code
                                     ty_stack -> collections.add 21 -> ty_stack
                                     true -> handled
@@ -40367,6 +40415,15 @@ use result
             put_rel32_patch patches nt_guard_patch rt_nt_rv_raw -> patches
             rt_nt_guard_base + 148 -> nt_guard_patch
             put_rel32_patch patches nt_guard_patch rt_nt_guard_utf8 -> patches
+            // Reuse compiler temporaries after their final network-guard use.
+            code -> collections.count -> nt_pa
+            nt_pa -> rt_nt_us_raw
+            [85, 72, 137, 229, 83, 65, 84, 65, 85, 72, 131, 236, 8, 73, 137, 252, 73, 137, 245, 77, 133, 228, 120, 102, 73, 131, 253, 1, 124, 96, 73, 129, 253, 96, 234, 0, 0, 127, 87, 68, 137, 36, 36, 102, 199, 68, 36, 4, 1, 0, 102, 199, 68, 36, 6, 0, 0, 72, 137, 231, 190, 1, 0, 0, 0, 68, 137, 234, 184, 7, 0, 0, 0, 15, 5, 72, 133, 192, 120, 46, 116, 23, 15, 183, 92, 36, 6, 247, 195, 32, 0, 0, 0, 117, 31, 247, 195, 25, 0, 0, 0, 117, 11, 235, 21, 49, 255, 232, 0, 0, 0, 0, 235, 29, 191, 1, 0, 0, 0, 232, 0, 0, 0, 0, 235, 17, 72, 141, 61, 0, 0, 0, 0, 190, 17, 0, 0, 0, 232, 0, 0, 0, 0, 72, 131, 196, 8, 65, 93, 65, 92, 91, 93, 195] -> nt_b
+            push_bytes code nt_b -> code
+            put_rel32_patch_from_offsets patches nt_pa 108 rt_nt_base 137 -> patches
+            put_rel32_patch_from_offsets patches nt_pa 120 rt_nt_base 137 -> patches
+            put_rel32_patch_from_offsets patches nt_pa 129 rt_nt_base 1370 -> patches
+            put_rel32_patch_from_offsets patches nt_pa 139 rt_nt_base 177 -> patches
     rt_offs -> collections.add rt_nt_tl -> rt_offs
     rt_offs -> collections.add rt_nt_tp -> rt_offs
     rt_offs -> collections.add rt_nt_ta -> rt_offs
@@ -40505,6 +40562,7 @@ use result
             emit_rt_fs_mount code rt_str_to_cstr rt_wrap_tag rt_err_io_mount -> code
     rt_offs -> collections.add rt_fs_mount -> rt_offs
     rt_offs -> collections.add rt_err_io_mount -> rt_offs
+    rt_offs -> collections.add rt_nt_us_raw -> rt_offs
     0 - 1 -> set sh_init_len_fix
     0 - 1 -> set sh_init_bss_fix
     0 - 1 -> set sh_init_tbl_fix
